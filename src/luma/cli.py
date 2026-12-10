@@ -42,6 +42,13 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(errors),file=sys.stderr);return 1
         if not args.quiet:print(f"LUMA build: validated {len(files)} source file(s).")
         return 0
+    if command=="run" and not filename and Path("luma.toml").is_file():
+        try:
+            import tomllib
+        except ImportError:
+            import tomli as tomllib
+        data=tomllib.loads(Path("luma.toml").read_text(encoding="utf-8"))
+        filename=data.get("project",{}).get("entry-point","src/main.luma")
     if not filename:parser.error(f"{command} requires a file")
     path=Path(filename)
     try:

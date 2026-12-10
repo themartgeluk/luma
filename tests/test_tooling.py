@@ -60,6 +60,14 @@ class ToolingTests(unittest.TestCase):
         interpreter=Interpreter(output=lambda x:None,source=source,filename="debug.luma",trace_hook=lambda node,vm:seen.append((type(node).__name__,node.line)))
         interpreter.run(compile_source(source,"debug.luma"))
         self.assertEqual([x[1] for x in seen],[1,2,3])
+    def test_vscode_extension_manifest_and_grammar_are_valid_json(self):
+        import json
+        root=Path(__file__).parent.parent/"editors/vscode"
+        manifest=json.loads((root/"package.json").read_text())
+        grammar=json.loads((root/"syntaxes/luma.tmLanguage.json").read_text())
+        self.assertEqual(manifest["displayName"],"LUMA Language Support")
+        self.assertIn("luma.runFile",[x["command"] for x in manifest["contributes"]["commands"]])
+        self.assertEqual(grammar["scopeName"],"source.luma")
     def test_docs_generator_outputs_documented_symbols(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/"main.luma").write_text('/// Greets by name.\nfunction greet(name)\n return name\nend')

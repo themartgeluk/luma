@@ -95,7 +95,7 @@ def format_source(source, indent=4):
         if first in ("function","constant") and out and out[-1]!="":out.append("")
         out.append(line)
         if first in ("function","if","while","repeat"): depth+=1
-        if first=="otherwise" and " " in formatted and formatted.split()[1]=="if": depth+=1
+        
         previous_blank=False
     return "\n".join(out).rstrip()+"\n"
 
@@ -367,13 +367,13 @@ def docs_main(argv=None):
 def _debug_interactive(path):
     from .interpreter import Interpreter
     source=path.read_text(encoding="utf-8");program=compile_source(source,str(path))
-    breaks=set();mode={"kind":"continue","depth":0};depth=[0];paused=threading.Event();resume=threading.Event();resume.set();current=[None];interpreter=[None]
+    breaks=set();mode={"kind":"step","depth":0};depth=[0];paused=threading.Event();resume=threading.Event();resume.set();current=[None];interpreter=[None]
     def trace(node,interp):
         current[0]=node
         hit=node.line in breaks
         current_depth=interp.function_depth\n        step=(mode["kind"]=="step" or (mode["kind"]=="next" and current_depth<=mode["depth"]) or (mode["kind"]=="out" and current_depth<mode["depth"]))
         if hit or step:
-            print(f"\nPaused at {path}:{node.line}. Commands: continue, step, break N, vars, stack, quit")
+            print(f"\nPaused at {path}:{node.line}. Commands: continue, step, next, out, break N, vars, stack, quit")
             while True:
                 try:cmd=input("(luma-debug) ").strip().split()
                 except EOFError:cmd=["continue"]
