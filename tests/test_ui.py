@@ -25,7 +25,7 @@ class LumaUITests(unittest.TestCase):
         self.assertEqual(tree.children[1].kind,"row")
         self.assertEqual(tree.children[1].children[1].kind,"button")
     def test_reactive_state_notifies_subscribers(self):
-        state=State(1);seen=[];state.subscribe(seen.append);state.update(2);state.update(3)
+        state=State(1);seen=[];state.subscribe(seen.append);state.set(2);state.set(3)
         self.assertEqual(seen,[1,2,3])
     def test_event_calls_luma_function_and_updates_state(self):
         source='''let count = state(0)
