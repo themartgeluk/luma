@@ -38,39 +38,34 @@ def _code_comment(line):
     return line,""
 
 def _space_code(code):
-    # Only normalize operators outside quoted strings.
     out=[]; i=0; quote=None; triple=False; escaped=False
+    operators=("**=","**","+=","-=","*=","/=","==","!=","<=",">=","=","+","-","*","/","<",">")
     while i<len(code):
         ch=code[i]
         if quote:
             out.append(ch)
-            if escaped: escaped=False
-            elif ch=="\\": escaped=True
+            if escaped:escaped=False
+            elif ch=="\\\\":escaped=True
             elif triple and code.startswith(quote*3,i):
-                out.extend([quote,quote]); i+=2; quote=None; triple=False
-            elif not triple and ch==quote: quote=None
-            i+=1; continue
-        if ch in "'\"":
-            quote=ch; triple=code.startswith(ch*3,i)
-            out.append(ch)
-            if triple: out.extend([ch,ch]); i+=3
+                out.extend([quote,quote]);i+=2;quote=None;triple=False
+            elif not triple and ch==quote:quote=None
+            i+=1;continue
+        if ch in "'\\"":
+            quote=ch;triple=code.startswith(ch*3,i);out.append(ch)
+            if triple:out.extend([ch,ch]);i+=3
             else:i+=1
             continue
-        if ch in "=+-*/<>":
-            # Keep compound/comparison operators intact and pad them consistently.
-            j=i+1
-            if j<len(code) and code[j] in "=>": j+=1
-            if ch in "+-*/" and i>0 and (code[i-1].isspace() or code[i-1] in "([{,:"): 
-                out.append(ch); i+=1; continue
-            token=code[i:j]
+        if ch in "+-" and (i==0 or code[i-1].isspace() or code[i-1] in "([{,:="):
+            out.append(ch);i+=1;continue
+        op=next((x for x in operators if code.startswith(x,i)),None)
+        if op:
             while out and out[-1]==" ":out.pop()
-            out.append(" "+token+" ")
-            i=j
+            out.append(" "+op+" ");i+=len(op)
             while i<len(code) and code[i]==" ":i+=1
             continue
         if ch==",":
             while out and out[-1]==" ":out.pop()
-            out.append(", "); i+=1
+            out.append(", ");i+=1
             while i<len(code) and code[i]==" ":i+=1
             continue
         out.append(ch);i+=1
@@ -78,26 +73,23 @@ def _space_code(code):
 
 def format_source(source, indent=4):
     lines=source.splitlines()
-    depth=0; out=[]; previous_blank=True
+    depth=0;out=[]
     for raw in lines:
         stripped=raw.strip()
         if not stripped:
             if out and out[-1]!="":out.append("")
-            previous_blank=True;continue
+            continue
         code,comment=_code_comment(stripped)
         first=(code.strip().split(" ",1)[0] if code.strip() else "#")
-        if first=="end": depth=max(0,depth-1)
-        elif first=="otherwise": depth=max(0,depth-1)
+        if first=="end":depth=max(0,depth-1)
+        elif first=="otherwise":depth=max(0,depth-1)
         formatted=_space_code(code.strip())
-        if first=="otherwise": depth+=1
+        if depth==0 and first in ("function","if","while","repeat") and out and out[-1]!="":out.append("")
         line=(" "*(depth*indent))+formatted
-        if comment: line+=(" " if formatted else "")+comment.strip()
-        if first in ("function","constant") and out and out[-1]!="":out.append("")
+        if comment:line+=(" " if formatted else "")+comment.strip()
         out.append(line)
-        if first in ("function","if","while","repeat"): depth+=1
-        
-        previous_blank=False
-    return "\n".join(out).rstrip()+"\n"
+        if first in ("function","if","while","repeat","otherwise"):depth+=1
+    return "\\n".join(out).rstrip()+"\\n"
 
 def discover_files(paths):
     found=[]
@@ -171,12 +163,12 @@ def _offset(source,line,char):
 
 def symbols(source):
     tree=parse_safe(source)
-    result=[]
+    result=[];lines=source.splitlines()
     for n in nodes(tree):
-        if isinstance(n,A.Function):
-            result.append({"name":n.name,"kind":12,"line":n.line-1,"column":n.column-1,"node":n})
-        elif isinstance(n,(A.Let,A.Constant)):
-            result.append({"name":n.name,"kind":13,"line":n.line-1,"column":n.column-1,"node":n})
+        if isinstance(n,(A.Function,A.Let,A.Constant)):
+            name=n.name;line=max(0,n.line-1);text=lines[line] if line<len(lines) else ""
+            col=max(0,text.find(name))
+            result.append({"name":name,"kind":12 if isinstance(n,A.Function) else 13,"line":line,"column":col,"node":n})
     return result
 
 def _doc_for(source,line):
@@ -249,9 +241,13 @@ class LanguageServer:
             name=self.word_at(source,p.get("position",{}))
             if not name:return [] if method.endswith("references") else {"changes":{}}
             edits=[]
-            for match in re.finditer(r"\\b"+re.escape(name)+r"\\b",source):
-                a=_position(source,match.start());b=_position(source,match.end())
-                edits.append({"range":{"start":a,"end":b},"newText":p.get("newName",name)})
+            try:
+                for token in lex(source,uri):
+                    if token.kind=="IDENT" and token.value==name:
+                        a={"line":token.line-1,"character":token.column-1}
+                        b={"line":token.line-1,"character":token.column-1+len(name)}
+                        edits.append({"range":{"start":a,"end":b},"newText":p.get("newName",name)})
+            except LumaError:pass
             if method.endswith("rename"):return {"changes":{uri:edits}}
             return [{"uri":uri,"range":e["range"]} for e in edits]
         if method=="textDocument/documentSymbol":
@@ -367,11 +363,12 @@ def docs_main(argv=None):
 def _debug_interactive(path):
     from .interpreter import Interpreter
     source=path.read_text(encoding="utf-8");program=compile_source(source,str(path))
-    breaks=set();mode={"kind":"step","depth":0};depth=[0];paused=threading.Event();resume=threading.Event();resume.set();current=[None];interpreter=[None]
+    breaks=set();mode={"kind":"step","depth":0};current=[None]
     def trace(node,interp):
         current[0]=node
         hit=node.line in breaks
-        current_depth=interp.function_depth\n        step=(mode["kind"]=="step" or (mode["kind"]=="next" and current_depth<=mode["depth"]) or (mode["kind"]=="out" and current_depth<mode["depth"]))
+        current_depth=interp.function_depth
+        step=(mode["kind"]=="step" or (mode["kind"]=="next" and current_depth<=mode["depth"]) or (mode["kind"]=="out" and current_depth<mode["depth"]))
         if hit or step:
             print(f"\nPaused at {path}:{node.line}. Commands: continue, step, next, out, break N, vars, stack, quit")
             while True:
@@ -379,16 +376,21 @@ def _debug_interactive(path):
                 except EOFError:cmd=["continue"]
                 if not cmd:continue
                 if cmd[0] in ("continue","c"):mode["kind"]="continue";break
-                if cmd[0] in ("step","s"):mode["kind"]="step";mode["depth"]=interp.function_depth;break\n                if cmd[0] in ("next","n"):mode["kind"]="next";mode["depth"]=interp.function_depth;break\n                if cmd[0] in ("out","o"):mode["kind"]="out";mode["depth"]=interp.function_depth;break
+                if cmd[0] in ("step","s"):mode["kind"]="step";mode["depth"]=interp.function_depth;break
+                if cmd[0] in ("next","n"):mode["kind"]="next";mode["depth"]=interp.function_depth;break
+                if cmd[0] in ("out","o"):mode["kind"]="out";mode["depth"]=interp.function_depth;break
                 if cmd[0]=="break" and len(cmd)>1:breaks.add(int(cmd[1]));print("Breakpoint added.");continue
-                if cmd[0] in ("vars","v"):print({k:b.value for k,b in interp.env.values.items()});continue
+                if cmd[0] in ("vars","v"):
+                    scope=interp.env;values={}
+                    while scope:
+                        values.update({k:b.value for k,b in scope.values.items()});scope=scope.parent
+                    print(values);continue
                 if cmd[0]=="stack":print("Current function depth:",interp.function_depth);continue
                 if cmd[0]=="quit":raise KeyboardInterrupt
             if mode["kind"]=="continue":return
-        current[0]=node
-    interpreter[0]=Interpreter(source=source,filename=str(path),trace_hook=trace)
-    print("LUMA debugger. Add a breakpoint with 'break N', then 'continue'.")
-    try:interpreter[0].run(program)
+    vm=Interpreter(source=source,filename=str(path),trace_hook=trace)
+    print("LUMA debugger. Execution starts paused at the first statement.")
+    try:vm.run(program)
     except KeyboardInterrupt:print("Debugging stopped.")
     except LumaError as exc:print(exc,file=sys.stderr);return 1
     return 0

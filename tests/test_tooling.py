@@ -11,7 +11,7 @@ class ToolingTests(unittest.TestCase):
         formatted=format_source(source)
         self.assertIn('let name = "Alex"',formatted)
         self.assertIn('    say "Hello"',formatted)
-        self.assertEqual(format_source(formatted),formatted)
+        self.assertEqual(format_source(formatted),formatted)\n        self.assertIn("2 ** 3",format_source("say 2**3"))\n        self.assertIn("-1",format_source("say -1"))
     def test_formatter_preserves_comments_and_strings(self):
         source='# heading\nlet text="a=b # c" # note\nsay text\n'
         result=format_source(source)
