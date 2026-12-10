@@ -1,4 +1,3 @@
-from .tokens import Token
 from .errors import ParseError
 from .ast_nodes import *
 
@@ -88,7 +87,10 @@ class Parser:
     def prefix(self):
         if self.match("MINUS"): return Unary("MINUS", self.expression(6))
         if self.match("NOT"): return Unary("NOT", self.expression(6))
-        if self.match("NUMBER", "STRING"): return Literal(self.tokens[self.i-1].value)
+        if self.match("NUMBER"): return Literal(self.tokens[self.i-1].value)
+        if self.match("STRING"):
+            value = self.tokens[self.i-1].value
+            return Interpolated(value) if "{" in value and "}" in value else Literal(value)
         if self.match("TRUE"): return Literal(True)
         if self.match("FALSE"): return Literal(False)
         if self.match("NIL"): return Literal(None)
