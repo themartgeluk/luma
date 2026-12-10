@@ -18,6 +18,9 @@ class ToolingTests(unittest.TestCase):
         source='# heading\nlet text="a=b # c" # note\nsay text\n'
         result=format_source(source)
         self.assertIn('# heading',result);self.assertIn('"a=b # c"',result);self.assertIn('# note',result)
+    def test_formatter_leaves_multiline_strings_untouched(self):
+        source='say """first line\n  keep   spacing\nlast line"""\n'
+        self.assertEqual(format_source(source),source)
     def test_linter_detects_unused_and_division_by_zero(self):
         issues=lint_source('let unused = 1\nsay 4 / 0')
         rules={x["rule"] for x in issues}

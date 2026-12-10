@@ -78,6 +78,10 @@ def _space_code(code):
     return "".join(out).strip()
 
 def format_source(source, indent=4):
+    for delimiter in ('"""', "'''"):
+        positions=[m.start() for m in re.finditer(re.escape(delimiter),source)]
+        for start,end in zip(positions[::2],positions[1::2]):
+            if "\n" in source[start:end]:return source
     lines=source.splitlines()
     depth=0;out=[]
     for raw in lines:
@@ -359,7 +363,7 @@ def fmt_main(argv=None):
 
 def docs_main(argv=None):
     ap=argparse.ArgumentParser(prog="luma docs");ap.add_argument("path",nargs="?",default=".");ap.add_argument("--output",default="docs/api");args=ap.parse_args(argv)
-    root=Path(args.path);files=discover_files([str(root)]);items=[]
+    root=Path(args.path).resolve();files=discover_files([str(root)]);items=[]
     for p in files:
         source=p.read_text(encoding="utf-8")
         try:tree=parse_safe(source,str(p))
