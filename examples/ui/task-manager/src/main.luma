@@ -9,10 +9,10 @@ function add_task()
         let task = {id: next_id.value, title: draft.value, done: false}
         let updated = tasks.value
         updated.add(task)
-        tasks.set(updated)
+        tasks.update(updated)
         store.save(tasks.value)
-        next_id.set(next_id.value + 1)
-        draft.set("")
+        next_id.update(next_id.value + 1)
+        draft.update("")
     end
 end
 function toggle_task(id)
@@ -23,7 +23,7 @@ function toggle_task(id)
         end
         set i += 1
     end
-    tasks.set(tasks.value)
+    tasks.update(tasks.value)
     store.save(tasks.value)
 end
 function remove_task(id)
@@ -35,7 +35,7 @@ function remove_task(id)
         end
         set i += 1
     end
-    tasks.set(updated)
+    tasks.update(updated)
     store.save(tasks.value)
 end
 function render_task(task)
@@ -50,13 +50,13 @@ function render_task(task)
     ], {gap: 8})
 end
 function show_all()
-    filter.set("all")
+    filter.update("all")
 end
 function show_active()
-    filter.set("active")
+    filter.update("active")
 end
 function show_completed()
-    filter.set("completed")
+    filter.update("completed")
 end
 show(window({title: "LUMA Task Manager", width: 720, height: 600},
     column([
