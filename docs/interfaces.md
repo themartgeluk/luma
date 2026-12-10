@@ -29,4 +29,4 @@ Design constraints before implementation:
 - Runtime dispatch must work identically in the interpreter and any supported native backend.
 - Diagnostics must identify the missing or incompatible method.
 
-The current language has no interface declarations, implement syntax, method dispatch on user-defined structs or trait compatibility checks.
+Struct method declarations and interpreter method dispatch are now available, but the current language still has no interface declarations, implement syntax or trait compatibility checks.
