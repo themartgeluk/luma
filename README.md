@@ -1,6 +1,8 @@
 # LUMA
 
-**Code should read like thought.**\n\nLUMA 0.8.0 adds LUMA UI, a declarative desktop application framework using the existing LUMA interpreter and a Tkinter/ttk renderer.
+**Code should read like thought.**
+
+LUMA 0.8.0 adds **LUMA UI**, a declarative desktop application framework using the existing LUMA interpreter and a Tkinter/ttk renderer.
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
@@ -69,11 +71,27 @@ end
 - Project-relative module imports, aliases, selective imports, exports, caching, and circular-import detection.
 - Standard library modules for math, strings, JSON, files, dates, randomness, system information, and collections.
 
-## CLI
+## LUMA UI
 
-- `luma file.luma` or `luma run file.luma` — execute a program.
-- `luma check file.luma` — tokenize and parse without running.
-- `luma version` or `luma --version` — show the runtime version.
+LUMA UI builds graphical desktop applications using ordinary LUMA functions, declarative components and reactive state. The current renderer maps the component model to real Tkinter/ttk widgets. It includes layouts, controls, lists, tables, tabs, dialogs, menu bars, file dialogs, clipboard access, keyboard shortcuts, icons and JSON-backed local application data.
+
+```bash
+luma app init my-app
+cd my-app
+luma app dev
+luma app build
+luma app package
+```
+
+Three example projects are included:
+
+- `examples/ui/calculator`
+- `examples/ui/notes`
+- `examples/ui/task-manager`
+
+Install Python with Tcl/Tk support to run desktop windows. Linux Tkinter bindings may require a separate system package such as `python3-tk`. Linux is the CI-verified host for this release; Windows and macOS have not yet been tested in CI. Android and iOS are not supported. App build/package currently produce portable source bundles, not standalone executables or native installers.
+
+Start with the [LUMA UI introduction](docs/ui/introduction.md), [architecture](docs/ui/architecture.md), [component reference](docs/ui/components.md), and [examples](docs/ui/examples.md).
 
 ## LUMA Web
 
@@ -89,9 +107,13 @@ luma web start
 
 ## Packages with LPM
 
-LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add dependencies under `[dependencies]`, and run `lpm install`. Exact resolved versions and SHA-256 hashes are recorded in `luma.lock`; installed source packages live in `.luma/packages/`. See [the package manager guide](docs/package-manager.md). The default public registry endpoint is not yet hosted; use a compatible local or configured registry until a service is deployed.
+LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add dependencies under `[dependencies]`, and run `lpm install`. Exact resolved versions and SHA-256 hashes are recorded in `luma.lock`; installed source packages live in `.luma/packages/`. LUMA UI application bundles include installed packages and the lockfile. The default public registry endpoint is not yet hosted; use a compatible local or configured registry until a service is deployed. See [the package manager guide](docs/package-manager.md).
 
-## Developer tools\n\nLUMA 0.7.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).\n\n## Documentation
+## Developer tools
+
+LUMA 0.8.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).
+
+## Documentation
 
 - [Syntax](docs/syntax.md)
 - [Types and values](docs/types.md)
@@ -109,7 +131,18 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 - [Registry protocol](docs/registry.md)
 - [Dependency management](docs/dependency-management.md)
 - [Security](docs/security.md)
-- [LUMA UI introduction](docs/ui/introduction.md)\n- [LUMA UI architecture](docs/ui/architecture.md)\n- [LUMA UI installation](docs/ui/installation.md)\n- [LUMA UI syntax](docs/ui/syntax.md)\n- [LUMA UI components](docs/ui/components.md)\n- [LUMA UI layouts](docs/ui/layouts.md)\n- [LUMA UI reactive state](docs/ui/state.md)\n- [LUMA UI desktop](docs/ui/desktop.md)\n- [LUMA UI mobile status](docs/ui/mobile.md)\n- [LUMA UI packaging](docs/ui/packaging.md)\n- [LUMA UI examples](docs/ui/examples.md)\n- [LUMA Web overview](docs/web/overview.md)
+- [LUMA UI introduction](docs/ui/introduction.md)
+- [LUMA UI architecture](docs/ui/architecture.md)
+- [LUMA UI installation](docs/ui/installation.md)
+- [LUMA UI syntax](docs/ui/syntax.md)
+- [LUMA UI components](docs/ui/components.md)
+- [LUMA UI layouts](docs/ui/layouts.md)
+- [LUMA UI reactive state](docs/ui/state.md)
+- [LUMA UI desktop](docs/ui/desktop.md)
+- [LUMA UI mobile status](docs/ui/mobile.md)
+- [LUMA UI packaging](docs/ui/packaging.md)
+- [LUMA UI examples](docs/ui/examples.md)
+- [LUMA Web overview](docs/web/overview.md)
 - [LUMA Web getting started](docs/web/getting-started.md)
 - [Templates](docs/web/templates.md)
 - [Components](docs/web/components.md)
@@ -128,7 +161,7 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 
 ## Native compilation
 
-LUMA 0.8.0 adds an optional native compiler for a deliberately limited scalar subset. It lowers the shared parser AST into an intermediate representation, applies conservative constant folding, emits C11, and invokes Clang or GCC to produce a standalone host executable.
+LUMA 0.8.0 includes an optional native compiler for a deliberately limited scalar subset. It lowers the shared parser AST into an intermediate representation, applies conservative constant folding, emits C11, and invokes Clang or GCC to produce a standalone host executable.
 
 ```bash
 luma build examples/hello.luma
@@ -142,7 +175,7 @@ Install a C compiler (GCC on Linux, Apple Clang on macOS, or a compatible Window
 
 ## Project status
 
-LUMA 0.8.0 includes developer tooling on top of LUMA Web, a native server-rendered web framework with routing, backend handlers, SQLite, safe templates and production builds, alongside LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
+LUMA is an experimental language. The interpreter supports the documented language runtime; LUMA Web, LPM, developer tooling, the scalar native compiler and the first Tk desktop UI backend are separate features with their own documented compatibility boundaries. Read the relevant guides for platform and feature support rather than assuming every backend supports every language feature.
 
 ## License
 
