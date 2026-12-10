@@ -39,9 +39,10 @@ class Settings:
 class LspClient(QtCore.QObject):
     diagnostics=QtCore.Signal(str,list)
     message=QtCore.Signal(str)
+    response=QtCore.Signal(str)
     def __init__(self, executable="luma", parent=None):
         super().__init__(parent);self.executable=executable;self.process=None;self.seq=0;self.pending={};self.documents={};self.lock=threading.Lock()
-        self.reader=None
+        self.reader=None;self.response.connect(self._deliver,QtCore.Qt.ConnectionType.QueuedConnection)
     def start(self,cwd=None):
         self.stop()
         command=[self.executable,"lsp"]
@@ -89,8 +90,7 @@ class LspClient(QtCore.QObject):
             except Exception as exc:
                 self.message.emit(f"LSP protocol error: {exc}");break
             if "id" in msg:
-                cb=self.pending.pop(msg["id"],None)
-                if cb:QtCore.QMetaObject.invokeMethod(self, "_deliver", QtCore.Qt.ConnectionType.QueuedConnection, QtCore.Q_ARG(str,json.dumps(msg)))
+                if msg["id"] in self.pending:self.response.emit(json.dumps(msg))
             elif msg.get("method")=="textDocument/publishDiagnostics":
                 params=msg.get("params",{});self.diagnostics.emit(params.get("uri",""),params.get("diagnostics",[]))
     @QtCore.Slot(str)
