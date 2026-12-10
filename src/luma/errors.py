@@ -15,4 +15,5 @@ class LumaError(Exception):
 
 class LexError(LumaError): category = "Lexical error"
 class ParseError(LumaError): category = "Syntax error"
+class TypeCheckError(LumaError): category = "Type error"
 class RuntimeLumaError(LumaError): category = "Runtime error"
