@@ -142,6 +142,9 @@ def compile_file(source_path,output=None,mode="debug",target="native"):
     from .errors import LumaError
     try:program=parse(lex(source,str(path)),source,str(path))
     except LumaError:raise
+    from . import ast_nodes as A
+    if any(isinstance(node,(A.Struct,A.Enum)) for node in program.statements):
+        raise CompileError(f"{path}: native compiler: struct and enum declarations are not yet supported; run with the interpreter instead.")
     module=optimize(lower_program(program,path.stem,str(path)),mode)
     generated=CBackend(module,debug=(mode=="debug")).generate()
     compiler=find_c_compiler();suffix=".exe" if os.name=="nt" else ""
