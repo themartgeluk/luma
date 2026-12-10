@@ -5,6 +5,11 @@ __pycache__/
 .pytest_cache/
 dist/
 build/
+node_modules/
+.wrangler/
+.dev.vars
 
 .luma/
-\n.env\n.env.*\n!.env.example\n
+.env
+.env.*
+!.env.example
