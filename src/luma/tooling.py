@@ -226,10 +226,8 @@ class LanguageServer:
             except LumaError:pass
             return {"isIncomplete":False,"items":items}
         if method=="textDocument/hover":
-            pos=p.get("position",{});line=source.splitlines()[pos.get("line",0)] if source.splitlines() and pos.get("line",0)<len(source.splitlines()) else ""
-            word=re.search(r"[A-Za-z_][A-Za-z0-9_]*",line[max(0,pos.get("character",0)-40):pos.get("character",0)+40])
-            if not word:return None
-            name=word.group(0)
+            pos=p.get("position",{});name=self.word_at(source,pos)
+            if not name:return None
             if name in BUILTINS:return {"contents":{"kind":"markdown","value":"**"+name+"** — "+BUILTINS[name]}}
             try:
                 sym=next((x for x in symbols(source) if x["name"]==name),None)
