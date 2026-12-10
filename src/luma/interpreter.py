@@ -11,6 +11,8 @@ class _Return(Exception):
     def __init__(self,value): self.value=value
 class _Break(Exception): pass
 class _Continue(Exception): pass
+class _Thrown(Exception):
+    def __init__(self,value,node):self.value=value;self.node=node
 
 class Interpreter:
     MAX_ITERATIONS=1_000_000
@@ -82,7 +84,9 @@ class Interpreter:
         return str(x)
     def error(self,msg,node):
         raise RuntimeLumaError(msg,filename=self.filename,line=getattr(node,"line",1),column=getattr(node,"column",1),source=self.source)
-    def run(self,program): self.execute_block(program.statements,self.env)
+    def run(self,program):
+        try:self.execute_block(program.statements,self.env)
+        except _Thrown as thrown:self.error(f"Uncaught error: {self.to_text(thrown.value)}",thrown.node)
     def execute_block(self,statements,env):
         old=self.env; self.env=env
         try:
@@ -116,6 +120,23 @@ class Interpreter:
                     if self.truthy(self.evaluate(cond)):
                         self.execute_block(body,Environment(self.env)); break
                 else:self.execute_block(n.otherwise,Environment(self.env))
+            elif isinstance(n,A.TryCatch):
+                try:
+                    self.execute_block(n.body,Environment(self.env))
+                except _Thrown as thrown:
+                    if not n.catcher:raise
+                    local=Environment(self.env)
+                    local.define(n.error_name,{"message":self.to_text(thrown.value),"kind":"ThrownError","line":getattr(thrown.node,"line",n.line)},True)
+                    self.execute_block(n.catcher,local)
+                except RuntimeLumaError as exc:
+                    if not n.catcher:raise
+                    local=Environment(self.env)
+                    local.define(n.error_name,{"message":exc.message,"kind":"RuntimeError","line":exc.line},True)
+                    self.execute_block(n.catcher,local)
+                finally:
+                    self.execute_block(n.finalizer,Environment(self.env))
+            elif isinstance(n,A.Throw):
+                raise _Thrown(self.evaluate(n.value),n)
             elif isinstance(n,A.Match):
                 value=self.evaluate(n.value)
                 matched=False
