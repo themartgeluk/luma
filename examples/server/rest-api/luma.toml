@@ -1,0 +1,5 @@
+[project]
+name = "rest-api"
+version = "1.0.0"
+description = "LUMA Server REST API example"
+entry-point = "src/main.luma"
