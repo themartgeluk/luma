@@ -204,11 +204,22 @@ class Interpreter:
             if isinstance(n,A.Index):return self.get_index(self.evaluate(n.obj),self.evaluate(n.index),n)
             if isinstance(n,A.Call):
                 fn=self.evaluate(n.callee); args=[self.evaluate(a) for a in n.args]
+                named={key:self.evaluate(value) for key,value in n.named_args}
                 if isinstance(fn,LumaFunction):
-                    decl=fn.declaration; required=sum(1 for _,d in decl.params if d is None)
-                    if not required<=len(args)<=len(decl.params):self.error(f"Function '{decl.name}' expects {required}..{len(decl.params)} argument(s), got {len(args)}",n)
+                    decl=fn.declaration
+                    if len(args)+len(named)>len(decl.params):self.error(f"Function '{decl.name}' received too many arguments",n)
+                    supplied={}
+                    for i,value in enumerate(args):supplied[decl.params[i][0]]=value
+                    for key,value in named.items():
+                        if key not in [name for name,_ in decl.params]:self.error(f"Function '{decl.name}' has no parameter '{key}'",n)
+                        if key in supplied:self.error(f"Parameter '{key}' was supplied more than once",n)
+                        supplied[key]=value
+                    required=[name for name,default in decl.params if default is None]
+                    missing=[name for name in required if name not in supplied]
+                    if missing:self.error(f"Function '{decl.name}' is missing argument '{missing[0]}'",n)
                     local=Environment(fn.closure)
-                    for i,(name,default) in enumerate(decl.params):local.define(name,args[i] if i<len(args) else self.evaluate_in(default,local))
+                    for name,default in decl.params:
+                        local.define(name,supplied[name] if name in supplied else self.evaluate_in(default,local))
                     self.function_depth+=1
                     enclosing_loop_depth=self.loop_depth
                     self.loop_depth=0
@@ -220,6 +231,7 @@ class Interpreter:
                         self.loop_depth=enclosing_loop_depth
                         self.function_depth-=1
                 if isinstance(fn,(NativeFunction,BoundMethod)):
+                    if named:self.error("Built-in and native functions do not accept named arguments",n)
                     try:return fn.call(args)
                     except Exception as exc:self.error(str(exc),n)
                 self.error(f"Value of type {self.type_name(fn)} is not callable",n)
