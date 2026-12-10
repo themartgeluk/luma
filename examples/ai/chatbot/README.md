@@ -1,0 +1,1 @@
+# LUMA AI Chatbot\n\nConfigure the OpenAI-compatible model and API key in the environment, then run `luma ai run`. The program makes real provider requests; it does not contain a simulated response.\n

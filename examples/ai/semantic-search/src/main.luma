@@ -1,0 +1,23 @@
+import std.ai
+import std.system
+import std.vectors
+let embedder = std.ai.assistant({
+    model: std.system.env("LUMA_EMBEDDING_MODEL", "your-embedding-model"),
+    api_key_env: "OPENAI_API_KEY"
+})
+let store = std.vectors.open("knowledge.sqlite")
+let documents = [
+    "LUMA is a readable general-purpose programming language.",
+    "LUMA Studio is the native desktop IDE for LUMA.",
+    "LUMA Engine provides 2D game development foundations."
+]
+let i = 0
+while i < documents.length
+    let vector = embedder.embed(documents[i])
+    store.add(documents[i], vector, {source: "LUMA docs"})
+    set i += 1
+end
+let query = embedder.embed("Which tool is used to make 2D games?")
+let results = store.search(query, 3)
+say results
+store.close()

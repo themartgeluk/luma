@@ -10,6 +10,10 @@ The standard library is built into the runtime and requires no installation.
 - `std.random`: seed, number, integer, choice, shuffle.
 - `std.system`: cwd, os, platform, env, args, version.
 - `std.collections` and `std.lists`: map, filter, reduce, sort, reverse, find, any, all, contains.
+- `std.ai`: OpenAI-compatible assistant, chat, JSON output, streaming callbacks, embeddings, image understanding, cosine similarity.
+- `std.data`: CSV tables, filtering with LUMA callbacks, sorting, grouping, sum, average, median and missing-value handling.
+- `std.ml`: linear/logistic regression, k-nearest neighbors, decision trees, k-means, a small neural network, train/test split, evaluation and persistence.
+- `std.vectors`: persistent SQLite-backed vectors with cosine similarity search.
 
 ```luma
 import std.math

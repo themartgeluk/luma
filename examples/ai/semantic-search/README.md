@@ -1,0 +1,1 @@
+# LUMA Semantic Search\n\nCreates embeddings using the configured compatible embedding endpoint and persists them in SQLite. Set the embedding model and API key before running.\n

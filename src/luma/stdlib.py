@@ -3,6 +3,7 @@ import math, json, os, platform, random, sys
 from pathlib import Path
 from datetime import datetime, date, time, timedelta, timezone
 from .runtime import NativeFunction
+from . import __version__
 
 def build_std(interpreter, project_root):
     root=Path(project_root).resolve()
@@ -59,7 +60,7 @@ def build_std(interpreter, project_root):
       "shuffle":fn("random.shuffle",lambda xs:(lambda y:(rng.shuffle(y),y)[1])(list(xs)),1,1)}
     system={
       "cwd":fn("system.cwd",lambda:str(root),0,0),
-      "os":platform.system(),"platform":platform.platform(),"version":"0.3.0",
+      "os":platform.system(),"platform":platform.platform(),"version":__version__,
       "args":list(sys.argv[1:]),
       "env":fn("system.env",lambda key,default=None:os.environ.get(key,default),1,2)}
     def invoke(fnvalue,args):
@@ -75,5 +76,11 @@ def build_std(interpreter, project_root):
       "any":fn("collections.any",lambda xs,f:any(interpreter.truthy(invoke(f,[x])) for x in xs),2,2),
       "all":fn("collections.all",lambda xs,f:all(interpreter.truthy(invoke(f,[x])) for x in xs),2,2),
       "contains":fn("collections.contains",lambda xs,x:x in xs,2,2)}
+    from .ai import build_ai
+    from .data import build_data
+    from .ml import build_ml
+    from .vectors import build_vectors
     return {"std.math":mathmod,"std.strings":strings,"std.lists":collections,"std.collections":collections,
-            "std.json":jsonmod,"std.files":files,"std.dates":dates,"std.random":randommod,"std.system":system}
+            "std.json":jsonmod,"std.files":files,"std.dates":dates,"std.random":randommod,"std.system":system,
+            "std.ai":build_ai(interpreter,root),"std.data":build_data(interpreter,root),
+            "std.ml":build_ml(interpreter,root),"std.vectors":build_vectors(root)}

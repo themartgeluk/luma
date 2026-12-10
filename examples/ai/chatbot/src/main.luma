@@ -1,0 +1,17 @@
+import std.ai
+import std.system
+let assistant = std.ai.assistant({
+    model: std.system.env("LUMA_AI_MODEL", "your-chat-model"),
+    instructions: "You are a helpful assistant. Be clear and concise."
+})
+say "LUMA AI Chat — type a prompt. Type quit to exit."
+let prompt = input("You: ")
+while prompt != "quit"
+    let result = assistant.ask_safe(prompt)
+    if result.ok
+        say "Assistant: {result.text}"
+    otherwise
+        say "AI error: {result.error}"
+    end
+    set prompt = input("You: ")
+end
