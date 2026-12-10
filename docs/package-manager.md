@@ -1,51 +1,68 @@
 # LPM — LUMA Package Manager
 
-LPM ships in the same Python distribution as LUMA. Install the project with `pip install -e .`; this provides both `luma` and `lpm`.
+LPM ships with LUMA and provides package creation, dependency resolution, installation, discovery and publishing. Run lpm help for the installed command list.
 
 ## Commands
 
 | Command | Behavior |
 |---|---|
-| `lpm init [name]` | Create a non-overwriting `luma.toml` manifest |
-| `lpm install [name ...]` | Install named packages, or all manifest dependencies when no names are supplied |
-| `lpm uninstall name ...` | Remove direct dependencies and prune packages no longer in the resolved graph |
-| `lpm update` | Re-resolve manifest ranges to the newest compatible versions |
-| `lpm list` | Display locked packages and their dependency edges |
-| `lpm search query` | Search registry metadata |
-| `lpm info name` | Display published versions and package metadata |
-| `lpm publish` | Validate, archive and explicitly publish the current package |
-| `lpm version` | Display LPM version |
-| `lpm help` | Show command help |
+| lpm init [name] | Create a manifest and non-overwriting package scaffold |
+| lpm install [name ...] | Install named packages or all manifest dependencies |
+| lpm uninstall name ... | Remove direct dependencies and prune unused packages |
+| lpm update | Re-resolve manifest ranges and update lock pins |
+| lpm list | Show locked packages and dependency edges |
+| lpm search query | Search names, descriptions, categories and keywords |
+| lpm info name | Show package versions and integrity hashes |
+| lpm publish | Validate, archive and publish the current package |
+| lpm login / logout | Verify and store/remove registry credentials |
+| lpm whoami | Show the authenticated publisher |
+| lpm owner [package] | Show your publisher identity or package owners |
+| lpm version / help | Show version or help |
 
-A package can also be added by editing `[dependencies]` or `[dev-dependencies]` and running `lpm install`. For example, `http = "^1.2.0"`. Installation never executes package code.
+## Package scaffold and manifest
 
-## Registry selection
+lpm init creates luma.toml, src/main.luma, README.md, LICENSE, and starter examples/, tests/ and docs/ directories. Existing files are never overwritten.
 
-Set `[registry].url` in the project manifest or override it with `LUMA_REGISTRY`. Registries can use HTTPS or a local `file://` directory. Plain HTTP is permitted only for localhost development registries. The default endpoint is `https://registry.luma-lang.org`; a hosted public service is not currently operated by this repository, so commands against it will report connection/registry errors until a compatible service is deployed.
+~~~toml
+[project]
+name = "image-tools"
+version = "1.0.0"
+description = "Image utilities for LUMA"
+entry-point = "src/main.luma"
+requires-luma = ">=1.2.0"
+authors = ["Developer"]
+license = "MIT"
+category = "graphics"
+keywords = ["images", "pixels", "graphics"]
 
-Publishing to an HTTP(S) registry requires `LUMA_REGISTRY_TOKEN` in the environment. Never put tokens in manifests. Local file registries are useful for development and tests and do not require credentials.
+[dependencies]
+~~~
+
+Supported categories: web-development, databases, networking, graphics, game-development, desktop-applications, ai-machine-learning, automation, developer-tools, file-processing, and utilities.
+
+## Registry and credentials
+
+Set [registry].url in the manifest or override it with LUMA_REGISTRY. HTTPS and local file:// registries are supported; plain HTTP is allowed only on localhost. The default URL is https://registry.luma-lang.org, but no production registry is currently deployed by this repository.
+
+For a hosted registry, run lpm login and paste a publisher token at the hidden prompt. LPM verifies it against /api/v1/whoami before storing it in the user config directory (XDG config on Unix-like systems, APPDATA on Windows). The credential file is written with owner-only permissions where supported. Prefer LUMA_REGISTRY_TOKEN from a secret manager in CI; environment variables take precedence. Never put tokens in a manifest, lockfile, repository or command-line argument.
+
+lpm logout removes the credential for the selected registry. Revoking a token at the registry remains an operator action.
 
 ## Local registry quick start
 
-Create a registry directory and configure a project:
+Set a project registry:
 
-```toml
-[project]
-name = "sample-app"
-version = "1.0.0"
-description = "A LUMA app"
-entry-point = "main.luma"
-requires-luma = ">=0.4.0"
-
+~~~toml
 [registry]
 url = "file:///absolute/path/to/registry"
+~~~
 
-[dependencies]
-greeting = "^1.0.0"
-```
+Publish with lpm publish; another project can then run lpm install greeting. Local registry publishing is intended for development and tests. The automated test suite uses isolated temporary directories, never a production registry.
 
-Publish a package directory containing `luma.toml` and its declared entry point using `LUMA_REGISTRY=file:///absolute/path/to/registry lpm publish`. In another project, run `lpm install`. See `examples/packages/greeting`.
+## Resolution, integrity and offline use
 
-## Storage and offline use
+Requirements support exact versions, *, caret, tilde and comma-separated comparison terms. The resolver selects compatible versions, detects cycles and reports incompatible shared dependencies rather than silently accepting them. It is not yet a full SAT solver with side-by-side versions of one package.
 
-Resolved packages are installed under `.luma/packages/<name>/<version>/`; downloaded archives are cached in `.luma/cache/`. The `luma.lock` file pins exact versions, registry sources, SHA-256 archive hashes, and dependency edges. When a matching cached archive exists, installation can proceed without contacting the registry. Commit `luma.toml` and `luma.lock`; do not commit `.luma/`.
+luma.lock pins exact versions, registry source, SHA-256 archive hashes and dependency edges. Normal installs honor pins; lpm update deliberately re-resolves. Cached archives under .luma/cache/ permit offline installation when the exact locked archive is already present. Commit luma.toml and luma.lock; do not commit .luma/.
+
+Package installation never runs arbitrary setup scripts. Imported package modules are still executable LUMA code and must be treated as untrusted until reviewed.
