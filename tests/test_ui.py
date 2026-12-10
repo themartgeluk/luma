@@ -111,6 +111,55 @@ show(window({}, column([list_view(tasks, render_task, {filter: filter})])))
         self.assertEqual(len(runtime.last_renderer.find("label")),1)
         interp.globals.get("filter").set("completed")
         self.assertEqual(len(runtime.last_renderer.find("label")),1)
+    def _run_example(self,name):
+        import shutil
+        source_project=Path(__file__).parent.parent/"examples"/"ui"/name
+        project=self.root/name
+        shutil.copytree(source_project,project)
+        source=(project/"src/main.luma").read_text(encoding="utf-8")
+        interpreter=Interpreter(source=source,filename=str(project/"src/main.luma"))
+        runtime=UIRuntime(interpreter,project,backend="mock")
+        interpreter.run(parse(lex(source,str(project/"src/main.luma")),source,str(project/"src/main.luma")))
+        return project,interpreter,runtime
+    @staticmethod
+    def _click_label(renderer,kind,label):
+        widget=next(w for w in renderer.find(kind) if w.component.props.get("value")==label)
+        renderer.click(widget)
+    def test_calculator_buttons_perform_arithmetic(self):
+        project,interp,runtime=self._run_example("calculator")
+        self._click_label(runtime.last_renderer,"button","4")
+        self._click_label(runtime.last_renderer,"button","+")
+        self._click_label(runtime.last_renderer,"button","5")
+        self._click_label(runtime.last_renderer,"button","=")
+        self.assertEqual(interp.globals.get("display").value,"9")
+    def test_notes_create_edit_delete_and_persist(self):
+        project,interp,runtime=self._run_example("notes")
+        interp.globals.get("draft").set("First note")
+        self._click_label(runtime.last_renderer,"button","Save note")
+        self.assertEqual(interp.globals.get("notes").value,["First note"])
+        self.assertTrue((project/"data/notes.json").is_file())
+        self._click_label(runtime.last_renderer,"button","Edit")
+        interp.globals.get("draft").set("Edited note")
+        self._click_label(runtime.last_renderer,"button","Save note")
+        self.assertEqual(interp.globals.get("notes").value,["Edited note"])
+        self._click_label(runtime.last_renderer,"button","Delete")
+        self.assertEqual(interp.globals.get("notes").value,[])
+    def test_task_manager_add_complete_filter_remove_and_persist(self):
+        project,interp,runtime=self._run_example("task-manager")
+        interp.globals.get("draft").set("Ship LUMA")
+        self._click_label(runtime.last_renderer,"button","Add")
+        tasks=interp.globals.get("tasks")
+        self.assertEqual(tasks.value[0]["title"],"Ship LUMA")
+        task_id=tasks.value[0]["id"]
+        toggle=next(w for w in runtime.last_renderer.find("button") if w.component.callback_args==[task_id])
+        runtime.last_renderer.click(toggle)
+        self.assertTrue(tasks.value[0]["done"])
+        interp.globals.get("filter").set("completed")
+        self.assertEqual(len(runtime.last_renderer.find("label")),1)
+        remove=next(w for w in runtime.last_renderer.find("button") if w.component.props.get("value")=="Remove")
+        runtime.last_renderer.click(remove)
+        self.assertEqual(tasks.value,[])
+        self.assertTrue((project/"data/tasks.json").is_file())
     def test_ui_storage_component_rejects_non_component_children(self):
         with self.assertRaises(UIError):component("column",[State(1)])
 
