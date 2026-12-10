@@ -107,7 +107,8 @@ class Parser:
             self.expect("END")
             if not variants:self.fail("An enum must declare at least one variant",name)
             return A.Enum(t.line,t.column,name.value,variants)
-        if self.match("TYPE"):
+        if self.at("IDENT") and t.value=="type" and self.i+1<len(self.tokens) and self.tokens[self.i+1].kind=="IDENT":
+            self.take()
             name=self.expect("IDENT").value
             self.expect("EQUAL")
             target=self.parse_type()
