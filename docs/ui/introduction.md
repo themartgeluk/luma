@@ -7,7 +7,7 @@ A small app:
 ```luma
 let count = state(0)
 function add_one()
-    count.set(count.value + 1)
+    count.update(count.value + 1)
 end
 show(window({title: "Counter", width: 640, height: 420},
     column([
