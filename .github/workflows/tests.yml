@@ -1,7 +1,7 @@
 name: LUMA tests
 on:
   push:
-    branches: [main]
+    branches: [main, phase-10-luma-studio]
   pull_request:
     branches: [main]
 jobs:
