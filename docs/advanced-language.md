@@ -16,11 +16,11 @@ Phase 14 begins the transition from LUMA's dynamic-only type model toward explic
 
 See [the type reference](types.md) for syntax and current boundaries.
 
-Additional references: [structs and enums](structs-and-enums.md), [pattern matching](pattern-matching.md), [interfaces and traits](interfaces.md), [functional programming](functional-programming.md), [structured error handling](error-handling.md), and [async design](async-design.md). The interface, functional, error-handling and async documents are design notes, not implemented features.
+Additional references: [structs and enums](structs-and-enums.md), [pattern matching](pattern-matching.md), [interfaces](interfaces.md), [functional programming](functional-programming.md), [structured error handling](error-handling.md), and [async design](async-design.md). Functional programming, structured error handling and async remain design notes.
 
 ## Structured values available in this increment
 
-Structs and simple enums are executable in the interpreter. Structs declare typed fields and are constructed with named or positional values. Enum variants are payload-free singleton values and can be compared for equality. Field reads and writes are supported. Struct methods can use implicit `self`, typed parameters, defaults and return annotations. Visibility modifiers and associated enum data are not included yet.
+Structs and simple enums are executable in the interpreter. Structs declare typed fields and are constructed with named or positional values. Enum variants are payload-free singleton values and can be compared for equality. Field reads and writes are supported. Struct methods can use implicit `self`, typed parameters, defaults and return annotations. Explicit interface conformance is also supported. Visibility modifiers and associated enum data are not included yet.
 
 ```luma
 struct User
