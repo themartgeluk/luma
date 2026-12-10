@@ -81,18 +81,25 @@ class Parser:
             return A.Match(t.line,t.column,value,cases,otherwise)
         if self.match("STRUCT"):
             name=self.expect("IDENT")
-            fields=[]
+            fields=[];methods=[]
             self.separators()
             while not self.at("END","EOF"):
+                if self.at("FUNCTION"):
+                    method=self.statement()
+                    if any(existing.name==method.name for existing in methods):
+                        self.fail(f"Duplicate method '{method.name}' in struct '{name.value}'",name)
+                    methods.append(method)
+                    self.separators()
+                    continue
                 field=self.expect("IDENT")
                 self.expect("COLON")
                 field_type=self.parse_type()
                 fields.append((field.value,field_type))
-                if not self.at("NEWLINE","END"):self.fail("Expected a newline after struct field")
+                if not self.at("NEWLINE","END"):self.fail("Expected a newline after struct field or method")
                 self.separators()
             self.expect("END")
-            if not fields:self.fail("A struct must declare at least one field",name)
-            return A.Struct(t.line,t.column,name.value,fields)
+            if not fields and not methods:self.fail("A struct must declare at least one field or method",name)
+            return A.Struct(t.line,t.column,name.value,fields,methods)
         if self.match("ENUM"):
             name=self.expect("IDENT")
             variants=[]
