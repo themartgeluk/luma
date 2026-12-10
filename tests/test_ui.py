@@ -20,7 +20,7 @@ class LumaUITests(unittest.TestCase):
         program=parse(lex(source,str(self.root/"src/main.luma")),source,str(self.root/"src/main.luma"))
         return interp,runtime,program
     def test_component_creation_and_layout(self):
-        tree=component("column",[component("heading","Hello"),component("row",[component("text","A"),component("button","Go",object())])])
+        tree=component("column",[component("heading","Hello"),component("row",[component("label","A"),component("button","Go",object())])])
         self.assertEqual(tree.kind,"column")
         self.assertEqual(tree.children[1].kind,"row")
         self.assertEqual(tree.children[1].children[1].kind,"button")
@@ -33,7 +33,7 @@ function increment()
     count.set(count.value + 1)
 end
 show(window({title: "Test"}, column([
-    text("Count: ", count),
+    label("Count: ", count),
     button("Add", increment)
 ])))
 '''
@@ -53,7 +53,7 @@ show(window({}, column([button("Fail", fail)])))
         with self.assertRaises(RuntimeLumaError):runtime.last_renderer.click(runtime.last_renderer.find("button")[0])
         self.assertTrue(runtime.last_renderer.errors)
     def test_navigation_changes_mock_root(self):
-        source='show(window({}, column([text("Home")])))'
+        source='show(window({}, column([label("Home")])))'
         interp,runtime,program=self.make_interpreter(source);interp.run(program)
         screen=component("column",[component("heading","Settings")])
         runtime.navigate("settings",screen)
@@ -78,13 +78,13 @@ show(window({}, column([button("Fail", fail)])))
     def test_app_project_entry_path_is_confined(self):
         project=init_project(self.root/"safe","safe")
         manifest=project/"luma.toml"
-        manifest.write_text('[project]\nname="safe"\nentry-point="../outside.luma"\n')
+        manifest.write_label('[project]\nname="safe"\nentry-point="../outside.luma"\n')
         with self.assertRaises(UIError):project_config(project)
     def test_examples_parse_and_build_component_trees_headlessly(self):
         repo=Path(__file__).parent.parent
         for name in ("calculator","notes","task-manager"):
             project=repo/"examples"/"ui"/name
-            source=(project/"src/main.luma").read_text(encoding="utf-8")
+            source=(project/"src/main.luma").read_label(encoding="utf-8")
             interpreter=Interpreter(source=source,filename=str(project/"src/main.luma"))
             runtime=UIRuntime(interpreter,project,backend="mock")
             interpreter.run(parse(lex(source,str(project/"src/main.luma")),source,str(project/"src/main.luma")))
