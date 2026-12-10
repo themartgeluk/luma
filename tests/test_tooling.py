@@ -1,7 +1,7 @@
 from __future__ import annotations
 import io, json, tempfile, unittest
 from pathlib import Path
-from luma.tooling import format_source, lint_source, LanguageServer, docs_main
+from luma.tooling import format_source, lint_source, LanguageServer, docs_main, debug_main
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -90,6 +90,19 @@ class ToolingTests(unittest.TestCase):
             {"range":{"start":{"line":0,"character":4},"end":{"line":0,"character":5}},"text":"3"}
         ]},lambda x:None)
         self.assertEqual(server.documents[uri],"say 3")
+    def test_interactive_debugger_breakpoint_pauses_real_execution(self):
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"debug.luma"
+            path.write_text("let value = 1\nset value += 1\nsay value")
+            output=io.StringIO()
+            with patch("builtins.input",side_effect=["break 2","continue","vars","continue"]),redirect_stdout(output):
+                result=debug_main([str(path)])
+            self.assertEqual(result,0)
+            self.assertIn("Paused at",output.getvalue())
+            self.assertIn("value",output.getvalue())
+            self.assertIn("2",output.getvalue())
     def test_docs_generator_outputs_documented_symbols(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/"main.luma").write_text('/// Greets by name.\nfunction greet(name)\n return name\nend')

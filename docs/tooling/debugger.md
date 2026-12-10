@@ -12,4 +12,4 @@ Commands at the prompt:
 - `stack`: inspect current function depth.
 - `quit`: stop debugging.
 
-This is an interactive terminal debugger, not yet a Debug Adapter Protocol (DAP) server. Exception inspection and a full call-stack frame model are not yet provided.
+This is an interactive terminal debugger, not yet a Debug Adapter Protocol (DAP) server. Exception inspection, external pause requests and a full call-stack frame model are not yet provided.
