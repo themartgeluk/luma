@@ -1,0 +1,100 @@
+let display = state("0")
+let stored = state(0)
+let operation = state("")
+let fresh = state(false)
+
+function digit_0()
+    enter_digit("0")
+end
+function digit_1()
+    enter_digit("1")
+end
+function digit_2()
+    enter_digit("2")
+end
+function digit_3()
+    enter_digit("3")
+end
+function digit_4()
+    enter_digit("4")
+end
+function digit_5()
+    enter_digit("5")
+end
+function digit_6()
+    enter_digit("6")
+end
+function digit_7()
+    enter_digit("7")
+end
+function digit_8()
+    enter_digit("8")
+end
+function digit_9()
+    enter_digit("9")
+end
+function enter_digit(value)
+    if fresh.value
+        display.set(value)
+        fresh.set(false)
+    otherwise
+        if display.value == "0"
+            display.set(value)
+        otherwise
+            display.set(display.value + value)
+        end
+    end
+end
+function choose_add()
+    stored.set(number(display.value))
+    operation.set("+")
+    fresh.set(true)
+end
+function choose_subtract()
+    stored.set(number(display.value))
+    operation.set("-")
+    fresh.set(true)
+end
+function choose_multiply()
+    stored.set(number(display.value))
+    operation.set("*")
+    fresh.set(true)
+end
+function choose_divide()
+    stored.set(number(display.value))
+    operation.set("/")
+    fresh.set(true)
+end
+function calculate()
+    let right = number(display.value)
+    if operation.value == "+"
+        display.set(text(stored.value + right))
+    otherwise if operation.value == "-"
+        display.set(text(stored.value - right))
+    otherwise if operation.value == "*"
+        display.set(text(stored.value * right))
+    otherwise if operation.value == "/"
+        if right == 0
+            display.set("Cannot divide by zero")
+        otherwise
+            display.set(text(stored.value / right))
+        end
+    end
+    operation.set("")
+    fresh.set(true)
+end
+function clear_all()
+    display.set("0")
+    stored.set(0)
+    operation.set("")
+    fresh.set(false)
+end
+show(window({title: "LUMA Calculator", width: 360, height: 520, min_width: 300, min_height: 420},
+    column([
+        heading("Calculator", {size: 24}),
+        text(display, {size: 26, padding: 12, align: "e"}),
+        row([button("7", digit_7), button("8", digit_8), button("9", digit_9), button("÷", choose_divide)]),
+        row([button("4", digit_4), button("5", digit_5), button("6", digit_6), button("×", choose_multiply)]),
+        row([button("1", digit_1), button("2", digit_2), button("3", digit_3), button("−", choose_subtract)]),
+        row([button("0", digit_0), button("C", clear_all), button("=", calculate), button("+", choose_add)])
+    ], {padding: 14, gap: 8})))
