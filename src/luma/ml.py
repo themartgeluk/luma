@@ -87,7 +87,8 @@ class Model:
             self.state={"x":x,"y":y,"k":k}
         elif self.kind=="tree":self.state={"tree":_tree(x,y,int(self.config.get("max_depth",5)))}
         elif self.kind=="kmeans":
-            k=int(self.config.get("clusters",3))
+            k=int(self.config.get("clusters",3));iterations=int(self.config.get("epochs",50))
+            if not 1<=iterations<=10000:raise ValueError("k-means epochs must be between 1 and 10000")
             if not 1<=k<=len(x):raise ValueError("clusters must be between 1 and sample count")
             centers=[list(v) for v in x[:k]]
             for _ in range(iterations):
