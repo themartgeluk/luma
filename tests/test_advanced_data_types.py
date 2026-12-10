@@ -108,6 +108,69 @@ end
         with self.assertRaises(ParseError):
             compile_source(source)
 
+    def test_exhaustive_enum_match(self):
+        source='''enum Status
+    waiting
+    running
+    completed
+end
+let current = Status.running
+match current
+    case Status.waiting
+        say "Waiting"
+    case Status.running
+        say "Running"
+    case Status.completed
+        say "Done"
+end
+'''
+        self.assertEqual(self.execute(source),["Running"])
+
+    def test_non_exhaustive_enum_match_is_rejected(self):
+        source='''enum Status
+    waiting
+    running
+    completed
+end
+let current = Status.running
+match current
+    case Status.waiting
+        say "Waiting"
+    case Status.running
+        say "Running"
+end
+'''
+        with self.assertRaisesRegex(TypeCheckError,"Non-exhaustive match"):
+            check_program(compile_source(source),filename="data-types.luma",source=source)
+
+    def test_match_wildcard_and_literal_patterns(self):
+        source='''let number = 2
+match number
+    case 1
+        say "one"
+    case 2
+        say "two"
+    case _
+        say "other"
+end
+'''
+        self.assertEqual(self.execute(source),["two"])
+
+    def test_match_otherwise_fallback(self):
+        source='''enum Status
+    waiting
+    running
+end
+let current = Status.running
+match current
+    case Status.waiting
+        say "Waiting"
+    otherwise
+        say "Other"
+end
+'''
+        self.assertEqual(self.execute(source),["Other"])
+
     def test_native_compiler_rejects_structures_explicitly(self):
         from luma.compiler import compile_file, CompileError
         from pathlib import Path
