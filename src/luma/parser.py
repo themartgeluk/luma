@@ -64,6 +64,19 @@ class Parser:
                 names.append((name,alias))
                 if not self.match("COMMA"):break
             return A.FromImport(t.line,t.column,module,names)
+        if self.match("TRY"):
+            body=self.block(("CATCH","FINALLY","END"))
+            error_name="error";catcher=[];finalizer=[]
+            if self.match("CATCH"):
+                if self.at("IDENT"):error_name=self.take().value
+                catcher=self.block(("FINALLY","END"))
+            if self.match("FINALLY"):
+                finalizer=self.block(("END",))
+            self.expect("END")
+            if not catcher and not finalizer:self.fail("try requires catch or finally",t)
+            return A.TryCatch(t.line,t.column,body,error_name,catcher,finalizer)
+        if self.match("THROW"):
+            return A.Throw(t.line,t.column,self.expression())
         if self.match("MATCH"):
             value=self.expression()
             self.separators()
