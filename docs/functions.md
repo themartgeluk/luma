@@ -3,16 +3,20 @@
 Functions are declared with `function`, have lexical scope, and return values with `return`.
 
 ```luma
-function greet(name, greeting = "Hello")
+function greet(name: Text, greeting: Text = "Hello") -> Text
     let message = "{greeting}, {name}!"
     return message
 end
 
 say greet("World")
-say greet("LUMA", "Welcome")
+say greet(name = "LUMA", greeting = "Welcome")
 ```
 
-Parameters are required unless they have a default expression. Required parameters must come before optional ones. Functions support recursion, nested declarations, and local variables. A function without `return` returns `nil`.
+Parameters are required unless they have a default expression. Required parameters must come before optional ones. Functions support recursion, nested declarations, local variables, optional type annotations and return annotations. A function without `return` returns `nil`.
+
+Named arguments are available for user-defined LUMA functions. Positional arguments must come before named arguments. A parameter cannot be supplied twice, and unknown or missing parameter names are reported. Built-in and native functions currently accept positional arguments only.
+
+The optional static checker validates annotated parameter and return contracts before CLI execution or native build. See [the type reference](types.md).
 
 ## Built-ins
 
