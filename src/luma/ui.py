@@ -55,9 +55,9 @@ def component(kind,*args):
     elif kind in ("column","row","container","card","scroll","navbar","menu","tabs","dialog"):
         if args and isinstance(args[0],list):children=args[0]
         if len(args)>1 and isinstance(args[-1],dict):props.update(args[-1])
-    elif kind in ("text","heading","icon","image"):
+    elif kind in ("label","heading","icon","image"):
         if args:props["value"]=args[0]
-        if kind=="text" and any(isinstance(x,State) for x in args):props["parts"]=args
+        if kind=="label" and any(isinstance(x,State) for x in args):props["parts"]=args
         if len(args)>1 and isinstance(args[-1],dict):props.update(args[-1])
     elif kind in ("button","menu_item"):
         if len(args)<2:raise UIError(f"{kind}(label, handler[, args][, options]) expects a LUMA function")
@@ -121,7 +121,7 @@ class MockRenderer:
             items=binding.value if isinstance(binding,State) else binding or []
             if renderer is not None and self.interpreter:
                 widget.children.extend(self._build(self.interpreter.invoke_luma(renderer,[item]),widget) for item in items)
-            elif items:widget.children.extend(self._build(Component("text",{"value":item}),widget) for item in items)
+            elif items:widget.children.extend(self._build(Component("label",{"value":item}),widget) for item in items)
         return widget
     def find(self,kind):return [w for w in self.widgets if w.component.kind==kind]
     def click(self,widget):
@@ -195,7 +195,7 @@ class TkRenderer:
             elif kind=="list_view":self._render_list(frame,c)
             elif kind=="table":self._render_table(frame,c)
             return frame
-        if kind in ("text","heading","icon"):
+        if kind in ("label","heading","icon"):
             value=p.get("parts",p.get("value",""));label=ttk.Label(parent,text=self._text(value),font=("TkDefaultFont",int(p.get("size",22 if kind=="heading" else 11)),"bold" if kind=="heading" else "normal"),wraplength=p.get("wrap",0))
             label.pack(side=side,fill=fill,padx=p.get("padding",2),pady=p.get("gap",2))
             if isinstance(value,State):value.subscribe(lambda v,w=label:w.configure(text=self._text(v)))
