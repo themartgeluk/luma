@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+static LumaValue collect_and_return(LumaRuntime *rt, const LumaValue *args, size_t count) {
+    assert(count == 1);
+    luma_runtime_collect(rt);
+    return args[0];
+}
+
 int main(void) {
     LumaRuntime *rt=luma_runtime_new(); assert(rt);
     LumaValue text=luma_string(rt,"hello");
@@ -23,7 +29,15 @@ int main(void) {
     assert(luma_object_get(rt,map,"message",&item) && luma_equal(item,text));
     assert(luma_truthy(list) && !luma_truthy(luma_nil()));
     assert(luma_runtime_object_count(rt)==3);
-    luma_root_pop(rt,3);
+
+    /* Native-call arguments must remain GC roots for the full callback. */
+    LumaValue unrooted=luma_string(rt,"survives call");
+    LumaValue echo=luma_native(collect_and_return), echoed=luma_nil();
+    assert(luma_call(rt,echo,&unrooted,1,&echoed));
+    assert(echoed.type==LUMA_STRING);
+    assert(luma_root_push(rt,&echoed));
+    luma_runtime_clear_error(rt);
+    luma_root_pop(rt,4);
     luma_runtime_collect(rt);
     assert(luma_runtime_object_count(rt)==0);
     assert(luma_runtime_heap_bytes(rt)==0);
