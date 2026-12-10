@@ -11,6 +11,9 @@ from luma.errors import LumaError
 from luma.lexer import lex
 from luma.parser import parse
 from luma.package_manager import LPMError, safe_relative
+from luma.compiler import CBackend
+from luma.interpreter import Interpreter
+from luma.ir import lower_program, optimize
 
 
 class DeterministicFuzzTests(unittest.TestCase):
@@ -27,6 +30,23 @@ class DeterministicFuzzTests(unittest.TestCase):
                 self.assertIsNotNone(program)
             except LumaError:
                 pass
+
+    def test_generated_ast_ir_compiler_and_runtime_cases(self):
+        rng = random.Random(self.SEED + 3)
+        for index in range(120):
+            terms = [str(rng.randrange(1, 10)) for _ in range(rng.randrange(2, 7))]
+            operators = [rng.choice(["+", "-", "*"]) for _ in range(len(terms) - 1)]
+            expression = terms[0]
+            for operator, term in zip(operators, terms[1:]):
+                expression += f" {operator} {term}"
+            source = f"say {expression}"
+            program = parse(lex(source, f"<generated-{index}>"), source, f"<generated-{index}>")
+            module = optimize(lower_program(program))
+            generated_c = CBackend(module).generate()
+            self.assertIn("int main(void)", generated_c)
+            output = []
+            Interpreter(output.append, source=source, filename=f"<generated-{index}>").run(program)
+            self.assertEqual(len(output), 1)
 
     def test_path_validator_handles_adversarial_path_strings(self):
         rng = random.Random(self.SEED + 1)

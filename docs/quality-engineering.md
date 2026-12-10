@@ -4,7 +4,7 @@
 
 - Unit: lexer, parser, AST, runtime primitives, utilities and diagnostics.
 - Integration: modules, package resolution, server/web routing, persistence and framework lifecycle.
-- End-to-end: real CLI invocation, project builds and runnable examples.
+- End-to-end: real CLI invocation, project builds and runnable examples. The real-project smoke tests execute a file transformation, the database-backed REST API example, and the top-down game update loop headlessly.
 - Compiler: IR lowering, native build, debug/release execution and interpreter parity for the supported subset.
 - Platform: a focused core suite on Linux, macOS and Windows; UI and full framework coverage remains Linux CI for now.
 
@@ -20,7 +20,7 @@ Run deterministic fuzz smoke tests with:
 python -m unittest discover -s tests -p test_fuzz.py -v
 ```
 
-The fuzz tests use fixed seeds and bounded input lengths so failures are reproducible. They exercise lexer/parser rejection paths, package path validation and JSON parsing. They are not coverage-guided fuzzing and do not yet target every component named in the long-term plan.
+The fuzz tests use fixed seeds and bounded input lengths so failures are reproducible. They exercise lexer/parser rejection paths, generated AST-to-IR/native-lowering/runtime cases, package path validation and JSON parsing. They are not coverage-guided fuzzing and do not yet target module resolution, archive parsing, or Phase 14's type checker on its separate draft branch.
 
 ## Compatibility
 
@@ -32,4 +32,4 @@ Existing compiler benchmarks provide a baseline for native scalar compilation. N
 
 ## CI
 
-The full regression and GUI checks run on Ubuntu. A focused core compatibility suite runs on Ubuntu, macOS and Windows. This is a practical first platform matrix, not a claim that every framework is supported on all three systems.
+The full regression and GUI checks run on Ubuntu. A focused core compatibility suite runs on Ubuntu 24.04, macOS and Windows with Python 3.11 and 3.12. This is a practical first platform matrix, not a claim that every framework is supported on all three systems.
