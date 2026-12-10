@@ -118,10 +118,17 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 - [Backend](docs/web/backend.md)
 - [Database](docs/web/database.md)
 - [Deployment](docs/web/deployment.md)
+- [Developer tooling overview](docs/tooling/overview.md)
+- [Language server](docs/tooling/language-server.md)
+- [Formatter](docs/tooling/formatter.md)
+- [Linter](docs/tooling/linter.md)
+- [Debugger](docs/tooling/debugger.md)
+- [VS Code](docs/tooling/vscode.md)
+- [API documentation](docs/tooling/documentation.md)
 
 ## Project status
 
-LUMA 0.5.0 adds LUMA Web, a native server-rendered web framework with routing, backend handlers, SQLite, safe templates and production builds, alongside LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
+LUMA 0.6.0 adds developer tooling on top of LUMA Web, a native server-rendered web framework with routing, backend handlers, SQLite, safe templates and production builds, alongside LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
 
 ## License
 

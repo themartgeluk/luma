@@ -89,7 +89,7 @@ def format_source(source, indent=4):
         if comment:line+=(" " if formatted else "")+comment.strip()
         out.append(line)
         if first in ("function","if","while","repeat","otherwise"):depth+=1
-    return "\\n".join(out).rstrip()+"\\n"
+    return "\n".join(out).rstrip()+"\n"
 
 def discover_files(paths):
     found=[]
