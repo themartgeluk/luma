@@ -8,6 +8,12 @@ from .runtime import LumaFunction, NativeFunction, BoundMethod
 from .errors import RuntimeLumaError
 
 class _Return(Exception):
+    def __init__(self,value): self.value=value
+class _Break(Exception): pass
+class _Continue(Exception): pass
+
+class Interpreter:
+    MAX_ITERATIONS=1_000_000
     def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None):
         from pathlib import Path
         self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
