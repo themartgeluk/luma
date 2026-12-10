@@ -1,0 +1,96 @@
+from __future__ import annotations
+import json, tempfile, unittest
+from pathlib import Path
+from luma.app import init_project, build_project, package_project, project_config
+from luma.errors import RuntimeLumaError
+from luma.interpreter import Interpreter
+from luma.lexer import lex
+from luma.parser import parse
+from luma.ui import Component, State, UIRuntime, UIError, component, PersistentStore
+
+class LumaUITests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.root=Path(self.temp.name)
+    def tearDown(self):
+        self.temp.cleanup()
+    def make_interpreter(self,source,backend="mock"):
+        interp=Interpreter(source=source,filename=str(self.root/"src/main.luma"))
+        runtime=UIRuntime(interp,self.root,backend=backend)
+        program=parse(lex(source,str(self.root/"src/main.luma")),source,str(self.root/"src/main.luma"))
+        return interp,runtime,program
+    def test_component_creation_and_layout(self):
+        tree=component("column",[component("heading","Hello"),component("row",[component("text","A"),component("button","Go",object())])])
+        self.assertEqual(tree.kind,"column")
+        self.assertEqual(tree.children[1].kind,"row")
+        self.assertEqual(tree.children[1].children[1].kind,"button")
+    def test_reactive_state_notifies_subscribers(self):
+        state=State(1);seen=[];state.subscribe(seen.append);state.set(2);state.set(3)
+        self.assertEqual(seen,[1,2,3])
+    def test_event_calls_luma_function_and_updates_state(self):
+        source='''let count = state(0)
+function increment()
+    count.set(count.value + 1)
+end
+show(window({title: "Test"}, column([
+    text("Count: ", count),
+    button("Add", increment)
+])))
+'''
+        interp,runtime,program=self.make_interpreter(source)
+        interp.run(program)
+        buttons=runtime.last_renderer.find("button")
+        self.assertEqual(len(buttons),1)
+        runtime.last_renderer.click(buttons[0])
+        self.assertEqual(interp.globals.get("count").value,1)
+    def test_event_handler_errors_are_reported(self):
+        source='''function fail()
+    say missing_value
+end
+show(window({}, column([button("Fail", fail)])))
+'''
+        interp,runtime,program=self.make_interpreter(source);interp.run(program)
+        with self.assertRaises(RuntimeLumaError):runtime.last_renderer.click(runtime.last_renderer.find("button")[0])
+        self.assertTrue(runtime.last_renderer.errors)
+    def test_navigation_changes_mock_root(self):
+        source='show(window({}, column([text("Home")])))'
+        interp,runtime,program=self.make_interpreter(source);interp.run(program)
+        screen=component("column",[component("heading","Settings")])
+        runtime.navigate("settings",screen)
+        self.assertIs(runtime.last_renderer.root.component,screen)
+    def test_storage_persists_json(self):
+        store=PersistentStore(self.root,"items.json")
+        self.assertEqual(store.load([]),[])
+        store.save([{"title":"Test","done":False}])
+        self.assertEqual(store.load([]),[{"title":"Test","done":False}])
+        with self.assertRaises(UIError):PersistentStore(self.root,"../escape.json")
+    def test_app_init_build_and_package(self):
+        project=self.root/"demo"
+        init_project(project,"demo")
+        root,data,entry=project_config(project)
+        self.assertTrue(entry.is_file())
+        built=build_project(project)
+        self.assertTrue((built/"src/main.luma").is_file())
+        archive=package_project(project)
+        self.assertTrue(archive.is_file())
+        import zipfile
+        with zipfile.ZipFile(archive) as z:self.assertIn("demo/src/main.luma",z.namelist())
+    def test_app_project_entry_path_is_confined(self):
+        project=init_project(self.root/"safe","safe")
+        manifest=project/"luma.toml"
+        manifest.write_text('[project]\nname="safe"\nentry-point="../outside.luma"\n')
+        with self.assertRaises(UIError):project_config(project)
+    def test_examples_parse_and_build_component_trees_headlessly(self):
+        repo=Path(__file__).parent.parent
+        for name in ("calculator","notes","task-manager"):
+            project=repo/"examples"/"ui"/name
+            source=(project/"src/main.luma").read_text(encoding="utf-8")
+            interpreter=Interpreter(source=source,filename=str(project/"src/main.luma"))
+            runtime=UIRuntime(interpreter,project,backend="mock")
+            interpreter.run(parse(lex(source,str(project/"src/main.luma")),source,str(project/"src/main.luma")))
+            self.assertIsNotNone(runtime.last_renderer,name)
+            self.assertTrue(runtime.last_renderer.find("button"),name)
+    def test_ui_storage_component_rejects_non_component_children(self):
+        with self.assertRaises(UIError):component("column",[State(1)])
+
+if __name__=="__main__":unittest.main()
