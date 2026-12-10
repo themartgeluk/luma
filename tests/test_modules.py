@@ -49,7 +49,7 @@ class Phase3Tests(unittest.TestCase):
             src='import std.files\nsay std.files.read("../outside")';p=Path(d)/"main.luma";p.write_text(src)
             with self.assertRaises(RuntimeLumaError):Interpreter(source=src,filename=str(p)).run(compile_source(src,str(p)))
     def test_dates_random_and_collections(self):
-        out,t=self.project({},'import std.dates\nimport std.random\nimport std.collections\nfunction double(x)\n return x*2\nend\nstd.random.seed(7)\nsay std.collections.map([1,2,3], double)\nsay std.collections.reduce([1,2,3], double, 0)\nsay std.dates.parse("2024-01-01") > 0\nsay std.dates.today().length > 0')
-        self.assertEqual(out[:2],["[2, 4, 6]","12"]);self.assertEqual(out[2:],["true","true"]);t.cleanup()
+        out,t=self.project({},'import std.dates\nimport std.random\nimport std.collections\nfunction double(x)\n return x*2\nend\nfunction sum(a,b)\n return a+b\nend\nstd.random.seed(7)\nsay std.collections.map([1,2,3], double)\nsay std.collections.reduce([1,2,3], sum, 0)\nsay std.dates.parse("2024-01-01") > 0\nsay std.dates.today().length > 0')
+        self.assertEqual(out[:2],["[2, 4, 6]","6"]);self.assertEqual(out[2:],["true","true"]);t.cleanup()
 
 if __name__=="__main__":unittest.main()
