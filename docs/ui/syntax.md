@@ -10,7 +10,7 @@ end
 let main = window({title: "Example", width: 800, height: 500},
     column([
         heading("Welcome", {size: 30}),
-        text(value),
+        label(value),
         button("Update", update_value)
     ], {padding: 16, gap: 8}))
 show(main)
