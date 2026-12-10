@@ -15,7 +15,7 @@ class CompilerTests(unittest.TestCase):
     def test_native_output_matches_interpreter(self):
         source='let x = 2 + 3 * 4\nsay x\nif x > 10\n    say "ok"\nend\nrepeat 2 times\n    say true\nend\n'
         interpreted=[];program=parse(lex(source),source);Interpreter(source=source,output=interpreted.append).run(program)
-        exe=self.compile_text(source);result=subprocess.run([str(exe)],capture_output=True,text=True)
+        exe=self.compile_text(source);(exe.parent/"main.luma").unlink();result=subprocess.run([str(exe)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0);self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         debug_source=exe.parent/".luma"/(exe.name+".c")
         self.assertTrue(debug_source.exists())
