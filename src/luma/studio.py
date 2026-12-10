@@ -295,6 +295,7 @@ class StudioWindow(QtWidgets.QMainWindow):
         try:editor.load_file(path)
         except (OSError,UnicodeError) as exc:QtWidgets.QMessageBox.critical(self,"Open file",str(exc));return
         if path.endswith(".luma"):LumaHighlighter(editor.document())
+        elif path.endswith((".toml",".json")):JsonHighlighter(editor.document())
         elif editor.path.endswith((".toml",".json")):JsonHighlighter(editor.document())
         editor.fileSaved.connect(lambda p:self.statusBar().showMessage(f"Saved {p}"))
         index=self.tabs.addTab(editor,Path(path).name);self.tabs.setTabToolTip(index,path);self.tabs.setCurrentIndex(index)
