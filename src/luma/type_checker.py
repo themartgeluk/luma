@@ -63,7 +63,7 @@ class TypeChecker:
     """Conservative static checker: it enforces declared contracts and infers simple expressions."""
     def __init__(self, filename: str = "<source>", source: str = ""):
         self.filename=filename; self.source=source
-        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}; self.alias_nodes={}; self.struct_methods={}
+        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}; self.alias_nodes={}; self.struct_methods={}; self.interfaces={}; self.interface_nodes={}; self.struct_interfaces={}; self.struct_nodes={}
 
     def fail(self, message: str, node):
         raise TypeCheckError(message, filename=self.filename, line=getattr(node,"line",1),
@@ -127,7 +127,13 @@ class TypeChecker:
 
     def check(self, program: A.Program):
         for node in program.statements:
-            if isinstance(node,A.TypeAlias):
+            if isinstance(node,A.Interface):
+                if node.name in self.interfaces or node.name in self.aliases or node.name in self.structs or node.name in self.enums:
+                    self.fail(f"Type '{node.name}' is already declared",node)
+                self.interfaces[node.name]={name:(params,return_type) for name,params,return_type in node.methods}
+                self.interface_nodes[node.name]=node
+                self.scopes[0][node.name]="interface"
+            elif isinstance(node,A.TypeAlias):
                 if node.name in self.aliases or node.name in self.structs or node.name in self.enums:
                     self.fail(f"Type '{node.name}' is already declared",node)
                 self.aliases[node.name]=node.target
@@ -145,6 +151,8 @@ class TypeChecker:
                     methods[method.name]=method
                 self.structs[node.name]=fields
                 self.struct_methods[node.name]=methods
+                self.struct_interfaces[node.name]=node.interfaces
+                self.struct_nodes[node.name]=node
                 self.scopes[0][node.name]="struct:"+node.name
             elif isinstance(node,A.Enum):
                 if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
@@ -156,6 +164,25 @@ class TypeChecker:
         for alias_name,alias_node in self.alias_nodes.items():
             try:self.resolve_type(alias_name)
             except ValueError as exc:self.fail(str(exc),alias_node)
+        for struct_name,interface_names in self.struct_interfaces.items():
+            struct_node=self.struct_nodes[struct_name]
+            for interface_name in interface_names:
+                if interface_name not in self.interfaces:
+                    self.fail(f"Struct '{struct_name}' implements unknown interface '{interface_name}'",struct_node)
+                for method_name,(required_params,required_return) in self.interfaces[interface_name].items():
+                    implementation=self.struct_methods[struct_name].get(method_name)
+                    if implementation is None:
+                        self.fail(f"Struct '{struct_name}' does not implement '{interface_name}.{method_name}'",struct_node)
+                    actual_params=implementation.params
+                    actual_types=implementation.param_types or [None]*len(actual_params)
+                    if len(actual_params)!=len(required_params):
+                        self.fail(f"Method '{method_name}' does not match interface '{interface_name}' parameter count",implementation)
+                    for index,((actual_name,_),(required_name,required_type)) in enumerate(zip(actual_params,required_params)):
+                        actual_type=actual_types[index] if index<len(actual_types) else None
+                        if actual_name!=required_name or normalize_type(actual_type or "Any")!=normalize_type(required_type or "Any"):
+                            self.fail(f"Method '{method_name}' does not match parameter {index+1} required by interface '{interface_name}'",implementation)
+                    if normalize_type(implementation.return_type or "Any")!=normalize_type(required_return or "Any"):
+                        self.fail(f"Method '{method_name}' does not match return type required by interface '{interface_name}'",implementation)
         self.block(program.statements, new_scope=False)
         return program
 
@@ -189,7 +216,7 @@ class TypeChecker:
         if isinstance(node,A.Struct):
             for method in node.methods:self.function(method,"struct:"+node.name)
             return
-        if isinstance(node,(A.Enum,A.TypeAlias)): return
+        if isinstance(node,(A.Enum,A.TypeAlias,A.Interface)): return
         if isinstance(node,A.Match):
             value_type=self.expression(node.value)
             seen=set()
