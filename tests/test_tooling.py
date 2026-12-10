@@ -36,7 +36,9 @@ class ToolingTests(unittest.TestCase):
         server=LanguageServer();uri="file:///test.luma";server.documents[uri]='/// Greets someone.\nfunction greet(name)\n return name\nend\nsay greet("A")'
         pos={"line":4,"character":6}
         definition=server.request("textDocument/definition",{"textDocument":{"uri":uri},"position":pos},lambda x:None)
-        self.assertEqual(definition["range"]["start"]["line"],1)\n        hover=server.request("textDocument/hover",{"textDocument":{"uri":uri},"position":pos},lambda x:None)\n        self.assertIn("Greets someone",hover["contents"]["value"])
+        self.assertEqual(definition["range"]["start"]["line"],1)
+        hover=server.request("textDocument/hover",{"textDocument":{"uri":uri},"position":pos},lambda x:None)
+        self.assertIn("Greets someone",hover["contents"]["value"])
         rename=server.request("textDocument/rename",{"textDocument":{"uri":uri},"position":pos,"newName":"welcome"},lambda x:None)
         self.assertGreaterEqual(len(rename["changes"][uri]),2)
     def test_lsp_document_symbols_and_formatting(self):
