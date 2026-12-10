@@ -23,6 +23,7 @@ def lower(node) -> IR:
     line=getattr(node,"line",1); column=getattr(node,"column",1)
     if isinstance(node,A.Program): return IR("module",children=[lower(x) for x in node.statements])
     if isinstance(node,A.TypeAlias): return IR("type_alias",(node.name,node.target),line=line,column=column)
+    if isinstance(node,A.Interface): return IR("interface_decl",(node.name,),line=line,column=column)
     if isinstance(node,(A.Let,A.Constant)): return IR("const" if isinstance(node,A.Constant) else "define",(node.name,),[lower(node.value)],line,column)
     if isinstance(node,A.Assign): return IR("assign",(node.op,),[lower(node.target),lower(node.value)],line,column)
     if isinstance(node,A.Say): return IR("print",children=[lower(node.value)],line=line,column=column)
