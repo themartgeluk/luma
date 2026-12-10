@@ -25,12 +25,12 @@ class LumaUITests(unittest.TestCase):
         self.assertEqual(tree.children[1].kind,"row")
         self.assertEqual(tree.children[1].children[1].kind,"button")
     def test_reactive_state_notifies_subscribers(self):
-        state=State(1);seen=[];state.subscribe(seen.append);state.set(2);state.set(3)
+        state=State(1);seen=[];state.subscribe(seen.append);state.update(2);state.update(3)
         self.assertEqual(seen,[1,2,3])
     def test_event_calls_luma_function_and_updates_state(self):
         source='''let count = state(0)
 function increment()
-    count.set(count.value + 1)
+    count.update(count.value + 1)
 end
 show(window({title: "Test"}, column([
     label("Count: ", count),
@@ -78,13 +78,13 @@ show(window({}, column([button("Fail", fail)])))
     def test_app_project_entry_path_is_confined(self):
         project=init_project(self.root/"safe","safe")
         manifest=project/"luma.toml"
-        manifest.write_label('[project]\nname="safe"\nentry-point="../outside.luma"\n')
+        manifest.write_text('[project]\nname="safe"\nentry-point="../outside.luma"\n')
         with self.assertRaises(UIError):project_config(project)
     def test_examples_parse_and_build_component_trees_headlessly(self):
         repo=Path(__file__).parent.parent
         for name in ("calculator","notes","task-manager"):
             project=repo/"examples"/"ui"/name
-            source=(project/"src/main.luma").read_label(encoding="utf-8")
+            source=(project/"src/main.luma").read_text(encoding="utf-8")
             interpreter=Interpreter(source=source,filename=str(project/"src/main.luma"))
             runtime=UIRuntime(interpreter,project,backend="mock")
             interpreter.run(parse(lex(source,str(project/"src/main.luma")),source,str(project/"src/main.luma")))
