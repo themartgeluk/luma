@@ -309,8 +309,6 @@ class LanguageServer:
                 if ident is not None:write({"jsonrpc":"2.0","id":ident,"result":result})
             except Exception as exc:
                 if ident is not None:write({"jsonrpc":"2.0","id":ident,"error":{"code":-32603,"message":str(exc)}})
-    def word_at(self,source,pos):return self.__class__.word_at(source,pos)
-
 def lsp_main(argv=None):
     LanguageServer().serve();return 0
 

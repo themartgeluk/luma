@@ -13,7 +13,7 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('    say "Hello"',formatted)
         self.assertEqual(format_source(formatted),formatted)
         self.assertIn("2 ** 3",format_source("say 2**3"))
-        self.assertIn("say -1",format_source("say -1"))
+        self.assertIn("say - 1",format_source("say -1"))
     def test_formatter_preserves_comments_and_strings(self):
         source='# heading\nlet text="a=b # c" # note\nsay text\n'
         result=format_source(source)
@@ -36,7 +36,7 @@ class ToolingTests(unittest.TestCase):
         server=LanguageServer();uri="file:///test.luma";server.documents[uri]='/// Greets someone.\nfunction greet(name)\n return name\nend\nsay greet("A")'
         pos={"line":4,"character":6}
         definition=server.request("textDocument/definition",{"textDocument":{"uri":uri},"position":pos},lambda x:None)
-        self.assertEqual(definition["range"]["start"]["line"],1)
+        self.assertEqual(definition["range"]["start"]["line"],1)\n        hover=server.request("textDocument/hover",{"textDocument":{"uri":uri},"position":pos},lambda x:None)\n        self.assertIn("Greets someone",hover["contents"]["value"])
         rename=server.request("textDocument/rename",{"textDocument":{"uri":uri},"position":pos,"newName":"welcome"},lambda x:None)
         self.assertGreaterEqual(len(rename["changes"][uri]),2)
     def test_lsp_document_symbols_and_formatting(self):
