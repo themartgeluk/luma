@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.2.0 — Complete core language
-- Added constants, §set§, compound assignment, exponentiation, lists, objects, indexing, and property access.
-- Added multiline strings, string interpolation, useful string/list methods, and §otherwise if§.
-- Added while loops, break/continue, optional function parameters, and stronger lexical scope handling.
-- Added native built-ins and source-aware diagnostics.
-- Expanded automated tests, examples, and language documentation.
+## 0.3.0 — Modules and standard library
+- Added `export`, `import`, `from ... import ...`, dotted module paths, and aliases.
+- Added isolated module scopes, explicit public exports, per-run caching, and circular-import diagnostics.
+- Added built-in `std.math`, `std.strings`, `std.json`, `std.files`, `std.dates`, `std.random`, `std.system`, `std.collections`, and `std.lists`.
+- Added project-root-confined UTF-8 filesystem operations and callback-aware collection functions.
+- Added module examples, documentation, and Phase 3 tests.
 
-## 0.1.0 — Initial interpreter milestone
-- Introduced LUMA source syntax, lexer, parser, AST, runtime, interpreter, and CLI.
+## 0.2.0
+- Core language, interpreter, CLI, diagnostics, and standard built-ins.

@@ -65,6 +65,8 @@ end
 - List/object indexing and properties, plus built-in collection and string methods.
 - Built-ins: `say`, `input`, `length`, `type`, `number`, `text`, `random`, `range`, `clock`.
 - Source-aware lexical, syntax, and runtime diagnostics.
+- Project-relative module imports, aliases, selective imports, exports, caching, and circular-import detection.
+- Standard library modules for math, strings, JSON, files, dates, randomness, system information, and collections.
 
 ## CLI
 
@@ -80,10 +82,15 @@ end
 - [Control flow](docs/control-flow.md)
 - [Errors](docs/errors.md)
 - [Architecture](docs/architecture.md)
+- [Modules](docs/modules.md)
+- [Imports](docs/imports.md)
+- [Standard library](docs/standard-library.md)
+- [Filesystem](docs/filesystem.md)
+- [Project structure](docs/project-structure.md)
 
 ## Project status
 
-LUMA 0.2.0 is an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
+LUMA 0.3.0 adds cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
 
 ## License
 

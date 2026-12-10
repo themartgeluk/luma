@@ -8,14 +8,15 @@ from .runtime import LumaFunction, NativeFunction, BoundMethod
 from .errors import RuntimeLumaError
 
 class _Return(Exception):
-    def __init__(self,value): self.value=value
-class _Break(Exception): pass
-class _Continue(Exception): pass
-
-class Interpreter:
-    MAX_ITERATIONS=1_000_000
-    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>"):
+    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None):
+        from pathlib import Path
         self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
+        self.project_root=Path(filename).resolve().parent if filename!="<source>" else Path.cwd()
+        self.module_loader=module_loader
+        if self.module_loader is None:
+            from .module_system import ModuleLoader
+            self.module_loader=ModuleLoader(self.project_root,output,input_fn)
+        self.exports={}
         self.globals=Environment(); self.env=self.globals; self.loop_depth=0; self.function_depth=0
         self._install_builtins()
     def _install(self,name,fn,minimum,maximum=None): self.globals.define(name,NativeFunction(name,fn,minimum,maximum),True)
@@ -77,7 +78,21 @@ class Interpreter:
         finally:self.env=old
     def execute(self,n):
         try:
-            if isinstance(n,A.Let): self.env.define(n.name,self.evaluate(n.value))
+            if isinstance(n,A.Export):
+                declaration=n.statement
+                self.execute(declaration)
+                self.exports[declaration.name]=self.env.get(declaration.name)
+            elif isinstance(n,A.Import):
+                is_std=n.module.startswith("std.")
+                module=self.module_loader.import_module("std" if is_std and n.alias=="std" else n.module,n,self)
+                if not (is_std and n.alias=="std" and "std" in self.env.values):
+                    self.env.define(n.alias,module,True)
+            elif isinstance(n,A.FromImport):
+                module=self.module_loader.import_module(n.module,n,self)
+                for original,alias in n.names:
+                    if original not in module:self.error(f"Missing export {original} in module {n.module}",n)
+                    self.env.define(alias,module[original],True)
+            elif isinstance(n,A.Let): self.env.define(n.name,self.evaluate(n.value))
             elif isinstance(n,A.Constant): self.env.define(n.name,self.evaluate(n.value),True)
             elif isinstance(n,A.Assign): self.assign_target(n.target,n.op,self.evaluate(n.value),n)
             elif isinstance(n,A.Say): self.output(self.to_text(self.evaluate(n.value)))
@@ -264,3 +279,16 @@ class Interpreter:
         if isinstance(target,A.Get):return self.get_property(self.evaluate(target.obj),target.name,n)
         if isinstance(target,A.Index):return self.get_index(self.evaluate(target.obj),self.evaluate(target.index),n)
         self.error("Invalid assignment target",n)
+
+    def invoke_luma(self,fn,args):
+        if not isinstance(fn,LumaFunction):raise TypeError("Expected a LUMA function")
+        decl=fn.declaration;required=sum(1 for _,d in decl.params if d is None)
+        if not required<=len(args)<=len(decl.params):raise ValueError(f"Function {decl.name} expects {required}..{len(decl.params)} argument(s), got {len(args)}")
+        local=Environment(fn.closure)
+        for i,(name,default) in enumerate(decl.params):local.define(name,args[i] if i<len(args) else self.evaluate_in(default,local))
+        self.function_depth+=1;old_loop=self.loop_depth;self.loop_depth=0
+        try:
+            try:self.execute_block(decl.body,local)
+            except _Return as r:return r.value
+            return None
+        finally:self.loop_depth=old_loop;self.function_depth-=1

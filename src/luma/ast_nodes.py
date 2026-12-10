@@ -1,7 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
-
 @dataclass(slots=True)
 class Node: line:int=1; column:int=1
 @dataclass(slots=True)
@@ -50,3 +49,9 @@ class ObjectLiteral(Node): entries:list[tuple[str,Node]]=field(default_factory=l
 class Get(Node): obj:Node|None=None; name:str=""
 @dataclass(slots=True)
 class Index(Node): obj:Node|None=None; index:Node|None=None
+@dataclass(slots=True)
+class Export(Node): statement:Node|None=None
+@dataclass(slots=True)
+class Import(Node): module:str=""; alias:str=""
+@dataclass(slots=True)
+class FromImport(Node): module:str=""; names:list[tuple[str,str]]=field(default_factory=list)

@@ -2,123 +2,137 @@ from __future__ import annotations
 from .errors import ParseError
 from .tokens import Token
 from . import ast_nodes as A
-
 class Parser:
     PRECEDENCE={"OR":1,"AND":2,"EQ":3,"NE":3,"LT":3,"LE":3,"GT":3,"GE":3,"PLUS":4,"MINUS":4,"STAR":5,"SLASH":5,"PERCENT":5,"POWER":6}
     ASSIGNMENTS={"EQUAL","PLUS_EQUAL","MINUS_EQUAL","STAR_EQUAL","SLASH_EQUAL","POWER_EQUAL"}
-    def __init__(self,tokens:list[Token],source:str="",filename:str="<source>"):
-        self.tokens=tokens; self.i=0; self.source=source; self.filename=filename
-    def peek(self): return self.tokens[min(self.i,len(self.tokens)-1)]
-    def at(self,*k): return self.peek().kind in k
-    def take(self): t=self.peek(); self.i+=1; return t
-    def match(self,*k): return self.take() if self.at(*k) else None
+    def __init__(self,tokens:list[Token],source:str="",filename:str="<source>"):self.tokens=tokens;self.i=0;self.source=source;self.filename=filename
+    def peek(self):return self.tokens[min(self.i,len(self.tokens)-1)]
+    def at(self,*k):return self.peek().kind in k
+    def take(self):t=self.peek();self.i+=1;return t
+    def match(self,*k):return self.take() if self.at(*k) else None
     def fail(self,msg,t=None):
-        t=t or self.peek(); raise ParseError(msg,filename=self.filename,line=t.line,column=t.column,source=self.source)
+        t=t or self.peek();raise ParseError(msg,filename=self.filename,line=t.line,column=t.column,source=self.source)
     def expect(self,k):
         t=self.match(k)
-        if not t: self.fail(f"Expected {k.lower().replace('_',' ')}")
+        if not t:self.fail(f"Expected {k.lower().replace('_',' ')}")
         return t
     def separators(self):
-        while self.match("NEWLINE"): pass
+        while self.match("NEWLINE"):pass
+    def dotted_name(self):
+        parts=[self.expect("IDENT").value]
+        while self.match("DOT"):parts.append(self.expect("IDENT").value)
+        return ".".join(parts)
     def parse(self):
-        body=self.block(("EOF",)); self.expect("EOF"); return A.Program(1,1,body)
+        body=self.block(("EOF",));self.expect("EOF");return A.Program(1,1,body)
     def block(self,stops):
-        out=[]; self.separators()
+        out=[];self.separators()
         while not self.at(*stops):
-            if self.at("EOF"): self.fail("Unexpected end of file; expected 'end'")
+            if self.at("EOF"):self.fail("Unexpected end of file; expected 'end'")
             out.append(self.statement())
-            if not self.at(*stops,"EOF","NEWLINE"): self.fail("Expected a newline after statement")
+            if not self.at(*stops,"EOF","NEWLINE"):self.fail("Expected a newline after statement")
             self.separators()
         return out
     def statement(self):
         t=self.peek()
+        if self.match("EXPORT"):
+            inner=self.statement()
+            if not isinstance(inner,(A.Function,A.Constant,A.Let)):self.fail("export must precede function, constant, or let",t)
+            return A.Export(t.line,t.column,inner)
+        if self.match("IMPORT"):
+            module=self.dotted_name();alias="std" if module.startswith("std.") else module.split(".")[-1]
+            if self.match("AS"):alias=self.expect("IDENT").value
+            return A.Import(t.line,t.column,module,alias)
+        if self.match("FROM"):
+            module=self.dotted_name();self.expect("IMPORT");names=[]
+            while True:
+                name=self.expect("IDENT").value;alias=name
+                if self.match("AS"):alias=self.expect("IDENT").value
+                names.append((name,alias))
+                if not self.match("COMMA"):break
+            return A.FromImport(t.line,t.column,module,names)
         if self.match("LET"):
-            n=self.expect("IDENT"); self.expect("EQUAL"); return A.Let(t.line,t.column,n.value,self.expression())
+            n=self.expect("IDENT");self.expect("EQUAL");return A.Let(t.line,t.column,n.value,self.expression())
         if self.match("CONSTANT"):
-            n=self.expect("IDENT"); self.expect("EQUAL"); return A.Constant(t.line,t.column,n.value,self.expression())
+            n=self.expect("IDENT");self.expect("EQUAL");return A.Constant(t.line,t.column,n.value,self.expression())
         if self.match("SET"):
             target=self.expression(7)
-            if not self.at(*self.ASSIGNMENTS): self.fail("Expected an assignment operator after set")
-            op=self.take().kind; return A.Assign(t.line,t.column,target,op,self.expression())
-        if self.match("SAY"): return A.Say(t.line,t.column,self.expression())
+            if not self.at(*self.ASSIGNMENTS):self.fail("Expected an assignment operator after set")
+            op=self.take().kind;return A.Assign(t.line,t.column,target,op,self.expression())
+        if self.match("SAY"):return A.Say(t.line,t.column,self.expression())
         if self.match("IF"):
-            branches=[(self.expression(),self.block(("OTHERWISE","END")))]; other=[]
+            branches=[(self.expression(),self.block(("OTHERWISE","END")))];other=[]
             while self.match("OTHERWISE"):
-                if self.match("IF"): branches.append((self.expression(),self.block(("OTHERWISE","END"))))
-                else: other=self.block(("END",)); break
-            self.expect("END"); return A.If(t.line,t.column,branches,other)
+                if self.match("IF"):branches.append((self.expression(),self.block(("OTHERWISE","END"))))
+                else:other=self.block(("END",));break
+            self.expect("END");return A.If(t.line,t.column,branches,other)
         if self.match("FUNCTION"):
-            name=self.expect("IDENT"); self.expect("LPAREN"); params=[]; saw_default=False
+            name=self.expect("IDENT");self.expect("LPAREN");params=[];saw_default=False
             if not self.at("RPAREN"):
                 while True:
-                    p=self.expect("IDENT"); default=self.expression() if self.match("EQUAL") else None
-                    if default is not None: saw_default=True
-                    elif saw_default: self.fail("Required parameters cannot follow optional parameters",p)
+                    p=self.expect("IDENT");default=self.expression() if self.match("EQUAL") else None
+                    if default is not None:saw_default=True
+                    elif saw_default:self.fail("Required parameters cannot follow optional parameters",p)
                     params.append((p.value,default))
-                    if not self.match("COMMA"): break
-            self.expect("RPAREN"); body=self.block(("END",)); self.expect("END")
-            return A.Function(t.line,t.column,name.value,params,body)
+                    if not self.match("COMMA"):break
+            self.expect("RPAREN");body=self.block(("END",));self.expect("END");return A.Function(t.line,t.column,name.value,params,body)
         if self.match("RETURN"):
-            value=None if self.at("NEWLINE","END","EOF") else self.expression(); return A.Return(t.line,t.column,value)
+            value=None if self.at("NEWLINE","END","EOF") else self.expression();return A.Return(t.line,t.column,value)
         if self.match("REPEAT"):
-            count=self.expression(); self.expect("TIMES"); body=self.block(("END",)); self.expect("END"); return A.Repeat(t.line,t.column,count,body)
+            count=self.expression();self.expect("TIMES");body=self.block(("END",));self.expect("END");return A.Repeat(t.line,t.column,count,body)
         if self.match("WHILE"):
-            cond=self.expression(); body=self.block(("END",)); self.expect("END"); return A.While(t.line,t.column,cond,body)
-        if self.match("BREAK"): return A.Break(t.line,t.column)
-        if self.match("CONTINUE"): return A.Continue(t.line,t.column)
+            cond=self.expression();body=self.block(("END",));self.expect("END");return A.While(t.line,t.column,cond,body)
+        if self.match("BREAK"):return A.Break(t.line,t.column)
+        if self.match("CONTINUE"):return A.Continue(t.line,t.column)
         expr=self.expression()
         if self.at(*self.ASSIGNMENTS):
             op=self.take().kind
-            if not isinstance(expr,(A.Variable,A.Get,A.Index)): self.fail("Invalid assignment target",t)
+            if not isinstance(expr,(A.Variable,A.Get,A.Index)):self.fail("Invalid assignment target",t)
             return A.Assign(t.line,t.column,expr,op,self.expression())
         return A.ExprStmt(t.line,t.column,expr)
     def expression(self,min_prec=0):
         left=self.prefix()
         while True:
             if self.at("LPAREN"):
-                t=self.take(); args=[]
+                t=self.take();args=[]
                 if not self.at("RPAREN"):
                     args.append(self.expression())
-                    while self.match("COMMA"): args.append(self.expression())
-                self.expect("RPAREN"); left=A.Call(t.line,t.column,left,args); continue
+                    while self.match("COMMA"):args.append(self.expression())
+                self.expect("RPAREN");left=A.Call(t.line,t.column,left,args);continue
             if self.match("DOT"):
-                t=self.tokens[self.i-1]; name=self.expect("IDENT"); left=A.Get(t.line,t.column,left,name.value); continue
+                t=self.tokens[self.i-1];name=self.expect("IDENT");left=A.Get(t.line,t.column,left,name.value);continue
             if self.match("LBRACKET"):
-                t=self.tokens[self.i-1]; idx=self.expression(); self.expect("RBRACKET"); left=A.Index(t.line,t.column,left,idx); continue
-            op=self.peek().kind; prec=self.PRECEDENCE.get(op,-1)
-            if prec<min_prec: break
-            tok=self.take(); right=self.expression(prec if op=="POWER" else prec+1)
-            left=A.Binary(tok.line,tok.column,left,op,right)
+                t=self.tokens[self.i-1];idx=self.expression();self.expect("RBRACKET");left=A.Index(t.line,t.column,left,idx);continue
+            op=self.peek().kind;prec=self.PRECEDENCE.get(op,-1)
+            if prec<min_prec:break
+            tok=self.take();right=self.expression(prec if op=="POWER" else prec+1);left=A.Binary(tok.line,tok.column,left,op,right)
         return left
     def prefix(self):
         t=self.peek()
         if self.match("MINUS","NOT"):
-            op=self.tokens[self.i-1]
-            return A.Unary(op.line,op.column,op.kind,self.expression(3 if op.kind=="NOT" else 6))
-        if self.match("NUMBER"): return A.Literal(t.line,t.column,t.value)
-        if self.match("STRING"): return A.Interpolated(t.line,t.column,t.value) if "{" in t.value else A.Literal(t.line,t.column,t.value)
-        if self.match("TRUE","FALSE","NIL"): return A.Literal(t.line,t.column,t.value)
-        if self.match("IDENT"): return A.Variable(t.line,t.column,t.value)
+            op=self.tokens[self.i-1];return A.Unary(op.line,op.column,op.kind,self.expression(3 if op.kind=="NOT" else 6))
+        if self.match("NUMBER"):return A.Literal(t.line,t.column,t.value)
+        if self.match("STRING"):return A.Interpolated(t.line,t.column,t.value) if "{" in t.value else A.Literal(t.line,t.column,t.value)
+        if self.match("TRUE","FALSE","NIL"):return A.Literal(t.line,t.column,t.value)
+        if self.match("IDENT"):return A.Variable(t.line,t.column,t.value)
         if self.match("LPAREN"):
-            e=self.expression(); self.expect("RPAREN"); return e
+            e=self.expression();self.expect("RPAREN");return e
         if self.match("LBRACKET"):
             items=[]
             if not self.at("RBRACKET"):
                 items.append(self.expression())
                 while self.match("COMMA"):
-                    if self.at("RBRACKET"): break
+                    if self.at("RBRACKET"):break
                     items.append(self.expression())
-            self.expect("RBRACKET"); return A.ListLiteral(t.line,t.column,items)
+            self.expect("RBRACKET");return A.ListLiteral(t.line,t.column,items)
         if self.match("LBRACE"):
             entries=[]
             if not self.at("RBRACE"):
                 while True:
                     key=self.match("IDENT","STRING")
-                    if not key: self.fail("Object keys must be names or strings")
-                    self.expect("COLON"); entries.append((str(key.value),self.expression()))
-                    if not self.match("COMMA"): break
-                    if self.at("RBRACE"): break
-            self.expect("RBRACE"); return A.ObjectLiteral(t.line,t.column,entries)
+                    if not key:self.fail("Object keys must be names or strings")
+                    self.expect("COLON");entries.append((str(key.value),self.expression()))
+                    if not self.match("COMMA"):break
+                    if self.at("RBRACE"):break
+            self.expect("RBRACE");return A.ObjectLiteral(t.line,t.column,entries)
         self.fail("Expected an expression",t)
-
-def parse(tokens,source="",filename="<source>"): return Parser(tokens,source,filename).parse()
+def parse(tokens,source="",filename="<source>"):return Parser(tokens,source,filename).parse()

@@ -1,0 +1,10 @@
+import math_tools as math
+from helpers.text import title_case
+import std.math
+import std.json
+
+say math.add(10, 20)
+say title_case("hello from luma")
+say std.math.sqrt(144)
+let user = {name: "Alex", age: 20}
+say std.json.stringify(user)
