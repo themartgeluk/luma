@@ -47,10 +47,10 @@ def _space_code(code):
             if escaped:escaped=False
             elif ch=="\\\\":escaped=True
             elif triple and code.startswith(quote*3,i):
-                out.extend([quote,quote]);i+=2;quote=None;triple=False
+            elif ch == "\\": escaped=True
             elif not triple and ch==quote:quote=None
             i+=1;continue
-        if ch in "'\\"":
+        if ch == "'" or ch == '"':
             quote=ch;triple=code.startswith(ch*3,i);out.append(ch)
             if triple:out.extend([ch,ch]);i+=3
             else:i+=1
