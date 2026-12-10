@@ -4,7 +4,7 @@ import time
 from typing import Callable
 from . import ast_nodes as A
 from .environment import Environment
-from .runtime import LumaFunction, NativeFunction, BoundMethod
+from .runtime import LumaFunction, NativeFunction, BoundMethod, LumaStructType, LumaStructInstance, LumaEnumType, LumaEnumValue
 from .errors import RuntimeLumaError
 
 class _Return(Exception):
@@ -68,11 +68,15 @@ class Interpreter:
         if isinstance(x,dict):return "object"
         if isinstance(x,LumaFunction):return "function"
         if isinstance(x,(NativeFunction,BoundMethod)):return "function"
+        if isinstance(x,LumaStructInstance):return x.name
+        if isinstance(x,LumaEnumValue):return x.enum_name
         return "unknown"
     def to_text(self,x):
         if x is None:return "nil"
         if x is True:return "true"
         if x is False:return "false"
+        if isinstance(x,LumaStructInstance): return x.name + "(" + ", ".join(f"{k} = {self.to_text(v)}" for k,v in x.fields.items()) + ")"
+        if isinstance(x,LumaEnumValue): return str(x)
         if isinstance(x,dict): return "{" + ", ".join(f"{k}: {self.to_text(v)}" for k,v in x.items()) + "}"
         if isinstance(x,list): return "[" + ", ".join(self.to_text(v) for v in x) + "]"
         return str(x)
@@ -113,6 +117,8 @@ class Interpreter:
                         self.execute_block(body,Environment(self.env)); break
                 else:self.execute_block(n.otherwise,Environment(self.env))
             elif isinstance(n,A.Function): self.env.define(n.name,LumaFunction(n,self.env))
+            elif isinstance(n,A.Struct): self.env.define(n.name,LumaStructType(n.name,n.fields),True)
+            elif isinstance(n,A.Enum): self.env.define(n.name,LumaEnumType(n.name,tuple(n.variants)),True)
             elif isinstance(n,A.Return):
                 if not self.function_depth:self.error("return can only be used inside a function",n)
                 raise _Return(None if n.value is None else self.evaluate(n.value))
@@ -208,6 +214,17 @@ class Interpreter:
                 for key,value in n.named_args:
                     if key in named:self.error(f"Parameter '{key}' was supplied more than once",n)
                     named[key]=self.evaluate(value)
+                if isinstance(fn,LumaStructType):
+                    if len(args)+len(named)>len(fn.fields):self.error(f"Struct {fn.name} received too many field values",n)
+                    supplied={}
+                    for i,value in enumerate(args):supplied[fn.fields[i][0]]=value
+                    for key,value in named.items():
+                        if key not in [field for field,_ in fn.fields]:self.error(f"Struct {fn.name} has no field '{key}'",n)
+                        if key in supplied:self.error(f"Field '{key}' was supplied more than once",n)
+                        supplied[key]=value
+                    missing=[field for field,_ in fn.fields if field not in supplied]
+                    if missing:self.error(f"Struct {fn.name} is missing field '{missing[0]}'",n)
+                    return fn.construct({field:supplied[field] for field,_ in fn.fields})
                 if isinstance(fn,LumaFunction):
                     decl=fn.declaration
                     if len(args)+len(named)>len(decl.params):self.error(f"Function '{decl.name}' received too many arguments",n)
@@ -262,6 +279,9 @@ class Interpreter:
             return obj[index]
         self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
     def get_property(self,obj,name,n):
+        if isinstance(obj,(LumaStructInstance,LumaEnumType)):
+            try:return obj.luma_property(name)
+            except AttributeError as exc:self.error(str(exc),n)
         if isinstance(obj,dict):
             if name not in obj:self.error(f"Object has no property '{name}'",n)
             return obj[name]
@@ -290,6 +310,9 @@ class Interpreter:
         if isinstance(target,A.Variable):self.env.assign(target.name,value);return
         if isinstance(target,A.Get):
             obj=self.evaluate(target.obj)
+            if isinstance(obj,LumaStructInstance):
+                try:obj.luma_set_property(target.name,value);return
+                except AttributeError as exc:self.error(str(exc),n)
             if isinstance(obj,dict):
                 obj[target.name]=value;return
             if hasattr(obj,"luma_set_property"):
