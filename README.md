@@ -16,6 +16,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 pip install -e .
 luma examples/core.luma
+lpm --help
 luma check examples/collections.luma
 ```
 
@@ -72,7 +73,11 @@ end
 
 - `luma file.luma` or `luma run file.luma` — execute a program.
 - `luma check file.luma` — tokenize and parse without running.
-- `luma version` or `luma --version` — show the version.
+- `luma version` or `luma --version` — show the runtime version.
+
+## Packages with LPM
+
+LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add dependencies under `[dependencies]`, and run `lpm install`. Exact resolved versions and SHA-256 hashes are recorded in `luma.lock`; installed source packages live in `.luma/packages/`. See [the package manager guide](docs/package-manager.md). The default public registry endpoint is not yet hosted; use a compatible local or configured registry until a service is deployed.
 
 ## Documentation
 
@@ -87,10 +92,15 @@ end
 - [Standard library](docs/standard-library.md)
 - [Filesystem](docs/filesystem.md)
 - [Project structure](docs/project-structure.md)
+- [Package manager](docs/package-manager.md)
+- [Package format](docs/package-format.md)
+- [Registry protocol](docs/registry.md)
+- [Dependency management](docs/dependency-management.md)
+- [Security](docs/security.md)
 
 ## Project status
 
-LUMA 0.3.0 adds cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
+LUMA 0.4.0 adds LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
 
 ## License
 

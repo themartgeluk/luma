@@ -17,7 +17,8 @@ class Interpreter:
     def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None):
         from pathlib import Path
         self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
-        self.project_root=Path(filename).resolve().parent if filename!="<source>" else Path.cwd()
+        source_dir=Path(filename).resolve().parent if filename!="<source>" else Path.cwd()
+        self.project_root=next((p for p in (source_dir,*source_dir.parents) if (p/"luma.toml").is_file()),source_dir)
         self.module_loader=module_loader
         if self.module_loader is None:
             from .module_system import ModuleLoader

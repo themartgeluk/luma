@@ -1,0 +1,137 @@
+from __future__ import annotations
+import hashlib, io, json, os, tarfile, tempfile, unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from luma.package_manager import (LPMError, PackageManager, Registry, create_archive,
+                                  parse_version, satisfies, read_toml)
+from luma.cli import compile_source
+from luma.interpreter import Interpreter
+
+class LPMTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.root=Path(self.temp.name)
+        self.registry_path=self.root/"registry";self.registry_path.mkdir()
+        self.registry_url=self.registry_path.as_uri()
+    def tearDown(self): self.temp.cleanup()
+    def make_package(self,name="greeting",version="1.0.0",body='export function hello()\n    return "Hello from package"\nend\n',dependencies=None):
+        root=self.root/"packages-src"/name
+        (root/"src").mkdir(parents=True,exist_ok=True)
+        (root/"luma.toml").write_text(
+            '[project]\nname = "'+name+'"\nversion = "'+version+'"\ndescription = "test package"\nentry-point = "src/main.luma"\n',
+            encoding="utf-8")
+        (root/"src"/"main.luma").write_text(body,encoding="utf-8")
+        if dependencies:
+            with (root/"luma.toml").open("a",encoding="utf-8") as f:
+                f.write('\n[dependencies]\n')
+                for dep,req in dependencies.items(): f.write(f'{dep} = "{req}"\n')
+        archive=create_archive(root)
+        Registry(self.registry_url).publish({"name":name,"version":version,"description":"test package","dependencies":dependencies or {}},archive)
+        return root
+    def make_project(self):
+        self.root.joinpath("luma.toml").write_text(
+            '[project]\nname = "demo"\nversion = "1.0.0"\ndescription = "test"\nentry-point = "main.luma"\n'
+            f'\n[registry]\nurl = "{self.registry_url}"\n',encoding="utf-8")
+        return PackageManager(self.root,output=lambda _:None)
+    def test_semver_ranges(self):
+        self.assertTrue(satisfies("1.8.2","^1.2.0"))
+        self.assertFalse(satisfies("2.0.0","^1.2.0"))
+        self.assertTrue(satisfies("1.4.0","~1.2.0") is False)
+        self.assertTrue(satisfies("1.2.9","~1.2.0"))
+        self.assertEqual(parse_version("2.3.4"),(2,3,4))
+        with self.assertRaises(LPMError):parse_version("1.2")
+    def test_init_creates_manifest_and_refuses_overwrite(self):
+        manager=PackageManager(self.root,output=lambda _:None)
+        manager.init("sample")
+        self.assertTrue((self.root/"luma.toml").is_file())
+        with self.assertRaises(LPMError):manager.init("again")
+    def test_publish_install_lock_and_real_import(self):
+        self.make_package()
+        manager=self.make_project()
+        manager.install(["greeting"])
+        lock=(self.root/"luma.lock").read_text()
+        self.assertIn('version = "1.0.0"',lock)
+        self.assertTrue((self.root/".luma/packages/greeting/1.0.0/src/main.luma").is_file())
+        main=self.root/"main.luma"
+        source="import greeting\nsay greeting.hello()"
+        main.write_text(source,encoding="utf-8")
+        output=[]
+        Interpreter(output.append,source=source,filename=str(main)).run(compile_source(source,str(main)))
+        self.assertEqual(output,["Hello from package"])
+        manager.install([])
+        self.assertEqual((self.root/"luma.lock").read_text(),lock)
+    def test_uninstall_removes_package_and_lock_entry(self):
+        self.make_package();manager=self.make_project();manager.install(["greeting"])
+        manager.uninstall(["greeting"])
+        self.assertFalse((self.root/".luma/packages/greeting").exists())
+        self.assertNotIn('name = "greeting"',(self.root/"luma.lock").read_text())
+    def test_duplicate_publish_is_rejected(self):
+        package=self.make_package()
+        manager=self.make_project()
+        manager.root=package
+        manager.manifest_path=package/"luma.toml"
+        manager.lock_path=package/"luma.lock"
+        manager.data=read_toml(package/"luma.toml")
+        manager.registry=Registry(self.registry_url)
+        with self.assertRaises(LPMError):manager.publish()
+    def test_missing_package_is_not_faked(self):
+        manager=self.make_project()
+        with self.assertRaises(LPMError):manager.install(["not-real"])
+    def test_dependency_conflict_is_reported(self):
+        self.make_package("shared","1.0.0")
+        self.make_package("shared","2.0.0")
+        self.make_package("left","1.0.0",dependencies={"shared":"^1.0.0"})
+        self.make_package("right","1.0.0",dependencies={"shared":"^2.0.0"})
+        manager=self.make_project()
+        with self.assertRaises(LPMError):manager.install(["left","right"])
+    def test_integrity_mismatch_is_rejected(self):
+        self.make_package()
+        manager=self.make_project()
+        info=manager._resolve({"greeting":"*"})["greeting"]
+        info["sha256"]="0"*64
+        with self.assertRaises(LPMError):manager._install_one("greeting",info)
+    def test_archive_path_traversal_is_rejected(self):
+        manager=self.make_project()
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf,mode="w:gz") as tar:
+            info=tarfile.TarInfo("../escape.txt");data=b"bad";info.size=len(data);tar.addfile(info,io.BytesIO(data))
+        archive=buf.getvalue()
+        Registry(self.registry_url)._write_local("packages/greeting/1.0.0.tar.gz",archive)
+        fake={"version":"1.0.0","archive":"packages/greeting/1.0.0.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
+        with self.assertRaises(LPMError):manager._install_one("greeting",fake)
+        self.assertFalse((self.root/"escape.txt").exists())
+    def test_lockfile_pins_exact_version(self):
+        self.make_package("greeting","1.0.0")
+        manager=self.make_project();manager.install(["greeting"])
+        self.make_package("greeting","1.1.0")
+        manager.install([])
+        self.assertIn('version = "1.0.0"',(self.root/"luma.lock").read_text())
+        manager.install([],update=True)
+        self.assertIn('version = "1.1.0"',(self.root/"luma.lock").read_text())
+    def test_cli_installs_and_imports_package(self):
+        self.make_package()
+        from luma.package_manager import main
+        with patch("pathlib.Path.cwd",return_value=self.root), patch.dict(os.environ,{"LUMA_REGISTRY":self.registry_url}):
+            self.assertEqual(main(["init","demo"]),0)
+            self.assertEqual(main(["install","greeting"]),0)
+        source='import greeting\nsay greeting.hello()'
+        entry=self.root/"main.luma";entry.write_text(source,encoding="utf-8")
+        output=[]
+        Interpreter(output.append,source=source,filename=str(entry)).run(compile_source(source,str(entry)))
+        self.assertEqual(output,["Hello from package"])
+    def test_locked_install_works_offline_from_cache(self):
+        self.make_package()
+        manager=self.make_project()
+        manager.install(["greeting"])
+        import shutil
+        shutil.rmtree(self.registry_path)
+        manager.install([])
+        self.assertTrue((self.root/".luma/packages/greeting/1.0.0/src/main.luma").is_file())
+    def test_cli_version_and_manifest_error(self):
+        from luma.package_manager import main
+        self.assertEqual(main(["version"]),0)
+        with patch("pathlib.Path.cwd",return_value=self.root):
+            self.assertEqual(main(["list"]),1)
+
+if __name__=="__main__": unittest.main()

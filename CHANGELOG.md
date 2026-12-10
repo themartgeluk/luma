@@ -1,11 +1,16 @@
 # Changelog
 
+## 0.4.0 — LPM package manager
+- Added the `lpm` CLI and `luma-lang` console entry point.
+- Added project manifests, semantic-version requirements, deterministic lockfiles and dependency graph resolution.
+- Added local file and HTTP(S) registry clients, search/info, package publishing and bearer-token authentication.
+- Added safe package archive creation/extraction, SHA-256 verification, path validation, size limits and an offline archive cache.
+- Integrated installed package modules with LUMA imports.
+- Added package manager, package format, registry, dependency and security documentation plus local package examples.
+
 ## 0.3.0 — Modules and standard library
-- Added `export`, `import`, `from ... import ...`, dotted module paths, and aliases.
-- Added isolated module scopes, explicit public exports, per-run caching, and circular-import diagnostics.
-- Added built-in `std.math`, `std.strings`, `std.json`, `std.files`, `std.dates`, `std.random`, `std.system`, `std.collections`, and `std.lists`.
-- Added project-root-confined UTF-8 filesystem operations and callback-aware collection functions.
-- Added module examples, documentation, and Phase 3 tests.
+- Added project modules, imports, explicit exports, caching and circular-import diagnostics.
+- Added native standard-library modules for math, strings, JSON, files, dates, random, system and collections.
 
 ## 0.2.0
 - Core language, interpreter, CLI, diagnostics, and standard built-ins.

@@ -1,0 +1,6 @@
+[project]
+name = "greeting"
+version = "1.0.0"
+description = "A tiny example LUMA package"
+entry-point = "src/main.luma"
+requires-luma = ">=0.4.0"
