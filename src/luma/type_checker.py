@@ -63,7 +63,7 @@ class TypeChecker:
     """Conservative static checker: it enforces declared contracts and infers simple expressions."""
     def __init__(self, filename: str = "<source>", source: str = ""):
         self.filename=filename; self.source=source
-        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}
+        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}; self.alias_nodes={}
 
     def fail(self, message: str, node):
         raise TypeCheckError(message, filename=self.filename, line=getattr(node,"line",1),
@@ -131,6 +131,7 @@ class TypeChecker:
                 if node.name in self.aliases or node.name in self.structs or node.name in self.enums:
                     self.fail(f"Type '{node.name}' is already declared",node)
                 self.aliases[node.name]=node.target
+                self.alias_nodes[node.name]=node
                 self.scopes[0][node.name]="type-alias"
             elif isinstance(node,A.Struct):
                 if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
@@ -147,6 +148,9 @@ class TypeChecker:
             elif isinstance(node, A.Function):
                 self.functions[node.name] = (node.param_types, node.return_type, node.params, node.generic_params)
                 self.scopes[0][node.name] = "function"
+        for alias_name,alias_node in self.alias_nodes.items():
+            try:self.resolve_type(alias_name)
+            except ValueError as exc:self.fail(str(exc),alias_node)
         self.block(program.statements, new_scope=False)
         return program
 
