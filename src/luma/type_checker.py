@@ -155,7 +155,7 @@ class TypeChecker:
                 self.struct_nodes[node.name]=node
                 self.scopes[0][node.name]="struct:"+node.name
             elif isinstance(node,A.Enum):
-                if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
+                if node.name in self.structs or node.name in self.enums or node.name in self.aliases or node.name in self.interfaces:self.fail(f"Type '{node.name}' is already declared",node)
                 self.enums[node.name]=set(node.variants)
                 self.scopes[0][node.name]="enum-type:"+node.name
             elif isinstance(node, A.Function):
