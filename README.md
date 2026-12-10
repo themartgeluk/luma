@@ -1,6 +1,6 @@
 # LUMA
 
-**Code should read like thought.**
+**Code should read like thought.**\n\nLUMA 0.8.0 adds LUMA UI, a declarative desktop application framework using the existing LUMA interpreter and a Tkinter/ttk renderer.
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
@@ -109,7 +109,7 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 - [Registry protocol](docs/registry.md)
 - [Dependency management](docs/dependency-management.md)
 - [Security](docs/security.md)
-- [LUMA Web overview](docs/web/overview.md)
+- [LUMA UI introduction](docs/ui/introduction.md)\n- [LUMA UI architecture](docs/ui/architecture.md)\n- [LUMA UI installation](docs/ui/installation.md)\n- [LUMA UI syntax](docs/ui/syntax.md)\n- [LUMA UI components](docs/ui/components.md)\n- [LUMA UI layouts](docs/ui/layouts.md)\n- [LUMA UI reactive state](docs/ui/state.md)\n- [LUMA UI desktop](docs/ui/desktop.md)\n- [LUMA UI mobile status](docs/ui/mobile.md)\n- [LUMA UI packaging](docs/ui/packaging.md)\n- [LUMA UI examples](docs/ui/examples.md)\n- [LUMA Web overview](docs/web/overview.md)
 - [LUMA Web getting started](docs/web/getting-started.md)
 - [Templates](docs/web/templates.md)
 - [Components](docs/web/components.md)
@@ -128,7 +128,7 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 
 ## Native compilation
 
-LUMA 0.7.0 adds an optional native compiler for a deliberately limited scalar subset. It lowers the shared parser AST into an intermediate representation, applies conservative constant folding, emits C11, and invokes Clang or GCC to produce a standalone host executable.
+LUMA 0.8.0 adds an optional native compiler for a deliberately limited scalar subset. It lowers the shared parser AST into an intermediate representation, applies conservative constant folding, emits C11, and invokes Clang or GCC to produce a standalone host executable.
 
 ```bash
 luma build examples/hello.luma
@@ -142,7 +142,7 @@ Install a C compiler (GCC on Linux, Apple Clang on macOS, or a compatible Window
 
 ## Project status
 
-LUMA 0.6.0 adds developer tooling on top of LUMA Web, a native server-rendered web framework with routing, backend handlers, SQLite, safe templates and production builds, alongside LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
+LUMA 0.8.0 includes developer tooling on top of LUMA Web, a native server-rendered web framework with routing, backend handlers, SQLite, safe templates and production builds, alongside LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
 
 ## License
 
