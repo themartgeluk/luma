@@ -61,8 +61,9 @@ Parameter annotations and return annotations are optional. Defaults keep the exi
 The checker runs before CLI execution and native compilation. It reports source-aware errors for annotated variable initializers, assignments, function arguments, defaults and explicit return values. Simple expression inference is available, but this is not yet a full constraint-solving type system.
 
 Current limitations:
+- Struct and enum types are supported by the interpreter; their declarations are rejected by the native compiler with an explicit diagnostic.
 - Generic syntax is currently supported for collection annotations such as `List<Number>`; generic function/struct declarations and type-parameter inference are not implemented.
-- Function types, aliases, user-defined structs, enums, interfaces/traits and exhaustive pattern matching are not implemented yet.
+- Function types, aliases, generic user-defined structs, interfaces/traits and exhaustive pattern matching are not implemented yet. Basic non-generic structs and payload-free enums are implemented in the interpreter.
 - Property access and imported/dynamic values conservatively infer as `Any`.
 - Async/await tokens are reserved groundwork only; no asynchronous scheduler or task runtime exists.
 - The native C backend still supports only its previously documented scalar IR subset. It does not compile user functions, collections, named calls or advanced declarations.
