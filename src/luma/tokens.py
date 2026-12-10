@@ -15,5 +15,5 @@ KEYWORDS = {
     "return":"RETURN", "repeat":"REPEAT", "times":"TIMES", "while":"WHILE",
     "break":"BREAK", "continue":"CONTINUE", "true":"TRUE", "false":"FALSE",
     "nil":"NIL", "null":"NIL", "and":"AND", "or":"OR", "not":"NOT",
-    "import":"IMPORT", "from":"FROM", "as":"AS", "export":"EXPORT",
+    "import":"IMPORT", "from":"FROM", "as":"AS", "export":"EXPORT", "struct":"STRUCT", "enum":"ENUM",
 }
