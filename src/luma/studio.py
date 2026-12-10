@@ -222,7 +222,7 @@ class StudioWindow(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__();self.settings=Settings();self.project=None;self.lsp=LspClient(self.settings.data.get("luma_executable","luma"),self)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}");self.resize(1440,900);self.setMinimumSize(980,650)
-        self.tabs=QtWidgets.QTabWidget();self.tabs.setTabsClosable(True);self.tabs.setMovable(True);self.tabs.tabCloseRequested.connect(self.close_tab)
+        self.tabs=QtWidgets.QTabWidget();self.tabs.setTabsClosable(True);self.tabs.setMovable(True);self.tabs.tabCloseRequested.connect(self.close_tab);self.tabs.currentChanged.connect(self._tab_changed)
         self.explorer=Explorer();self.explorer.openFile.connect(self.open_file)
         self.terminal=Terminal();self.split=QtWidgets.QSplitter();self.split.addWidget(self.explorer);self.split.addWidget(self.tabs);self.split.setStretchFactor(1,1);self.split.setSizes([260,1180])
         self.bottom=QtWidgets.QDockWidget("Terminal",self);self.bottom.setObjectName("terminalDock");self.bottom.setWidget(self.terminal);self.addDockWidget(QtCore.Qt.DockWidgetArea.BottomDockWidgetArea,self.bottom)
@@ -272,6 +272,10 @@ class StudioWindow(QtWidgets.QMainWindow):
         menu=self.menuBar().addMenu("Recent")
         for raw in self.settings.data.get("recent",[]):
             if Path(raw).is_dir():menu.addAction(raw,lambda p=raw:self.open_project(p))
+    def _tab_changed(self,index):
+        editor=self.tabs.widget(index) if index>=0 else None
+        if isinstance(editor,CodeEditor) and editor.path:
+            self.lsp.open_document(editor.path,editor.toPlainText(),editor.version)
     def _editor(self):
         return self.tabs.currentWidget()
     def open_folder(self):
@@ -333,11 +337,15 @@ class StudioWindow(QtWidgets.QMainWindow):
         if self.project:self.explorer.set_root(self.project)
     def save_current(self):
         e=self._editor()
-        if isinstance(e,CodeEditor) and e.save():self.statusBar().showMessage("Saved")
+        if isinstance(e,CodeEditor) and e.save():
+            self.lsp.change_document(e.path,e.toPlainText(),e.version+1)
+            self.statusBar().showMessage("Saved")
     def save_all(self):
         for i in range(self.tabs.count()):
             e=self.tabs.widget(i)
-            if isinstance(e,CodeEditor):e.save()
+            if isinstance(e,CodeEditor):
+                e.save()
+                if e.path:self.lsp.change_document(e.path,e.toPlainText(),e.version+1)
     def close_tab(self,index):
         w=self.tabs.widget(index)
         if isinstance(w,CodeEditor):
