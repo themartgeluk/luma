@@ -64,6 +64,14 @@ say greet(unknown = "x")
 '''
         with self.assertRaises(TypeCheckError): self.checked(source)
 
+    def test_duplicate_named_arguments_are_rejected(self):
+        source='''function greet(name: Text) -> Text
+    return name
+end
+say greet(name = "one", name = "two")
+'''
+        with self.assertRaises(TypeCheckError): self.checked(source)
+
     def test_legacy_unannotated_program_remains_valid(self):
         source='''let x = 4
 function add(a, b = 2)
