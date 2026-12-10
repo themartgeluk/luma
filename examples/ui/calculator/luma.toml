@@ -1,0 +1,7 @@
+[project]
+name = "luma-calculator"
+version = "1.0.0"
+entry-point = "src/main.luma"
+
+[ui]
+backend = "tk"
