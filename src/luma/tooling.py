@@ -95,7 +95,9 @@ def format_source(source, indent=4):
         if first=="end":depth=max(0,depth-1)
         elif first=="otherwise":depth=max(0,depth-1)
         formatted=_space_code(code.strip())
-        if depth==0 and first in ("function","if","while","repeat") and out and out[-1]!="":out.append("")
+        is_doc=comment.startswith("///")
+        if is_doc and depth==0 and out and out[-1]!="" and not out[-1].lstrip().startswith("///"):out.append("")
+        if depth==0 and first in ("function","if","while","repeat") and out and out[-1]!="" and not out[-1].lstrip().startswith("///"):out.append("")
         line=(" "*(depth*indent))+formatted
         if comment:line+=(" " if formatted else "")+comment.strip()
         out.append(line)
