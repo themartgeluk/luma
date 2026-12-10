@@ -132,6 +132,31 @@ class TypeChecker:
             else: self.expression(node.target)
             return
         if isinstance(node,(A.Struct,A.Enum)): return
+        if isinstance(node,A.Match):
+            value_type=self.expression(node.value)
+            seen=set()
+            wildcard=False
+            for case in node.cases:
+                is_wildcard=isinstance(case.pattern,A.Variable) and case.pattern.name=="_"
+                if is_wildcard:
+                    if wildcard:self.fail("Duplicate wildcard match case",case)
+                    wildcard=True
+                else:
+                    pattern_type=self.expression(case.pattern)
+                    if not compatible(pattern_type,value_type) and not compatible(value_type,pattern_type):
+                        self.fail(f"Match pattern has type {pattern_type}, but value has type {value_type}",case)
+                    if isinstance(case.pattern,A.Get) and isinstance(case.pattern.obj,A.Variable):
+                        enum_name=case.pattern.obj.name
+                        if enum_name in self.enums:
+                            if case.pattern.name in seen:self.fail(f"Duplicate match case '{enum_name}.{case.pattern.name}'",case)
+                            seen.add(case.pattern.name)
+                self.block(case.body)
+            self.block(node.otherwise)
+            if value_type.startswith("enum:") and not wildcard and not node.otherwise:
+                enum_name=value_type.split(":",1)[1]
+                missing=self.enums[enum_name]-seen
+                if missing:self.fail(f"Non-exhaustive match for {enum_name}; missing: {', '.join(sorted(missing))}",node)
+            return
         if isinstance(node,A.Function):
             self.function(node); return
         if isinstance(node,A.Say): self.expression(node.value); return
