@@ -1,0 +1,19 @@
+let username: Text = "LUMA"
+let version: Number = 1.4
+let tags: List<Text> = ["readable", "expressive", "practical"]
+let optional_note: Text? = nil
+let identifier: Number | Text = "LUMA-14"
+
+function describe(name: Text, greeting: Text = "Hello") -> Text
+    return "{greeting}, {name}!"
+end
+
+function total(left: Number, right: Number) -> Number
+    return left + right
+end
+
+say describe(name = username)
+say describe(name = "developers", greeting = "Welcome")
+say total(20, 22)
+say tags.length
+say identifier
