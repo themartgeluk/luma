@@ -2,6 +2,7 @@ from __future__ import annotations
 from .errors import ParseError
 from .tokens import Token
 from . import ast_nodes as A
+
 class Parser:
     PRECEDENCE={"OR":1,"AND":2,"EQ":3,"NE":3,"LT":3,"LE":3,"GT":3,"GE":3,"PLUS":4,"MINUS":4,"STAR":5,"SLASH":5,"PERCENT":5,"POWER":6}
     ASSIGNMENTS={"EQUAL","PLUS_EQUAL","MINUS_EQUAL","STAR_EQUAL","SLASH_EQUAL","POWER_EQUAL"}
@@ -22,6 +23,19 @@ class Parser:
         parts=[self.expect("IDENT").value]
         while self.match("DOT"):parts.append(self.expect("IDENT").value)
         return ".".join(parts)
+    def parse_type(self):
+        parts=[self.type_primary()]
+        while self.match("PIPE"):parts.append(self.type_primary())
+        return " | ".join(parts)
+    def type_primary(self):
+        name=self.expect("IDENT").value
+        if self.match("LT"):
+            args=[self.parse_type()]
+            while self.match("COMMA"):args.append(self.parse_type())
+            self.expect("GT")
+            name += "<" + ", ".join(args) + ">"
+        if self.match("QUESTION"):name += "?"
+        return name
     def parse(self):
         body=self.block(("EOF",));self.expect("EOF");return A.Program(1,1,body)
     def block(self,stops):
@@ -50,10 +64,11 @@ class Parser:
                 names.append((name,alias))
                 if not self.match("COMMA"):break
             return A.FromImport(t.line,t.column,module,names)
-        if self.match("LET"):
-            n=self.expect("IDENT");self.expect("EQUAL");return A.Let(t.line,t.column,n.value,self.expression())
-        if self.match("CONSTANT"):
-            n=self.expect("IDENT");self.expect("EQUAL");return A.Constant(t.line,t.column,n.value,self.expression())
+        if self.match("LET","CONSTANT"):
+            is_constant=t.kind=="CONSTANT"
+            n=self.expect("IDENT");annotation=self.parse_type() if self.match("COLON") else None
+            self.expect("EQUAL");value=self.expression()
+            return A.Constant(t.line,t.column,n.value,value,annotation) if is_constant else A.Let(t.line,t.column,n.value,value,annotation)
         if self.match("SET"):
             target=self.expression(7)
             if not self.at(*self.ASSIGNMENTS):self.fail("Expected an assignment operator after set")
@@ -66,15 +81,19 @@ class Parser:
                 else:other=self.block(("END",));break
             self.expect("END");return A.If(t.line,t.column,branches,other)
         if self.match("FUNCTION"):
-            name=self.expect("IDENT");self.expect("LPAREN");params=[];saw_default=False
+            name=self.expect("IDENT");self.expect("LPAREN");params=[];param_types=[];saw_default=False
             if not self.at("RPAREN"):
                 while True:
-                    p=self.expect("IDENT");default=self.expression() if self.match("EQUAL") else None
+                    p=self.expect("IDENT");ptype=self.parse_type() if self.match("COLON") else None
+                    default=self.expression() if self.match("EQUAL") else None
                     if default is not None:saw_default=True
                     elif saw_default:self.fail("Required parameters cannot follow optional parameters",p)
-                    params.append((p.value,default))
+                    params.append((p.value,default));param_types.append(ptype)
                     if not self.match("COMMA"):break
-            self.expect("RPAREN");body=self.block(("END",));self.expect("END");return A.Function(t.line,t.column,name.value,params,body)
+            self.expect("RPAREN")
+            return_type=self.parse_type() if self.match("ARROW") else None
+            body=self.block(("END",));self.expect("END")
+            return A.Function(t.line,t.column,name.value,params,body,param_types,return_type)
         if self.match("RETURN"):
             value=None if self.at("NEWLINE","END","EOF") else self.expression();return A.Return(t.line,t.column,value)
         if self.match("REPEAT"):
@@ -93,14 +112,19 @@ class Parser:
         left=self.prefix()
         while True:
             if self.at("LPAREN"):
-                t=self.take();args=[];self.separators()
+                t=self.take();args=[];named_args=[];self.separators()
                 if not self.at("RPAREN"):
-                    args.append(self.expression());self.separators()
-                    while self.match("COMMA"):
+                    while True:
+                        if self.at("IDENT") and self.i+1<len(self.tokens) and self.tokens[self.i+1].kind=="EQUAL":
+                            key=self.take().value;self.take();named_args.append((key,self.expression()))
+                        else:
+                            if named_args:self.fail("Positional arguments cannot follow named arguments")
+                            args.append(self.expression())
+                        self.separators()
+                        if not self.match("COMMA"):break
                         self.separators()
                         if self.at("RPAREN"):break
-                        args.append(self.expression());self.separators()
-                self.expect("RPAREN");left=A.Call(t.line,t.column,left,args);continue
+                self.expect("RPAREN");left=A.Call(t.line,t.column,left,args,named_args);continue
             if self.match("DOT"):
                 t=self.tokens[self.i-1];name=self.expect("IDENT");left=A.Get(t.line,t.column,left,name.value);continue
             if self.match("LBRACKET"):
