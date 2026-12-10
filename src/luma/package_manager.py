@@ -191,10 +191,16 @@ class Registry:
     @property
     def local(self): return urllib.parse.urlparse(self.url).scheme=="file"
 
+    def _local_root(self) -> Path:
+        parsed=urllib.parse.urlparse(self.url)
+        if parsed.netloc not in ("", "localhost"):
+            raise LPMError("File registries must use a local filesystem path")
+        return Path(urllib.request.url2pathname(parsed.path)).resolve()
+
     def _read(self, relative: str) -> bytes:
         path=safe_relative(relative)
         if self.local:
-            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
+            base=self._local_root()
             target=(base/Path(*path.parts)).resolve()
             try: target.relative_to(base)
             except ValueError: raise LPMError("Registry path escapes its root")
