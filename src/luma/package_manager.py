@@ -235,8 +235,9 @@ class Registry:
                     if query.lower() in haystack.lower(): result.append(data)
                 except (OSError,json.JSONDecodeError): continue
             return result
-        try: return json.loads(self._read("index/search.json?query="+urllib.parse.quote(query)))
-        except LPMError: return []
+        data=json.loads(self._read("index/search.json?query="+urllib.parse.quote(query)))
+        if not isinstance(data,list): raise LPMError("Registry returned invalid search results")
+        return data
 
     def _api_json(self, path: str) -> dict[str,Any]:
         req=urllib.request.Request(urllib.parse.urljoin(self.url,path))
@@ -588,6 +589,8 @@ def create_archive(root: Path) -> bytes:
             if path.is_file():
                 safe_relative(rel.as_posix())
                 tar.add(path,arcname=rel.as_posix(),recursive=False)
+                if buf.tell() > MAX_ARCHIVE_BYTES:
+                    raise LPMError("Package archive exceeds the 50 MiB publishing limit")
     return buf.getvalue()
 
 def main(argv: list[str]|None=None) -> int:
