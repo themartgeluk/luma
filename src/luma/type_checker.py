@@ -52,7 +52,11 @@ def compatible(actual: str, expected: str) -> bool:
         return all(any(compatible(a, e) for e in union_parts(expected)) for a in union_parts(actual))
     if " | " in actual:
         return all(compatible(a, expected) for a in union_parts(actual))
-    if expected.endswith("<Any>") and actual.startswith(expected[:-4]): return True
+    if "<" in actual and "<" in expected and actual.split("<",1)[0] == expected.split("<",1)[0]:
+        actual_args=split_generic_args(actual[actual.index("<")+1:-1])
+        expected_args=split_generic_args(expected[expected.index("<")+1:-1])
+        if len(actual_args)==len(expected_args):
+            return all(e=="Any" or a=="Any" or compatible(a,e) for a,e in zip(actual_args,expected_args))
     return False
 
 class TypeChecker:
@@ -165,7 +169,7 @@ class TypeChecker:
         if isinstance(node,A.Binary):
             left=self.expression(node.left);right=self.expression(node.right)
             if node.op in ("PLUS","MINUS","STAR","SLASH","PERCENT","POWER"):
-                if node.op=="PLUS" and left==right and left in ("string","object","list"):return left
+                if node.op=="PLUS" and left==right and (left in ("string","object","list") or left.startswith("list<")):return left
                 if left not in ("number","Any") or right not in ("number","Any"):
                     self.fail(f"Operator {node.op.lower()} requires compatible operands, got {left} and {right}",node)
                 return "number"
