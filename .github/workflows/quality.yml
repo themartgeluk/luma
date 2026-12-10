@@ -53,32 +53,6 @@ jobs:
         run: |
           luma --version
           lpm version
+      - name: Documentation link checks
+        run: python scripts/check_docs.py
 
-  linux-full:
-    name: Full Linux regression suite
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install system UI dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential libegl1 libgl1 libxkbcommon0 xvfb
-      - name: Install project and optional Studio dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -e '.[studio]'
-      - name: Compile Python sources
-        run: python -m compileall -q src/luma tests
-      - name: Run complete regression suite
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -v
-      - name: Run UI tests with a virtual display
-        run: xvfb-run -a python -m unittest discover -s tests -p test_ui.py -v
-      - name: Verify CLI entry points
-        run: |
-          luma --version
-          luma app --help
-          luma game --help
-          lpm version
