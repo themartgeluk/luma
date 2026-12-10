@@ -68,16 +68,16 @@ end
 function calculate()
     let right = number(display.value)
     if operation.value == "+"
-        display.update(label(stored.value + right))
+        display.update(text(stored.value + right))
     otherwise if operation.value == "-"
-        display.update(label(stored.value - right))
+        display.update(text(stored.value - right))
     otherwise if operation.value == "*"
-        display.update(label(stored.value * right))
+        display.update(text(stored.value * right))
     otherwise if operation.value == "/"
         if right == 0
             display.update("Cannot divide by zero")
         otherwise
-            display.update(label(stored.value / right))
+            display.update(text(stored.value / right))
         end
     end
     operation.update("")
