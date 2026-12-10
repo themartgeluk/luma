@@ -19,7 +19,8 @@ class Interpreter:
         self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
         source_dir=Path(filename).resolve().parent if filename!="<source>" else Path.cwd()
         self.project_root=next((p for p in (source_dir,*source_dir.parents) if (p/"luma.toml").is_file()),source_dir)
-        self.trace_hook=trace_hook\n        self.module_loader=module_loader
+        self.trace_hook=trace_hook
+        self.module_loader=module_loader
         if self.module_loader is None:
             from .module_system import ModuleLoader
             self.module_loader=ModuleLoader(self.project_root,output,input_fn)
@@ -84,6 +85,8 @@ class Interpreter:
             for stmt in statements:self.execute(stmt)
         finally:self.env=old
     def execute(self,n):
+        if self.trace_hook is not None:
+            self.trace_hook(n,self)
         try:
             if isinstance(n,A.Export):
                 declaration=n.statement
