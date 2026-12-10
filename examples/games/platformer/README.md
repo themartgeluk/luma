@@ -1,0 +1,1 @@
+# LUMA Platformer\n\nA small platforming sample demonstrating movement, jump physics, platforms and switching to a second scene. Run `luma game dev` from this directory.\n

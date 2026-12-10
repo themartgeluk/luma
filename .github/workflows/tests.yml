@@ -21,7 +21,7 @@ jobs:
       - run: xvfb-run -a python -m unittest discover -s tests -p test_ui.py -v
       - run: python -c 'import tkinter; print("Tk", tkinter.TkVersion)'
       - run: luma --version
-      - run: luma app --help
+      - run: luma app --help\n      - run: luma game --help\n      - run: python -m unittest discover -s tests -p test_game.py -v
       - run: python -m unittest discover -s tests -p test_tooling.py -v
       - run: python -m unittest discover -s tests -p test_web.py -v
       - run: node --check editors/vscode/extension.js

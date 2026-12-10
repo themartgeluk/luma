@@ -24,7 +24,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0]=="app":
         from .app import main as app_main
         return app_main(argv[1:])
-    if argv and argv[0]=="web":
+    if argv and argv[0]=="game":
+        from .game import main as game_main
+        return game_main(argv[1:])
+    if argv and argv[0]=="game":\n        from .game import main as game_main\n        return game_main(argv[1:])\n    if argv and argv[0]=="web":
         from .web import main as web_main
         return web_main(argv[1:])
     if argv and argv[0] in ("fmt","lint","lsp","docs","debug"):
@@ -51,16 +54,15 @@ def main(argv: list[str] | None = None) -> int:
     args=parser.parse_args(argv)
     if args.version or args.command_or_file=="version": print(f"LUMA {__version__}");return 0
     if args.command_or_file=="help" or not args.command_or_file:
-        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, app, version");return 0
+        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, app, game, version");return 0
     command=args.command_or_file;filename=args.file
     if command not in ("run","check","test"):command="run";filename=args.command_or_file
-    if command=="test":
-        return subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-v" if args.verbose else "-q"]).returncode
-    if command=="run" and not filename: filename=_entry_point()
+    if command=="test":return subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-v" if args.verbose else "-q"]).returncode
+    if command=="run" and not filename:filename=_entry_point()
     if command=="run" and filename and not Path(filename).exists() and not filename.endswith(".luma"):
         from .compiler import run_executable, CompileError
         try:return run_executable(filename)
-        except CompileError as exc: print(str(exc),file=sys.stderr);return 1
+        except CompileError as exc:print(str(exc),file=sys.stderr);return 1
     if not filename:parser.error(f"{command} requires a file")
     path=Path(filename)
     try:
@@ -68,6 +70,6 @@ def main(argv: list[str] | None = None) -> int:
         if command=="run":Interpreter(source=source,filename=str(path)).run(program)
         elif not args.quiet:print(f"OK: {path}")
         return 0
-    except (OSError,LumaError) as exc: print(str(exc),file=sys.stderr);return 1
+    except (OSError,LumaError) as exc:print(str(exc),file=sys.stderr);return 1
 
 if __name__=="__main__":raise SystemExit(main())

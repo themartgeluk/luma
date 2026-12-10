@@ -1,0 +1,1 @@
+# LUMA Top-Down Adventure\n\nA small exploration sample with movement, obstacles and a village-to-cave scene switch. Run `luma game dev` from this directory.\n

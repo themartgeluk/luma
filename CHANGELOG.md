@@ -1,4 +1,4 @@
-# Changelog
+# Changelog\n\n## 0.9.0 — LUMA Engine\n\n- Added the 2D simulation core, scene/object model, delta-time loop, physics integration, overlap tests and camera coordinates.\n- Added Tk Canvas desktop renderer, cached PNG/GIF image resources, keyboard/mouse input and mock backend.\n- Added game project CLI, examples, tests and engine documentation.\n- Audio, gamepad, collision response, sprite-sheet rendering and mobile backends are not yet supported.\n
 
 ## 0.8.0 — LUMA UI
 

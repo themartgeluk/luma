@@ -1,0 +1,1 @@
+[project]\nname = "luma-platformer"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n

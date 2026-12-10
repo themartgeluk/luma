@@ -1,0 +1,40 @@
+game({title: "LUMA Arcade Shooter", width: 800, height: 480, background: "#090f20"})
+let arena = scene("Arena")
+let player = sprite(nil, {x: 400, y: 420, width: 32, height: 32, color: "#38bdf8", name: "ship"})
+let enemy = sprite(nil, {x: 400, y: 70, width: 30, height: 30, color: "#f43f5e", name: "enemy"})
+let shot = sprite(nil, {x: -100, y: -100, width: 8, height: 18, color: "#facc15", name: "projectile"})
+let score = 0
+let enemy_speed = 95
+let shot_ready = true
+function update(delta)
+    if key_down("left")
+        player.move(-220 * delta, 0)
+    end
+    if key_down("right")
+        player.move(220 * delta, 0)
+    end
+    if key_down("space") and shot_ready
+        set shot.x = player.x
+        set shot.y = player.y - 24
+        set shot_ready = false
+    end
+    shot.move(0, -360 * delta)
+    enemy.move(enemy_speed * delta, 0)
+    if enemy.x > 760
+        set enemy_speed = 0 - enemy_speed
+    end
+    if enemy.x < 40
+        set enemy_speed = 0 - enemy_speed
+    end
+    if collides(shot, enemy)
+        set score += 1
+        set enemy.x = random(80, 720)
+        set shot.y = -100
+        set shot_ready = true
+        set enemy_speed *= 1.08
+    end
+    if shot.y < -10
+        set shot_ready = true
+    end
+end
+run_game(update)

@@ -1,0 +1,33 @@
+game({title: "LUMA Platformer", width: 800, height: 480, background: "#18202b"})
+let level_two = scene("Level Two")
+let player = sprite(nil, {x: 80, y: 380, width: 28, height: 36, color: "#f59e0b", name: "player"})
+let floor = sprite(nil, {x: 400, y: 450, width: 800, height: 40, color: "#475569", name: "floor"})
+let ledge = sprite(nil, {x: 330, y: 340, width: 150, height: 18, color: "#64748b", name: "ledge"})
+let goal = sprite(nil, {x: 740, y: 390, width: 24, height: 60, color: "#22c55e", name: "level exit"})\nlet next_floor = sprite(nil, {x: 400, y: 450, width: 800, height: 40, color: "#475569", name: "next floor"})\nadd_to_scene(player, level_two)\nadd_to_scene(next_floor, level_two)\nadd_to_scene(goal, level_two)
+let vertical_speed = 0
+function update(delta)
+    if key_down("left")
+        player.move(-180 * delta, 0)
+    end
+    if key_down("right")
+        player.move(180 * delta, 0)
+    end
+    if key_down("space")
+        set vertical_speed = -330
+    end
+    set vertical_speed += 700 * delta
+    player.move(0, vertical_speed * delta)
+    if collides(player, floor)
+        set vertical_speed = 0
+        set player.y = 428
+    end
+    if collides(player, ledge) and vertical_speed > 0
+        set vertical_speed = 0
+        set player.y = 312
+    end
+    if collides(player, goal)
+        switch_scene("Level Two")
+        player.move(-player.x + 80, -player.y + 380)
+    end
+end
+run_game(update)

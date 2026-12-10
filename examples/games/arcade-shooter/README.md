@@ -1,0 +1,1 @@
+# LUMA Arcade Shooter\n\nA small arcade sample with player movement, a projectile, enemy movement and a score counter. Run `luma game dev` from this directory.\n

@@ -2,7 +2,7 @@
 
 **Code should read like thought.**
 
-LUMA 0.8.0 adds **LUMA UI**, a declarative desktop application framework using the existing LUMA interpreter and a Tkinter/ttk renderer.
+LUMA 0.9.0 adds **LUMA Engine**, an early 2D game framework, alongside LUMA UI.
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
@@ -93,7 +93,7 @@ Install Python with Tcl/Tk support to run desktop windows. Linux Tkinter binding
 
 Start with the [LUMA UI introduction](docs/ui/introduction.md), [architecture](docs/ui/architecture.md), [component reference](docs/ui/components.md), and [examples](docs/ui/examples.md).
 
-## LUMA Web
+## LUMA Engine\n\nLUMA Engine provides a 2D scene/object model, delta-time update loop, keyboard and mouse-button input, simple body integration, rectangle/circle overlap queries, camera offsets, cached PNG/GIF image resources and a Tk Canvas renderer. It uses the existing LUMA interpreter and includes a headless mock backend.\n\n```bash\nluma game init my-game\ncd my-game\nluma game dev\nluma game build\n```\n\nExamples: `examples/games/platformer`, `examples/games/top-down`, and `examples/games/arcade-shooter`. Audio, gamepad, collision response, sprite-sheet rendering, hot reload, mobile renderers and native installers are not implemented yet. See [the LUMA Engine guide](docs/game/introduction.md).\n\n## LUMA Web
 
 LUMA Web is the native server-rendered web framework shipped with LUMA. Create a project with `luma web init my-site`, then run `luma web dev`. Pages are LUMA functions that return safe HTML element trees; routes, JSON APIs, middleware, CSS helpers, SQLite tables, CSRF-protected forms, static assets and production builds are provided by the runtime. See [the LUMA Web guide](docs/web/overview.md).
 
@@ -131,7 +131,7 @@ LUMA 0.8.0 includes a stdio Language Server Protocol implementation, formatter, 
 - [Registry protocol](docs/registry.md)
 - [Dependency management](docs/dependency-management.md)
 - [Security](docs/security.md)
-- [LUMA UI introduction](docs/ui/introduction.md)
+- [LUMA Engine introduction](docs/game/introduction.md)\n- [LUMA Engine syntax](docs/game/syntax.md)\n- [LUMA Engine rendering](docs/game/rendering.md)\n- [LUMA Engine objects and scenes](docs/game/objects-scenes.md)\n- [LUMA Engine input and audio](docs/game/input-audio.md)\n- [LUMA Engine CLI and platforms](docs/game/cli-platforms.md)\n- [LUMA UI introduction](docs/ui/introduction.md)
 - [LUMA UI architecture](docs/ui/architecture.md)
 - [LUMA UI installation](docs/ui/installation.md)
 - [LUMA UI syntax](docs/ui/syntax.md)
