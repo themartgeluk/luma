@@ -48,8 +48,8 @@ def run_project(path,dev=False,backend="tk"):
 def build_project(path,output=None):
     root,data,entry=project_config(path);project_name=data.get("project",{}).get("name",root.name)
     destination=Path(output).resolve() if output else (root/"dist"/project_name).resolve()
-    if destination==root or root in destination.parents and destination!=root/"dist":
-        raise UIError("build output cannot overwrite the source project")
+    if destination==root or (root in destination.parents and (root/"dist") not in destination.parents):
+        raise UIError("build output cannot overwrite the source project; use its dist/ directory")
     if destination.exists():shutil.rmtree(destination)
     destination.mkdir(parents=True)
     for part in ("luma.toml","README.md","src","assets","data","luma.lock"):
