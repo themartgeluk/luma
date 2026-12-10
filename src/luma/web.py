@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from .runtime import NativeFunction
+from .errors import LumaError
 
 MAX_BODY = 1_048_576
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -299,6 +300,7 @@ def init_project(name,destination):
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*",name): raise ValueError("invalid project name")
     root=Path(destination)/name; root.mkdir(parents=True,exist_ok=False)
     for folder in ("src/routes","src/components","src/styles","public","tests"): (root/folder).mkdir(parents=True,exist_ok=True)
+    (root/"luma.lock").write_text('lock-version = 1\nregistry = "https://registry.luma-lang.org"\nproject = "'+name.lower()+'"\n',encoding="utf-8")
     (root/"luma.toml").write_text(f'[project]\nname = "{name.lower()}"\nversion = "1.0.0"\ndescription = "A LUMA Web application"\nentry-point = "src/main.luma"\nrequires-luma = ">=0.5.0"\n',encoding="utf-8")
     (root/"src/main.luma").write_text(
         'function home(request)\n    return page("Welcome to LUMA", element("main", {class: "container"}, [\n        element("h1", {}, ["Hello from LUMA Web"]),\n        element("p", {}, ["Your first LUMA-powered website is running."]),\n        element("a", {href: "/about"}, ["About"])\n    ]))\nend\n\nfunction about(request)\n    return page("About", element("main", {class: "container"}, [element("h1", {}, ["About"]), element("a", {href: "/"}, ["Home"])]))\nend\n\nroute("/", home)\nroute("/about", about)\nstyle(".container", {maxWidth: "48rem", margin: "4rem auto", padding: "2rem", fontFamily: "system-ui"})\n',encoding="utf-8")
@@ -341,7 +343,7 @@ def main(argv=None):
             serve(target,args.host,args.port,False,args.entry)
         else: parser.print_help()
         return 0
-    except (OSError,ValueError,RuntimeError) as exc:
+    except (OSError,ValueError,RuntimeError,LumaError) as exc:
         print(f"luma web: error: {exc}"); return 1
 
 if __name__=="__main__": raise SystemExit(main())

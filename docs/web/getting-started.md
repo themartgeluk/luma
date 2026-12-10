@@ -6,7 +6,7 @@ Install LUMA 0.5.0 or newer, then create and run a project:
     cd my-website
     luma web dev
 
-Open the local URL printed by the server (default port 3000).
+Open the local URL printed by the server (default port 3000). The generated project includes an empty luma.lock so the project is ready for LPM dependency resolution.
 
 ## First page
 
