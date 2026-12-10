@@ -61,6 +61,7 @@ class CBackend:
         self.scopes.pop();self.indent-=1;self.emit("}")
     def stmt(self,node):
         if self.debug:self.emit(f"#line {node.line} {json.dumps(self.module.source)}")
+        if node.op=="type_alias":return
         if node.op in ("define","const"):
             name=node.args[0];value,kind=self.expr(node.children[0])
             if name in self.scopes[-1]:self.fail(node,f"'{name}' is already defined in this scope")
@@ -151,6 +152,14 @@ def compile_file(source_path,output=None,mode="debug",target="native"):
         if isinstance(node,(A.Function,A.While,A.Repeat)):
             return any(has_unsupported(child) for child in node.body)
         return False
+    def has_generic_function(node):
+        if isinstance(node,A.Function):return bool(node.generic_params) or any(has_generic_function(child) for child in node.body)
+        if isinstance(node,A.Export):return has_generic_function(node.statement)
+        if isinstance(node,A.If):return any(has_generic_function(child) for _,body in node.branches for child in body) or any(has_generic_function(child) for child in node.otherwise)
+        if isinstance(node,(A.While,A.Repeat)):return any(has_generic_function(child) for child in node.body)
+        return False
+    if any(has_generic_function(node) for node in program.statements):
+        raise CompileError(f"{path}: native compiler: generic functions are not yet supported; run with the interpreter instead.")
     if any(has_unsupported(node) for node in program.statements):
         raise CompileError(f"{path}: native compiler: struct, enum, and match features are not yet supported; run with the interpreter instead.")
     module=optimize(lower_program(program,path.stem,str(path)),mode)
