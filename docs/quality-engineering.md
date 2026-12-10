@@ -20,7 +20,7 @@ Run deterministic fuzz smoke tests with:
 python -m unittest discover -s tests -p test_fuzz.py -v
 ```
 
-The fuzz tests use fixed seeds and bounded input lengths so failures are reproducible. They exercise lexer/parser rejection paths, package path validation and JSON parsing. They are not coverage-guided fuzzing and do not yet target every component named in the long-term plan.
+The fuzz tests use fixed seeds and bounded input lengths so failures are reproducible. They exercise lexer/parser rejection paths, generated AST-to-IR/native-lowering/runtime cases, package path validation and JSON parsing. They are not coverage-guided fuzzing and do not yet target module resolution, archive parsing, or Phase 14's type checker on its separate draft branch.
 
 ## Compatibility
 
