@@ -60,7 +60,9 @@ class AITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ml=build_ml(Interpreter(),d);rows=[{"x":0,"label":"low"},{"x":1,"label":"low"},{"x":9,"label":"high"},{"x":10,"label":"high"}]
             tree=ml["decision_tree"].call([{"features":["x"],"target":"label"}]);tree.train(rows);self.assertEqual(tree.predict({"x":9.5}),"high")
-            knn=ml["knn"].call([{"features":["x"],"target":"label","k":1}]);knn.train(rows);self.assertEqual(knn.predict({"x":0.1}),"low")\n            clusters=ml["kmeans"].call([{"features":["x"],"clusters":2,"epochs":10}]);clusters.train([{"x":0},{"x":1},{"x":9},{"x":10}])\n            self.assertIn(clusters.predict({"x":9.5}),(0,1))
+            knn=ml["knn"].call([{"features":["x"],"target":"label","k":1}]);knn.train(rows);self.assertEqual(knn.predict({"x":0.1}),"low")
+            clusters=ml["kmeans"].call([{"features":["x"],"clusters":2,"epochs":10}]);clusters.train([{"x":0},{"x":1},{"x":9},{"x":10}])
+            self.assertIn(clusters.predict({"x":9.5}),(0,1))
     def test_project_path_sandbox(self):
         with tempfile.TemporaryDirectory() as d:
             model=build_ml(Interpreter(),d)["linear_regression"].call([{"features":["x"],"target":"y"}])
