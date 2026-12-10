@@ -70,6 +70,13 @@ class ToolingTests(unittest.TestCase):
         self.assertEqual(manifest["displayName"],"LUMA Language Support")
         self.assertIn("luma.runFile",[x["command"] for x in manifest["contributes"]["commands"]])
         self.assertEqual(grammar["scopeName"],"source.luma")
+    def test_lsp_applies_multiple_incremental_changes_in_order(self):
+        server=LanguageServer();uri="file:///incremental.luma";server.documents[uri]="say 1"
+        server.request("textDocument/didChange",{"textDocument":{"uri":uri},"contentChanges":[
+            {"range":{"start":{"line":0,"character":4},"end":{"line":0,"character":5}},"text":"2"},
+            {"range":{"start":{"line":0,"character":4},"end":{"line":0,"character":5}},"text":"3"}
+        ]},lambda x:None)
+        self.assertEqual(server.documents[uri],"say 3")
     def test_docs_generator_outputs_documented_symbols(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/"main.luma").write_text('/// Greets by name.\nfunction greet(name)\n return name\nend')

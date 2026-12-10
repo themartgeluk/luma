@@ -202,11 +202,11 @@ class LanguageServer:
             self.documents[uri]=p["textDocument"]["text"];self.publish(uri,write);return None
         if method=="textDocument/didChange":
             changes=p.get("contentChanges",[])
-            if changes:
-                if "range" not in changes[-1]:source=changes[-1]["text"]
+            for c in changes:
+                if "range" not in c:source=c["text"]
                 else:
-                    c=changes[-1];r=c["range"];a=_offset(source,r["start"]["line"],r["start"]["character"]);b=_offset(source,r["end"]["line"],r["end"]["character"]);source=source[:a]+c["text"]+source[b:]
-                self.documents[uri]=source
+                    r=c["range"];a=_offset(source,r["start"]["line"],r["start"]["character"]);b=_offset(source,r["end"]["line"],r["end"]["character"]);source=source[:a]+c["text"]+source[b:]
+            if changes:self.documents[uri]=source
             self.publish(uri,write);return None
         if method=="textDocument/didClose":
             self.documents.pop(uri,None);write({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":[]}});return None
@@ -329,12 +329,22 @@ def lint_main(argv=None):
     return 1 if failed else 0
 
 def fmt_main(argv=None):
-    ap=argparse.ArgumentParser(prog="luma fmt");ap.add_argument("paths",nargs="*");ap.add_argument("--check",action="store_true");ap.add_argument("--write",action="store_true");ap.add_argument("--indent",type=int,default=4);args=ap.parse_args(argv)
+    ap=argparse.ArgumentParser(prog="luma fmt");ap.add_argument("paths",nargs="*");ap.add_argument("--check",action="store_true");ap.add_argument("--write",action="store_true");ap.add_argument("--indent",type=int);args=ap.parse_args(argv)
+    indent=args.indent
+    if indent is None:
+        try:
+            import tomllib
+        except ImportError:
+            import tomli as tomllib
+        config=Path("luma.toml")
+        try:indent=int(tomllib.loads(config.read_text(encoding="utf-8")).get("format",{}).get("indent",4)) if config.is_file() else 4
+        except (OSError,ValueError,TypeError):indent=4
+    if indent<1 or indent>8:print("luma fmt: indent must be between 1 and 8",file=sys.stderr);return 2
     files=discover_files(args.paths)
     if not files:print("luma fmt: no .luma files found.");return 0
     changed=[]
     for p in files:
-        try:old=p.read_text(encoding="utf-8");new=format_source(old,args.indent)
+        try:old=p.read_text(encoding="utf-8");new=format_source(old,indent)
         except (OSError,LumaError) as exc:print(f"{p}: {exc}",file=sys.stderr);return 2
         if old!=new:
             changed.append(p)
