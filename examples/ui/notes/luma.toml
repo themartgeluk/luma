@@ -1,0 +1,7 @@
+[project]
+name = "luma-notes"
+version = "1.0.0"
+entry-point = "src/main.luma"
+
+[ui]
+backend = "tk"
