@@ -6,6 +6,7 @@ from luma.interpreter import Interpreter
 from luma.ai import Assistant, AIError
 from luma.ml import build_ml
 from luma.vectors import build_vectors
+from luma.ai_cli import init_project
 class FakeStreamResponse:
     def __init__(self,lines):self.lines=lines
     def __iter__(self):return iter(self.lines)
@@ -68,6 +69,28 @@ class AITests(unittest.TestCase):
             knn=ml["knn"].call([{"features":["x"],"target":"label","k":1}]);knn.train(rows);self.assertEqual(knn.predict({"x":0.1}),"low")
             clusters=ml["kmeans"].call([{"features":["x"],"clusters":2,"epochs":10}]);clusters.train([{"x":0},{"x":1},{"x":9},{"x":10}])
             self.assertIn(clusters.predict({"x":9.5}),(0,1))
+    def test_ai_examples_parse(self):
+        root=Path(__file__).resolve().parents[1]/"examples"/"ai"
+        for path in root.glob("*/src/main.luma"):
+            with self.subTest(example=path.parent.parent.name):
+                compile_source(path.read_text(encoding="utf-8"),str(path))
+    def test_ml_predictor_example_runs_without_provider(self):
+        import shutil
+        source_root=Path(__file__).resolve().parents[1]/"examples"/"ai"/"ml-predictor"
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);shutil.copytree(source_root/"data",root/"data")
+            shutil.copy(source_root/"luma.toml",root/"luma.toml")
+            (root/"src").mkdir();shutil.copy(source_root/"src/main.luma",root/"src/main.luma")
+            path=root/"src/main.luma";source=path.read_text(encoding="utf-8");out=[]
+            Interpreter(out.append,source=source,filename=str(path)).run(compile_source(source,str(path)))
+            self.assertTrue((root/"models/house-price.json").is_file())
+            self.assertIn("Prediction for 120 square metres:",out)
+    def test_ai_project_init_and_name_validation(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=init_project("sample-ai",Path(d))
+            self.assertTrue((root/"src/main.luma").is_file())
+            self.assertTrue((root/".env.example").is_file())
+            with self.assertRaises(ValueError):init_project("../outside",Path(d))
     def test_project_path_sandbox(self):
         with tempfile.TemporaryDirectory() as d:
             model=build_ml(Interpreter(),d)["linear_regression"].call([{"features":["x"],"target":"y"}])
