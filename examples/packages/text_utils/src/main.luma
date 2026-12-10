@@ -1,0 +1,7 @@
+export function label(value)
+    return "LUMA: " + value
+end
+
+export function welcome()
+    return "Welcome to the LUMA package ecosystem"
+end
