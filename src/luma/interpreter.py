@@ -127,7 +127,9 @@ class Interpreter:
                         break
                 if not matched:self.execute_block(n.otherwise,Environment(self.env))
             elif isinstance(n,A.Function): self.env.define(n.name,LumaFunction(n,self.env))
-            elif isinstance(n,A.Struct): self.env.define(n.name,LumaStructType(n.name,n.fields),True)
+            elif isinstance(n,A.Struct):
+                methods={method.name:LumaFunction(method,self.env) for method in n.methods}
+                self.env.define(n.name,LumaStructType(n.name,n.fields,methods),True)
             elif isinstance(n,A.Enum): self.env.define(n.name,LumaEnumType(n.name,tuple(n.variants)),True)
             elif isinstance(n,A.TypeAlias): pass  # Type aliases exist only during static checking.
             elif isinstance(n,A.Return):
@@ -289,7 +291,33 @@ class Interpreter:
             if index not in obj:self.error(f"Object has no key {index!r}",n)
             return obj[index]
         self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
+    def _invoke_struct_method(self,fn,receiver,args):
+        decl=fn.declaration
+        if len(args)>len(decl.params):raise RuntimeLumaError(f"Method '{decl.name}' received too many arguments")
+        required=sum(1 for _,default in decl.params if default is None)
+        if len(args)<required:raise RuntimeLumaError(f"Method '{decl.name}' is missing required arguments")
+        local=Environment(fn.closure)
+        local.define("self",receiver,True)
+        for index,(name,default) in enumerate(decl.params):
+            value=args[index] if index<len(args) else self.evaluate_in(default,local)
+            local.define(name,value)
+        self.function_depth+=1
+        enclosing_loop_depth=self.loop_depth
+        self.loop_depth=0
+        try:
+            try:self.execute_block(decl.body,local)
+            except _Return as result:return result.value
+            return None
+        finally:
+            self.loop_depth=enclosing_loop_depth
+            self.function_depth-=1
+
     def get_property(self,obj,name,n):
+        if isinstance(obj,LumaStructInstance) and name in obj.methods:
+            method=obj.methods[name]
+            declaration=method.declaration
+            required=sum(1 for _,default in declaration.params if default is None)
+            return BoundMethod(name,obj,lambda receiver,*args:self._invoke_struct_method(method,receiver,args),required,len(declaration.params))
         if isinstance(obj,(LumaStructInstance,LumaEnumType)):
             try:return obj.luma_property(name)
             except AttributeError as exc:self.error(str(exc),n)
