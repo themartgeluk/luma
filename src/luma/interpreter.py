@@ -58,7 +58,7 @@ class Interpreter:
         if isinstance(x,list):return "list"
         if isinstance(x,dict):return "object"
         if isinstance(x,LumaFunction):return "function"
-        if isinstance(x,(NativeFunction,BoundMethod)):return "native function"
+        if isinstance(x,(NativeFunction,BoundMethod)):return "function"
         return "unknown"
     def to_text(self,x):
         if x is None:return "nil"
@@ -215,6 +215,7 @@ class Interpreter:
             try:return obj[index]
             except IndexError:self.error(f"Index {index} is out of range",n)
         if isinstance(obj,dict):
+            if not isinstance(index,str):self.error("Object keys must be strings",n)
             if index not in obj:self.error(f"Object has no key {index!r}",n)
             return obj[index]
         self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
@@ -253,7 +254,9 @@ class Interpreter:
                 try:obj[idx]=value
                 except IndexError:self.error(f"Index {idx} is out of range",n)
                 return
-            if isinstance(obj,dict):obj[idx]=value;return
+            if isinstance(obj,dict):
+                if not isinstance(idx,str):self.error("Object keys must be strings",n)
+                obj[idx]=value;return
             self.error("This value does not support indexed assignment",n)
         self.error("Invalid assignment target",n)
     def read_target(self,target,n):
