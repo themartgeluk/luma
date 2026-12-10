@@ -95,6 +95,38 @@ say identity("LUMA")
         Interpreter(output.append,source=source,filename="advanced.luma").run(program)
         self.assertEqual(output,["42","LUMA"])
 
+    def test_native_compiler_erases_type_aliases(self):
+        from luma.compiler import compile_file
+        from pathlib import Path
+        import subprocess
+        import tempfile
+        source='''type UserId = Number
+let identifier: UserId = 42
+say identifier
+'''
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"alias.luma"
+            path.write_text(source,encoding="utf-8")
+            check_program(compile_source(source,str(path)),filename=str(path),source=source)
+            executable=compile_file(path,Path(temp)/"alias")
+            result=subprocess.run([str(executable)],capture_output=True,text=True,check=True)
+            self.assertEqual(result.stdout.strip(),"42")
+
+    def test_native_compiler_rejects_generic_functions_explicitly(self):
+        from luma.compiler import compile_file, CompileError
+        from pathlib import Path
+        import tempfile
+        source='''function identity<T>(value: T) -> T
+    return value
+end
+say identity(42)
+'''
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"generic.luma"
+            path.write_text(source,encoding="utf-8")
+            with self.assertRaisesRegex(CompileError,"generic functions are not yet supported"):
+                compile_file(path)
+
     def test_generic_parameter_must_be_inferable(self):
         source='''function empty<T>() -> T
     return nil
