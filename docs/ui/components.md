@@ -2,7 +2,7 @@
 
 The current Tk renderer includes these constructors:
 
-- Content: text(value[, options]), heading(value[, options]), icon(name[, options]), image(relative_path[, options]).
+- Content: label(value[, options]), heading(value[, options]), icon(name[, options]), image(relative_path[, options]).
 - Actions and input: button(label, handler[, args][, options]), menu_item(label, handler[, args]), text_input(state[, options]), password_input(state[, options]), checkbox(state, {label: ...}), slider(state, {min: ..., max: ...}), radio_group(state, options), dropdown(state, options).
 - Layout: column(children[, options]), row(children[, options]), container(children[, options]), card(children[, options]), scroll(children[, options]), spacer({width: ..., height: ...}).
 - Menus and navigation: menu([menu_item(...), ...]) may be assigned to the window menu property; tabs, navbar and dialog provide navigation/layout structures.\n- Data and navigation: list_view(state, render_function[, options]), table(rows[, options]), tabs(children[, options]), navbar(children[, options]), dialog(children[, options]).
