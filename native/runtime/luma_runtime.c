@@ -26,6 +26,7 @@ struct LumaObject {
 };
 
 struct LumaRuntime {
+    unsigned call_depth;
     LumaObject *objects;
     LumaValue **roots;
     size_t root_count, root_capacity;
@@ -77,6 +78,7 @@ static LumaObject *allocate_object(LumaRuntime *rt, ObjectKind kind, size_t byte
 }
 
 LumaValue luma_string_n(LumaRuntime *rt, const char *text, size_t length) {
+    if (!text && length) { luma_runtime_set_error(rt, "string source is null"); return luma_nil(); }
     LumaObject *obj=allocate_object(rt,OBJ_STRING,length+1);
     if (!obj) return luma_nil();
     obj->as.string.data=(char *)malloc(length+1);
@@ -224,6 +226,7 @@ void luma_runtime_collect(LumaRuntime *rt) {
 size_t luma_runtime_heap_bytes(const LumaRuntime *rt) { return rt ? rt->heap_bytes : 0; }
 size_t luma_runtime_object_count(const LumaRuntime *rt) { return rt ? rt->object_count : 0; }
 const char *luma_runtime_error(const LumaRuntime *rt) { return rt && rt->error[0] ? rt->error : NULL; }
+void luma_runtime_clear_error(LumaRuntime *rt) { if (rt) rt->error[0] = '\\0'; }
 void luma_runtime_set_error(LumaRuntime *rt,const char *message) {
     if(!rt) return;
     snprintf(rt->error,sizeof(rt->error),"%s",message ? message : "runtime error");
@@ -271,10 +274,30 @@ LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
     return luma_string(rt,"<unknown>");
 }
 bool luma_call(LumaRuntime *rt,LumaValue callee,const LumaValue *args,size_t count,LumaValue *out) {
-    if(callee.type!=LUMA_NATIVE || !callee.as.native || !out) {
+    if(!rt || callee.type!=LUMA_NATIVE || !callee.as.native || !out || (count && !args)) {
         luma_runtime_set_error(rt,"value is not a callable native function"); return false;
     }
-    LumaNativeFn fn=callee.as.native;
-    *out=fn(rt,args,count);
+    if (rt->call_depth >= 1024u) {
+        luma_runtime_set_error(rt,"maximum native call depth exceeded"); return false;
+    }
+    LumaValue *rooted_args = count ? (LumaValue *)malloc(count * sizeof(LumaValue)) : NULL;
+    if (count && !rooted_args) {
+        luma_runtime_set_error(rt,"out of memory preparing native call"); return false;
+    }
+    if (count) memcpy(rooted_args,args,count*sizeof(LumaValue));
+    size_t root_base = luma_root_count(rt);
+    bool roots_ok = true;
+    for (size_t i=0;i<count;i++) {
+        if (!luma_root_push(rt,&rooted_args[i])) { roots_ok=false; break; }
+    }
+    if (!roots_ok) {
+        luma_root_pop(rt,luma_root_count(rt)-root_base);
+        free(rooted_args); return false;
+    }
+    rt->call_depth++;
+    *out=callee.as.native(rt,rooted_args,count);
+    rt->call_depth--;
+    luma_root_pop(rt,luma_root_count(rt)-root_base);
+    free(rooted_args);
     return luma_runtime_error(rt)==NULL;
 }
