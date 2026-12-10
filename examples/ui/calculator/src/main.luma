@@ -35,59 +35,59 @@ function digit_9()
 end
 function enter_digit(value)
     if fresh.value
-        display.set(value)
-        fresh.set(false)
+        display.update(value)
+        fresh.update(false)
     otherwise
         if display.value == "0"
-            display.set(value)
+            display.update(value)
         otherwise
-            display.set(display.value + value)
+            display.update(display.value + value)
         end
     end
 end
 function choose_add()
-    stored.set(number(display.value))
-    operation.set("+")
-    fresh.set(true)
+    stored.update(number(display.value))
+    operation.update("+")
+    fresh.update(true)
 end
 function choose_subtract()
-    stored.set(number(display.value))
-    operation.set("-")
-    fresh.set(true)
+    stored.update(number(display.value))
+    operation.update("-")
+    fresh.update(true)
 end
 function choose_multiply()
-    stored.set(number(display.value))
-    operation.set("*")
-    fresh.set(true)
+    stored.update(number(display.value))
+    operation.update("*")
+    fresh.update(true)
 end
 function choose_divide()
-    stored.set(number(display.value))
-    operation.set("/")
-    fresh.set(true)
+    stored.update(number(display.value))
+    operation.update("/")
+    fresh.update(true)
 end
 function calculate()
     let right = number(display.value)
     if operation.value == "+"
-        display.set(label(stored.value + right))
+        display.update(label(stored.value + right))
     otherwise if operation.value == "-"
-        display.set(label(stored.value - right))
+        display.update(label(stored.value - right))
     otherwise if operation.value == "*"
-        display.set(label(stored.value * right))
+        display.update(label(stored.value * right))
     otherwise if operation.value == "/"
         if right == 0
-            display.set("Cannot divide by zero")
+            display.update("Cannot divide by zero")
         otherwise
-            display.set(label(stored.value / right))
+            display.update(label(stored.value / right))
         end
     end
-    operation.set("")
-    fresh.set(true)
+    operation.update("")
+    fresh.update(true)
 end
 function clear_all()
-    display.set("0")
-    stored.set(0)
-    operation.set("")
-    fresh.set(false)
+    display.update("0")
+    stored.update(0)
+    operation.update("")
+    fresh.update(false)
 end
 show(window({title: "LUMA Calculator", width: 360, height: 520, min_width: 300, min_height: 420},
     column([
