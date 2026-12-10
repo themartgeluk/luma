@@ -3,7 +3,7 @@ import hashlib, io, json, os, tarfile, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from luma.package_manager import (LPMError, PackageManager, Registry, create_archive,
+from luma.package_manager import (LPMError, MAX_ARCHIVE_BYTES, PackageManager, Registry, create_archive,
                                   parse_version, satisfies, read_toml)
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
@@ -91,6 +91,14 @@ class LPMTests(unittest.TestCase):
         info=manager._resolve({"greeting":"*"})["greeting"]
         info["sha256"]="0"*64
         with self.assertRaises(LPMError):manager._install_one("greeting",info)
+    def test_registry_resource_size_is_bounded_before_read(self):
+        registry = Registry(self.registry_url)
+        oversized = self.registry_path / "oversized.bin"
+        with oversized.open("wb") as stream:
+            stream.truncate(MAX_ARCHIVE_BYTES + 1)
+        with self.assertRaisesRegex(LPMError, "50 MiB download limit"):
+            registry._read("oversized.bin")
+
     def test_archive_path_traversal_is_rejected(self):
         manager=self.make_project()
         buf=io.BytesIO()
