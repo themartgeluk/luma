@@ -20,7 +20,7 @@ class State:
         return lambda:self.listeners.remove(callback) if callback in self.listeners else None
     def luma_property(self,name):
         if name=="value":return self.value
-        if name=="set":return _native("state.set",self.set,1,1)
+        if name=="update":return _native("state.update",self.set,1,1)
         raise AttributeError(name)
 
 @dataclass
