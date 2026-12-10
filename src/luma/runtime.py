@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Any
 
 @dataclass(slots=True)
@@ -36,13 +36,15 @@ class BoundMethod:
 class LumaStructType:
     name: str
     fields: list[tuple[str, str]]
+    methods: dict[str, object] = field(default_factory=dict)
     def construct(self, values):
-        return LumaStructInstance(self.name, values)
+        return LumaStructInstance(self.name, values, self.methods)
 
 @dataclass(slots=True)
 class LumaStructInstance:
     name: str
     fields: dict[str, Any]
+    methods: dict[str, object] = field(default_factory=dict)
     def luma_property(self, name):
         if name not in self.fields:
             raise AttributeError(f"Struct {self.name} has no field '{name}'")
