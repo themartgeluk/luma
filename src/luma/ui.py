@@ -45,10 +45,16 @@ def component(kind,*args):
     if kind=="window":
         if len(args)<2 or not isinstance(args[0],dict) or not isinstance(args[1],Component):raise UIError("window(options, content) expects an options object and component")
         return WindowSpec(dict(args[0]),args[1])
-    if kind in ("column","row","container","card","scroll","navbar","menu","tabs","dialog","list_view","table"):
+    if kind=="list_view":
+        if len(args)<2:raise UIError("list_view(state, render_function) expects a state and LUMA renderer function")
+        props["binding"]=args[0];props["renderer"]=args[1]
+        if len(args)>2 and isinstance(args[2],dict):props.update(args[2])
+    elif kind=="table":
+        if args:props["rows"]=args[0]
+        if len(args)>1 and isinstance(args[1],dict):props.update(args[1])
+    elif kind in ("column","row","container","card","scroll","navbar","menu","tabs","dialog"):
         if args and isinstance(args[0],list):children=args[0]
         if len(args)>1 and isinstance(args[-1],dict):props.update(args[-1])
-        if kind=="list_view" and len(args)>1:props["renderer"]=args[1]
     elif kind in ("text","heading","icon","image"):
         if args:props["value"]=args[0]
         if kind=="text" and any(isinstance(x,State) for x in args):props["parts"]=args
