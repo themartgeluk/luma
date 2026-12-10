@@ -79,7 +79,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
       FROM packages p WHERE (? = '' OR p.name LIKE '%' || ? || '%' OR p.description LIKE '%' || ? || '%' OR p.keywords LIKE '%' || ? || '%')
       AND (? IS NULL OR p.category = ?) ORDER BY p.downloads DESC, p.updated_at DESC LIMIT ?`;
     const result = await env.DB.prepare(sql).bind(query, query, query, query, category, category, limit).all<any>();
-    return json({ packages: result.results.map(x => ({ ...x, keywords: JSON.parse(x.keywords || "[]") })) });
+    const packages = result.results.map(x => ({ ...x, keywords: JSON.parse(x.keywords || "[]") }));
+    return path === "/index/search.json" ? json(packages) : json({ packages });
   }
 
   const packageMatch = path.match(/^\/(?:api\/v1\/packages\/|index\/)([a-z][a-z0-9_-]{0,63})(?:\.json)?$/);
@@ -99,6 +100,22 @@ async function handle(request: Request, env: Env): Promise<Response> {
       "cache-control": "public, max-age=31536000, immutable",
       "etag": object.httpEtag, "x-content-type-options": "nosniff"
     }});
+  }
+
+  if (request.method === "POST" && path === "/api/v1/admin/publishers") {
+    const supplied = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") || "";
+    if (!env.REGISTRY_ADMIN_TOKEN || supplied !== env.REGISTRY_ADMIN_TOKEN) return error("Administrator authentication required", 401);
+    let body: any;
+    try { body = await request.json(); } catch { return error("Expected a JSON request body", 400); }
+    if (!/^[a-zA-Z0-9_-]{2,40}$/.test(body?.username || "")) return error("Invalid publisher username", 400);
+    const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+    const token = [...tokenBytes].map(x => x.toString(16).padStart(2, "0")).join("");
+    const now = new Date().toISOString();
+    try {
+      await env.DB.prepare("INSERT INTO publishers (username, token_hash, created_at) VALUES (?, ?, ?)")
+        .bind(body.username, await tokenHash(token), now).run();
+    } catch { return error("Publisher already exists or could not be created", 409); }
+    return json({ username: body.username, token, warning: "Store this token now. It cannot be retrieved again." }, 201);
   }
 
   if (request.method === "GET" && path === "/api/v1/whoami") {
