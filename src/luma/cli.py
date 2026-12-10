@@ -12,21 +12,24 @@ def compile_source(source):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="luma", description="LUMA — A language built for clarity.")
-    parser.add_argument("file", nargs="?")
-    parser.add_argument("command", nargs="?", choices=("run", "check", "version"))
+    parser.add_argument("first", nargs="?")
+    parser.add_argument("second", nargs="?")
     parser.add_argument("--version", action="store_true")
     args = parser.parse_args(argv)
-    if args.version or args.command == "version":
+    if args.version or args.first == "version":
         print(f"LUMA {__version__}")
         return 0
-    if not args.file:
+    if args.first in ("run", "check"):
+        command, filename = args.first, args.second
+    else:
+        command, filename = "run", args.first
+    if not filename:
         parser.print_help()
         return 0
-    path = Path(args.file)
     try:
-        source = path.read_text(encoding="utf-8")
+        source = Path(filename).read_text(encoding="utf-8")
         program = compile_source(source)
-        if args.command != "check":
+        if command != "check":
             Interpreter().run(program)
         return 0
     except (OSError, LumaError) as exc:
