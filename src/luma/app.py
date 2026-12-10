@@ -31,8 +31,8 @@ function add_one()
 end
 let main_window = window({title: "My LUMA App", width: 800, height: 520, theme: "light"}, column([
     heading("Welcome to LUMA UI", {size: 28}),
-    text("A graphical application written in LUMA."),
-    text("Button clicks: ", clicks),
+    label("A graphical application written in LUMA."),
+    label("Button clicks: ", clicks),
     button("Add one", add_one)
 ]))
 show(main_window)
