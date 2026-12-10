@@ -296,6 +296,7 @@ class Registry:
             index["keywords"]=metadata.get("keywords",[])
             index["repository"]=metadata.get("repository")
             index["documentation"]=metadata.get("documentation")
+            index["plugin"]=metadata.get("plugin")
             target=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/index_path
             target.parent.mkdir(parents=True,exist_ok=True)
             temp=target.with_suffix(".tmp")
