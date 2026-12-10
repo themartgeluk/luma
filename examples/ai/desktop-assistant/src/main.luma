@@ -1,0 +1,35 @@
+import std.ai
+import std.system
+let assistant = std.ai.assistant({
+    model: std.system.env("LUMA_AI_MODEL", "your-chat-model"),
+    instructions: "You are a helpful desktop assistant."
+})
+let store = storage("assistant-history.json")
+let messages = state(store.load([]))
+let draft = state("")
+function send_message()
+    if draft.value != ""
+        let result = assistant.ask_safe(draft.value)
+        let updated = messages.value
+        updated.add({role: "You", text: draft.value})
+        if result.ok
+            updated.add({role: "Assistant", text: result.text})
+        otherwise
+            updated.add({role: "Error", text: result.error})
+        end
+        messages.update(updated)
+        store.save(messages.value)
+        draft.update("")
+    end
+end
+function render_message(message)
+    return label(message.role + ": " + message.text)
+end
+show(window({title: "LUMA AI Assistant", width: 720, height: 640},
+    column([
+        heading("LUMA AI Assistant", {size: 24}),
+        scroll([list_view(messages, render_message)], {expand: true, fill: "both"}),
+        text_input(draft, {placeholder: "Ask something..."}),
+        row([button("Send", send_message)])
+    ], {padding: 16, gap: 10})
+))

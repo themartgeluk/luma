@@ -1,0 +1,1 @@
+[project]\nname = "luma-semantic-search"\nentry-point = "src/main.luma"\n

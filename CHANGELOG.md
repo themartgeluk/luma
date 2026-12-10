@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — LUMA AI and machine learning foundation
+
+- Added `std.ai` with an OpenAI-compatible chat/embeddings client, conversation history, JSON responses, SSE streaming callbacks and image input.
+- Added `std.data` CSV tables, filtering, sorting, grouping and basic aggregation with project-confined file access.
+- Added `std.ml` linear/logistic regression, k-nearest neighbors, decision-tree classification, k-means and a small CPU neural network, evaluation and model persistence.
+- Added `std.vectors` persistent SQLite-backed vector storage and cosine similarity search.
+- Added `luma ai init/test/models/run/evaluate`, four real examples, docs and mocked provider tests.
+- Hosted AI uses OpenAI-compatible endpoints; local OpenAI-compatible endpoints can be configured. No provider API keys or model downloads are included.
+- GPU acceleration, tensor/autograd framework, built-in model training for deep learning, agent tool orchestration and vendor-specific adapters are not included.
+
+
 ## 1.1.0 — LUMA Server foundation
 
 - Added a threaded HTTP server with LUMA route handlers, path/query parameters, JSON and form parsing, status/headers, HEAD/OPTIONS and static assets.

@@ -1,0 +1,1 @@
+[project]\nname = "luma-ai-desktop-assistant"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n\n[ui]\nbackend = "tk"\n

@@ -7,3 +7,4 @@ dist/
 build/
 
 .luma/
+\n.env\n.env.*\n!.env.example\n

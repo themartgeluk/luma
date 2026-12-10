@@ -2,7 +2,7 @@
 
 **Code should read like thought.**
 
-LUMA 1.1.0 adds **LUMA Server**, a synchronous HTTP backend foundation, alongside LUMA Studio, an optional native desktop IDE, alongside LUMA Engine and LUMA UI.
+LUMA 1.2.0 adds **LUMA AI**, a provider-independent AI and machine-learning foundation, alongside LUMA Server, LUMA Studio, LUMA Engine and LUMA UI.
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
@@ -106,6 +106,20 @@ luma-studio
 
 Studio reuses the LUMA interpreter, CLI and actual stdio Language Server. It includes a project explorer, multi-tab editor, terminal, run/check/format/debug commands, settings and a repository documentation browser. It requires LUMA to be installed separately. Debugging uses the existing interactive terminal debugger; this is not yet a DAP integration. Read [studio/README.md](studio/README.md) for precise capabilities and limitations.
 
+## LUMA AI
+
+LUMA AI includes OpenAI-compatible chat and embedding requests, conversation history, structured JSON responses, streaming callbacks, image input, CSV data tables, practical CPU machine-learning algorithms and persistent vector search.
+
+```bash
+luma ai init my-ai-project
+cd my-ai-project
+cp .env.example .env
+luma ai test
+luma ai run
+```
+
+Configure `[ai]` in `luma.toml` or set `LUMA_AI_MODEL`, `LUMA_AI_BASE_URL` and the API key environment variable. Local inference works with an OpenAI-compatible endpoint. The built-in ML algorithms are implemented in Python and CPU-only; the neural network is a small one-hidden-layer educational model, not a deep-learning framework. See [LUMA AI documentation](docs/ai/overview.md) and examples under `examples/ai/`.
+
 ## LUMA Server
 
 LUMA Server provides threaded HTTP connections, LUMA-defined API routes, JSON and form request parsing, middleware, bounded request bodies, static files, request IDs, health checks and access to the existing SQLite adapter.
@@ -156,7 +170,13 @@ LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, 
 - [Registry protocol](docs/registry.md)
 - [Dependency management](docs/dependency-management.md)
 - [Security](docs/security.md)
-- [LUMA Engine introduction](docs/game/introduction.md)\n- [LUMA Engine syntax](docs/game/syntax.md)\n- [LUMA Engine rendering](docs/game/rendering.md)\n- [LUMA Engine objects and scenes](docs/game/objects-scenes.md)\n- [LUMA Engine input and audio](docs/game/input-audio.md)\n- [LUMA Engine CLI and platforms](docs/game/cli-platforms.md)\n- [LUMA UI introduction](docs/ui/introduction.md)
+- [LUMA Engine introduction](docs/game/introduction.md)
+- [LUMA Engine syntax](docs/game/syntax.md)
+- [LUMA Engine rendering](docs/game/rendering.md)
+- [LUMA Engine objects and scenes](docs/game/objects-scenes.md)
+- [LUMA Engine input and audio](docs/game/input-audio.md)
+- [LUMA Engine CLI and platforms](docs/game/cli-platforms.md)
+- [LUMA UI introduction](docs/ui/introduction.md)
 - [LUMA UI architecture](docs/ui/architecture.md)
 - [LUMA UI installation](docs/ui/installation.md)
 - [LUMA UI syntax](docs/ui/syntax.md)
@@ -167,6 +187,12 @@ LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, 
 - [LUMA UI mobile status](docs/ui/mobile.md)
 - [LUMA UI packaging](docs/ui/packaging.md)
 - [LUMA UI examples](docs/ui/examples.md)
+- [LUMA AI](docs/ai/overview.md)
+- [AI providers](docs/ai/providers.md)
+- [Machine learning](docs/ai/machine-learning.md)
+- [Data science](docs/ai/data-science.md)
+- [Vector storage](docs/ai/vectors.md)
+- [AI security](docs/ai/security.md)
 - [LUMA Server](docs/server/overview.md)
 - [LUMA Web overview](docs/web/overview.md)
 - [LUMA Web getting started](docs/web/getting-started.md)

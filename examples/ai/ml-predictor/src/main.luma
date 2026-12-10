@@ -1,0 +1,12 @@
+import std.data
+import std.ml
+let houses = std.data.read_csv("data/houses.csv")
+let model = std.ml.linear_regression({features: ["size"], target: "price"})
+model.train(houses)
+say "Prediction for 120 square metres:"
+say model.predict({size: 120})
+say "Training evaluation:"
+say model.evaluate(houses)
+model.save("models/house-price.json")
+let restored = std.ml.load("models/house-price.json")
+say restored.predict({size: 150})
