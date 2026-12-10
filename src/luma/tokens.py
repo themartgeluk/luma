@@ -16,8 +16,4 @@ KEYWORDS = {
     "break":"BREAK", "continue":"CONTINUE", "true":"TRUE", "false":"FALSE",
     "nil":"NIL", "null":"NIL", "and":"AND", "or":"OR", "not":"NOT",
     "import":"IMPORT", "from":"FROM", "as":"AS", "export":"EXPORT",
-    "type":"TYPE", "struct":"STRUCT", "enum":"ENUM", "interface":"INTERFACE",
-    "implements":"IMPLEMENTS", "match":"MATCH", "case":"CASE", "try":"TRY",
-    "catch":"CATCH", "finally":"FINALLY", "throw":"THROW", "async":"ASYNC",
-    "await":"AWAIT"
 }
