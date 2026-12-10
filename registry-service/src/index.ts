@@ -135,7 +135,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const length = Number(request.headers.get("content-length") || 0);
     if (length > MAX_ARCHIVE_BYTES * 1.4) return error("Publish request exceeds the 50 MiB archive limit", 413);
     let body: any;
-    try { body = await request.json(); } catch { return error("Expected a JSON request body", 400); }
+    try {
+      const raw = await request.arrayBuffer();
+      if (raw.byteLength > MAX_ARCHIVE_BYTES * 1.4) return error("Publish request exceeds the 50 MiB archive limit", 413);
+      body = JSON.parse(new TextDecoder().decode(raw));
+    } catch { return error("Expected a bounded JSON request body", 400); }
     const meta = body?.metadata;
     if (!meta || !NAME.test(meta.name || "") || !VERSION.test(meta.version || "")) return error("Invalid package name or semantic version", 400);
     if (!validText(meta.description, 500)) return error("Package description is required (max 500 characters)", 400);
