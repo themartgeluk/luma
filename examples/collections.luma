@@ -1,0 +1,8 @@
+let fruits = ["apple", "banana"]
+fruits.add("orange")
+say "There are {fruits.length} fruits"
+say fruits[0]
+
+let person = {name: "Ada", language: "LUMA"}
+set person.language = "LUMA 0.2"
+say "{person.name} writes {person.language}"
