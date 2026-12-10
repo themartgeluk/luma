@@ -1,7 +1,7 @@
 import unittest
 
 from luma.cli import compile_source
-from luma.errors import TypeCheckError, ParseError
+from luma.errors import TypeCheckError, ParseError, RuntimeLumaError
 from luma.interpreter import Interpreter
 from luma.type_checker import check_program
 
