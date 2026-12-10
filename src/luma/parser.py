@@ -93,10 +93,13 @@ class Parser:
         left=self.prefix()
         while True:
             if self.at("LPAREN"):
-                t=self.take();args=[]
+                t=self.take();args=[];self.separators()
                 if not self.at("RPAREN"):
-                    args.append(self.expression())
-                    while self.match("COMMA"):args.append(self.expression())
+                    args.append(self.expression());self.separators()
+                    while self.match("COMMA"):
+                        self.separators()
+                        if self.at("RPAREN"):break
+                        args.append(self.expression());self.separators()
                 self.expect("RPAREN");left=A.Call(t.line,t.column,left,args);continue
             if self.match("DOT"):
                 t=self.tokens[self.i-1];name=self.expect("IDENT");left=A.Get(t.line,t.column,left,name.value);continue
@@ -117,21 +120,23 @@ class Parser:
         if self.match("LPAREN"):
             e=self.expression();self.expect("RPAREN");return e
         if self.match("LBRACKET"):
-            items=[]
+            items=[];self.separators()
             if not self.at("RBRACKET"):
-                items.append(self.expression())
+                items.append(self.expression());self.separators()
                 while self.match("COMMA"):
+                    self.separators()
                     if self.at("RBRACKET"):break
-                    items.append(self.expression())
+                    items.append(self.expression());self.separators()
             self.expect("RBRACKET");return A.ListLiteral(t.line,t.column,items)
         if self.match("LBRACE"):
-            entries=[]
+            entries=[];self.separators()
             if not self.at("RBRACE"):
                 while True:
                     key=self.match("IDENT","STRING")
                     if not key:self.fail("Object keys must be names or strings")
-                    self.expect("COLON");entries.append((str(key.value),self.expression()))
+                    self.expect("COLON");entries.append((str(key.value),self.expression()));self.separators()
                     if not self.match("COMMA"):break
+                    self.separators()
                     if self.at("RBRACE"):break
             self.expect("RBRACE");return A.ObjectLiteral(t.line,t.column,entries)
         self.fail("Expected an expression",t)

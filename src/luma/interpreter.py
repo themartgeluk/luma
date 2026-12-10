@@ -160,7 +160,9 @@ class Interpreter:
                         try:
                             value=self.env.get(parts[0])
                             for part in parts[1:]: value=self.get_property(value,part,n)
-                        except RuntimeLumaError:self.error(f"Undefined value '{name}' in string interpolation",n)
+                        except RuntimeLumaError:
+                            # Unknown brace expressions are preserved so route patterns such as /users/{id} remain literal.
+                            out+="{"+name+"}"; i=j+1; continue
                         out+=self.to_text(value); i=j+1
                     else:out+=s[i];i+=1
                 return out
