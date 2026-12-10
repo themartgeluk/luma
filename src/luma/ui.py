@@ -216,9 +216,15 @@ class TkRenderer:
         return widget
     def _render_list(self,frame,c):
         holder=self.ttk.Frame(frame);holder.pack(fill="both",expand=True);binding=c.props.get("binding");renderer=c.props.get("renderer")
+        filter_state=c.props.get("filter")
         def update(items):
             for child in holder.winfo_children():child.destroy()
-            for item in items or []:
+            items=list(items or [])
+            if isinstance(filter_state,State):
+                mode=filter_state.value
+                if mode=="active":items=[item for item in items if isinstance(item,dict) and not item.get("done",False)]
+                elif mode=="completed":items=[item for item in items if isinstance(item,dict) and item.get("done",False)]
+            for item in items:
                 if renderer is not None:
                     try:
                         child=self.interpreter.invoke_luma(renderer,[item])
@@ -227,6 +233,7 @@ class TkRenderer:
                 else:self.ttk.Label(holder,text=self._text(item)).pack(anchor="w")
         if isinstance(binding,State):binding.subscribe(update)
         else:update(binding)
+        if isinstance(filter_state,State):filter_state.subscribe(lambda _v:update(binding.value if isinstance(binding,State) else binding))
     def _render_table(self,frame,c):
         tree=self.ttk.Treeview(frame,show="headings");tree.pack(fill="both",expand=True);rows=c.props.get("rows",[])
         if isinstance(rows,State):rows=rows.value
