@@ -332,11 +332,18 @@ class PackageManager:
                 with tarfile.open(fileobj=__import__("io").BytesIO(archive),mode="r:gz") as tar:
                     members=tar.getmembers()
                     if not members: raise LPMError(f"Package archive for {name} is empty")
+                    if len(members) > 10_000:
+                        raise LPMError(f"Package archive for {name} contains more than 10,000 entries")
                     total_size=0
+                    seen_paths=set()
                     for member in members:
                         total_size += member.size
                         if total_size > 200 * 1024 * 1024: raise LPMError(f"Expanded package {name} exceeds the 200 MiB extraction limit")
                         rel=safe_relative(member.name)
+                        normalized=rel.as_posix().rstrip("/")
+                        if normalized in seen_paths:
+                            raise LPMError(f"Duplicate archive path in {name}: {member.name}")
+                        seen_paths.add(normalized)
                         if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
                             raise LPMError(f"Unsafe archive entry in {name}: {member.name}")
                         dest=(temp/Path(*rel.parts)).resolve()
