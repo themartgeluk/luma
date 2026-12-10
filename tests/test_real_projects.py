@@ -69,7 +69,7 @@ say content.length
             backend = MockBackend()
             runtime = GameRuntime(interpreter, project, backend=backend)
             # Avoid opening an interactive window; exercise setup and update deterministically.
-            interpreter.globals.values["run_game"] = NativeFunction(
+            interpreter.globals.binding("run_game").value = NativeFunction(
                 "run_game", lambda update: None, 1, 1
             )
             interpreter.run(parse(lex(source, str(main)), source, str(main)))
