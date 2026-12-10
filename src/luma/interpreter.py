@@ -204,7 +204,10 @@ class Interpreter:
             if isinstance(n,A.Index):return self.get_index(self.evaluate(n.obj),self.evaluate(n.index),n)
             if isinstance(n,A.Call):
                 fn=self.evaluate(n.callee); args=[self.evaluate(a) for a in n.args]
-                named={key:self.evaluate(value) for key,value in n.named_args}
+                named={}
+                for key,value in n.named_args:
+                    if key in named:self.error(f"Parameter '{key}' was supplied more than once",n)
+                    named[key]=self.evaluate(value)
                 if isinstance(fn,LumaFunction):
                     decl=fn.declaration
                     if len(args)+len(named)>len(decl.params):self.error(f"Function '{decl.name}' received too many arguments",n)
