@@ -1,28 +1,25 @@
-# Structured error handling — design note
+# Error handling
 
-**Status: not implemented.** Current LUMA errors are reported as source-located exceptions by the interpreter and CLI.
+**Status: basic structured handling is implemented in the interpreter.** LUMA supports `try`, `catch`, `finally` and `throw`. Native compilation rejects these constructs explicitly for now.
 
-A future structured model should separate programmer errors, expected operational failures and recoverable domain errors. It should preserve the original source location and a useful call trace when errors cross function boundaries.
+```luma
+try
+    throw "network unavailable"
+catch error
+    say "Problem: {error.message}"
+    say error.kind
+finally
+    say "Finished."
+end
+```
 
-Potential syntax:
+A caught thrown value is exposed as an error object with `message`, `kind` and `line` fields. Runtime errors raised inside the try block are also catchable and are exposed with the same fields. The catch binding is scoped to the catch block.
 
-    # Future syntax — not executable yet:
-    try
-        let result = read_file("data.json")
-        say result
-    catch error
-        say "Something went wrong"
-    finally
-        say "Finished."
-    end
+The `finally` block runs after successful execution, after a handled error, and while an unhandled error propagates. A thrown value that is not caught becomes a source-located runtime error.
 
-Implementation requirements:
-- A stable error value with a kind, message and optional structured data.
-- Explicit throwing and catching semantics.
-- Deterministic finally behavior on normal and exceptional exits.
-- Clear propagation rules across functions and modules.
-- Custom error types with typed catch compatibility.
-- Stack traces that preserve LUMA source locations.
-- Native runtime parity before claiming native support.
+## Current boundaries
 
-The current parser does not implement try, catch, finally or throw.
+- `throw` accepts any expression; thrown values are converted to text for the error message.
+- Runtime error values currently use a small object representation rather than user-defined error classes.
+- Custom error types, typed catch clauses, rethrow syntax, error propagation operators and structured stack traces are not implemented.
+- Error handling is interpreter-only. The native compiler rejects `try`, `catch`, `finally` and `throw` rather than generating incorrect code.
