@@ -112,7 +112,15 @@ def discover_files(paths):
 def lint_source(source, filename="<source>", config=None):
     config=config or {}; rules=config.get("rules",{})
     diagnostics=[]
+    ignored={}
+    for index,line in enumerate(source.splitlines(),1):
+        match=re.search(r"#\\s*luma:\\s*ignore(?:\\s+([A-Za-z0-9_-]+))?",line)
+        if match:
+            rule=match.group(1) or "*"
+            target=index if line[:line.find("#")].strip() else index+1
+            ignored.setdefault(target,set()).add(rule)
     def add(rule,message,node,severity="warning"):
+        if rule in ignored.get(getattr(node,"line",1),set()) or "*" in ignored.get(getattr(node,"line",1),set()):return
         setting=rules.get(rule,{})
         if setting=="off" or (isinstance(setting,dict) and setting.get("severity")=="off"):return
         level=setting.get("severity",severity) if isinstance(setting,dict) else severity

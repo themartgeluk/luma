@@ -2,7 +2,7 @@
 
 Run `luma lint` or `luma lint src --format json`. Current rules detect unused declarations/imports, unreachable statements after terminal control flow, suspicious literal comparisons, incompatible literal addition and literal division by zero.
 
-Configure severities in `luma.toml`:
+Suppress one diagnostic with a preceding comment such as `# luma: ignore unused-variable`, or use the LSP quick-fix action. Configure severities in `luma.toml`:
 
 ```toml
 [lint.rules.unused-variable]

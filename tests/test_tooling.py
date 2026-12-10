@@ -55,6 +55,14 @@ class ToolingTests(unittest.TestCase):
         emitted=[];server.publish(uri,emitted.append)
         self.assertEqual(emitted[0]["method"],"textDocument/publishDiagnostics")
         self.assertEqual(len(emitted[0]["params"]["diagnostics"]),1)
+    def test_linter_ignore_directive_and_code_action(self):
+        source="# luma: ignore unused-variable\nlet unused = 1"
+        self.assertNotIn("unused-variable",{x["rule"] for x in lint_source(source)})
+        server=LanguageServer();uri="file:///test.luma";server.documents[uri]="let unused = 1"
+        diagnostic={"code":"unused-variable","range":{"start":{"line":0,"character":4}}}
+        actions=server.request("textDocument/codeAction",{"textDocument":{"uri":uri},"context":{"diagnostics":[diagnostic]}},lambda x:None)
+        self.assertEqual(len(actions),1)
+        self.assertIn("# luma: ignore unused-variable",actions[0]["edit"]["changes"][uri][0]["newText"])
     def test_lsp_stdio_protocol(self):
         server=LanguageServer()
         msg=json.dumps({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}).encode()
