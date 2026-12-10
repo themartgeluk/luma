@@ -129,6 +129,7 @@ class Interpreter:
             elif isinstance(n,A.Function): self.env.define(n.name,LumaFunction(n,self.env))
             elif isinstance(n,A.Struct): self.env.define(n.name,LumaStructType(n.name,n.fields),True)
             elif isinstance(n,A.Enum): self.env.define(n.name,LumaEnumType(n.name,tuple(n.variants)),True)
+            elif isinstance(n,A.TypeAlias): pass  # Type aliases exist only during static checking.
             elif isinstance(n,A.Return):
                 if not self.function_depth:self.error("return can only be used inside a function",n)
                 raise _Return(None if n.value is None else self.evaluate(n.value))
