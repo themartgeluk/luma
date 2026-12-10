@@ -27,7 +27,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0]=="game":
         from .game import main as game_main
         return game_main(argv[1:])
-    if argv and argv[0]=="game":\n        from .game import main as game_main\n        return game_main(argv[1:])\n    if argv and argv[0]=="web":
+    if argv and argv[0]=="game":
+        from .game import main as game_main
+        return game_main(argv[1:])
+    if argv and argv[0]=="web":
         from .web import main as web_main
         return web_main(argv[1:])
     if argv and argv[0] in ("fmt","lint","lsp","docs","debug"):

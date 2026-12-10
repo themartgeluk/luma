@@ -131,7 +131,8 @@ class TkCanvasBackend:
 
 class GameRuntime:
     def __init__(self,interpreter,root_path=".",backend=None,clock=time.perf_counter):
-        self.interpreter=interpreter;self.root=Path(root_path).resolve();self.backend=backend or TkCanvasBackend();self.clock=clock\n        if hasattr(self.backend,"__dict__"):self.backend.project_root=self.root
+        self.interpreter=interpreter;self.root=Path(root_path).resolve();self.backend=backend or TkCanvasBackend();self.clock=clock
+        if hasattr(self.backend,"__dict__"):self.backend.project_root=self.root
         self.config={"title":"LUMA Game","width":960,"height":540,"background":"#18202b","fps":60}
         self.scenes={};self.scene=None;self.camera=Vec2();self.keys=set();self.mouse=Vec2();self.mouse_buttons=set()
         self.running=False;self.assets={};self.debug=False;self.frame_count=0;self.last_dt=0
