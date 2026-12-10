@@ -74,7 +74,7 @@ class Parser:
             if self.match("FINALLY"):
                 finalizer=self.block(("END",))
             self.expect("END")
-            if not catcher and not finalizer:self.fail("try requires catch or finally",t)
+            if not has_catch and not finalizer:self.fail("try requires catch or finally",t)
             return A.TryCatch(t.line,t.column,body,error_name,catcher,finalizer,has_catch)
         if self.match("THROW"):
             return A.Throw(t.line,t.column,self.expression())
