@@ -1,0 +1,22 @@
+function list_users(request)
+    let db = sqlite("data/app.db")
+    let users = db.execute("SELECT id, username FROM users ORDER BY id", [])
+    return {users: users.rows}
+end
+
+function create_user(request)
+    let data = request.json
+    if data == nil
+        return respond({error: "JSON body required"}, 400)
+    end
+    if data.username == nil
+        return respond({error: "username is required"}, 422)
+    end
+    let db = sqlite("data/app.db")
+    db.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT NOT NULL)", [])
+    let inserted = db.execute("INSERT INTO users (username) VALUES (?)", [data.username])
+    return respond({id: inserted.lastrowid, username: data.username}, 201)
+end
+
+route("GET", "/users", list_users)
+route("POST", "/users", create_user)

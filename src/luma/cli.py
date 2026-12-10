@@ -27,15 +27,15 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0]=="game":
         from .game import main as game_main
         return game_main(argv[1:])
-    if argv and argv[0]=="game":
-        from .game import main as game_main
-        return game_main(argv[1:])
     if argv and argv[0]=="studio":
         from .studio import main as studio_main
         return studio_main(argv[1:])
     if argv and argv[0]=="web":
         from .web import main as web_main
         return web_main(argv[1:])
+    if argv and argv[0]=="server":
+        from .server import main as server_main
+        return server_main(argv[1:])
     if argv and argv[0] in ("fmt","lint","lsp","docs","debug"):
         from .tooling import main as tooling_main
         return tooling_main(argv)
@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     args=parser.parse_args(argv)
     if args.version or args.command_or_file=="version": print(f"LUMA {__version__}");return 0
     if args.command_or_file=="help" or not args.command_or_file:
-        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, app, game, studio, version");return 0
+        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, app, game, studio, version");return 0
     command=args.command_or_file;filename=args.file
     if command not in ("run","check","test"):command="run";filename=args.command_or_file
     if command=="test":return subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-v" if args.verbose else "-q"]).returncode
