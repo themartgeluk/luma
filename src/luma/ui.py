@@ -57,7 +57,7 @@ def component(kind,*args):
         if len(args)>1 and isinstance(args[-1],dict):props.update(args[-1])
     elif kind in ("label","heading","icon","image"):
         if args:props["value"]=args[0]
-        if kind=="label" and any(isinstance(x,State) for x in args):props["parts"]=args
+        if kind=="label" and any(isinstance(x,State) for x in args):props["parts"]=args[:-1] if args and isinstance(args[-1],dict) else args
         if len(args)>1 and isinstance(args[-1],dict):props.update(args[-1])
     elif kind in ("button","menu_item"):
         if len(args)<2:raise UIError(f"{kind}(label, handler[, args][, options]) expects a LUMA function")
