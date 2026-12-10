@@ -47,7 +47,7 @@ function delete_note(note)
 end
 function render_note(note)
     return row([
-        text(note),
+        label(note),
         button("Edit", edit_note, [note]),
         button("Delete", delete_note, [note])
     ], {gap: 8})
