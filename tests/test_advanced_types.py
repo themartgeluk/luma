@@ -72,6 +72,56 @@ say greet(name = "one", name = "two")
 '''
         with self.assertRaises(TypeCheckError): self.checked(source)
 
+    def test_generic_function_infers_type_parameter(self):
+        source='''function first<T>(items: List<T>) -> T
+    return items[0]
+end
+say first([10, 20, 30])
+'''
+        program=self.checked(source)
+        output=[]
+        Interpreter(output.append,source=source,filename="advanced.luma").run(program)
+        self.assertEqual(output,["10"])
+
+    def test_generic_identity_infers_multiple_types(self):
+        source='''function identity<T>(value: T) -> T
+    return value
+end
+say identity(42)
+say identity("LUMA")
+'''
+        program=self.checked(source)
+        output=[]
+        Interpreter(output.append,source=source,filename="advanced.luma").run(program)
+        self.assertEqual(output,["42","LUMA"])
+
+    def test_generic_parameter_must_be_inferable(self):
+        source='''function empty<T>() -> T
+    return nil
+end
+say empty()
+'''
+        with self.assertRaisesRegex(TypeCheckError,"Cannot infer generic type"):
+            self.checked(source)
+
+    def test_type_alias_resolves_to_underlying_contract(self):
+        source='''type UserId = Number
+let identifier: UserId = 42
+set identifier = "wrong"
+'''
+        with self.assertRaises(TypeCheckError):
+            self.checked(source)
+
+    def test_type_alias_accepts_underlying_type(self):
+        source='''type UserId = Number
+let identifier: UserId = 42
+say identifier
+'''
+        program=self.checked(source)
+        output=[]
+        Interpreter(output.append,source=source,filename="advanced.luma").run(program)
+        self.assertEqual(output,["42"])
+
     def test_legacy_unannotated_program_remains_valid(self):
         source='''let x = 4
 function add(a, b = 2)
