@@ -53,14 +53,14 @@ async function requirePublisher(request: Request, env: Env) {
   return user;
 }
 async function packageJson(env: Env, name: string) {
-  const row = await env.DB.prepare("SELECT name, description, category, keywords, repository, documentation, created_at, updated_at, downloads FROM packages WHERE name = ?")
+  const row = await env.DB.prepare("SELECT name, description, category, keywords, repository, documentation, plugin_metadata, created_at, updated_at, downloads FROM packages WHERE name = ?")
     .bind(name).first<any>();
   if (!row) return null;
   const versions = await env.DB.prepare("SELECT version, sha256, dependencies, release_notes, published_at, publisher FROM versions WHERE package_name = ? ORDER BY published_at DESC")
     .bind(name).all<any>();
   const owners = await env.DB.prepare("SELECT publisher FROM package_owners WHERE package_name = ? ORDER BY publisher")
     .bind(name).all<{publisher: string}>();
-  return { ...row, keywords: JSON.parse(row.keywords || "[]"), versions: versions.results.map(v => ({
+  return { ...row, keywords: JSON.parse(row.keywords || "[]"), plugin: row.plugin_metadata ? JSON.parse(row.plugin_metadata) : null, versions: versions.results.map(v => ({
     ...v, dependencies: JSON.parse(v.dependencies || "{}"),
     archive: `packages/${name}/${v.version}.tar.gz`
   })), owners: owners.results.map(x => x.publisher) };
@@ -162,13 +162,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     await env.PACKAGES.put(key, archive, { httpMetadata: { contentType: "application/gzip" }, customMetadata: { sha256: digest, publisher: user.username } });
     const now = new Date().toISOString();
     const statements = [
-      env.DB.prepare(`INSERT INTO packages (name, description, category, keywords, repository, documentation, downloads, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+      env.DB.prepare(`INSERT INTO packages (name, description, category, keywords, repository, documentation, plugin_metadata, downloads, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
         ON CONFLICT(name) DO UPDATE SET description=excluded.description, category=excluded.category,
-        keywords=excluded.keywords, repository=excluded.repository, documentation=excluded.documentation, updated_at=excluded.updated_at`)
+        keywords=excluded.keywords, repository=excluded.repository, documentation=excluded.documentation, plugin_metadata=excluded.plugin_metadata, updated_at=excluded.updated_at`)
         .bind(meta.name, meta.description, meta.category || "utilities", JSON.stringify(Array.isArray(meta.keywords) ? meta.keywords.slice(0, 20) : []),
           typeof meta.repository === "string" ? meta.repository.slice(0, 300) : null,
-          typeof meta.documentation === "string" ? meta.documentation.slice(0, 300) : null, now, now),
+          typeof meta.documentation === "string" ? meta.documentation.slice(0, 300) : null,
+          meta.plugin && typeof meta.plugin === "object" ? JSON.stringify(meta.plugin) : null, now, now),
       env.DB.prepare("INSERT INTO versions (package_name, version, sha256, dependencies, release_notes, publisher, published_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(meta.name, meta.version, digest, JSON.stringify(meta.dependencies), typeof meta.release_notes === "string" ? meta.release_notes.slice(0, 4000) : "", user.username, now),
       env.DB.prepare("INSERT OR IGNORE INTO package_owners (package_name, publisher, added_at) VALUES (?, ?, ?)")
