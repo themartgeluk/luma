@@ -1,7 +1,15 @@
-# Native C backend
+# Native C backend and runtime foundation
 
-The initial backend emits C11 and invokes an installed Clang or GCC-compatible compiler. This keeps machine-code generation, register allocation, object formats, ABI details and platform linking in mature toolchains rather than reimplementing them in LUMA. Generated C is temporary; the final output is a real platform executable.
+The current production native compiler still uses the shared Python lexer/parser/IR, emits C11 for the supported scalar subset, and invokes an installed Clang or GCC-compatible compiler. The resulting executable does not need Python, the LUMA package or the original source file at runtime.
 
-The backend is deliberately fail-closed. It currently accepts the scalar operations documented in architecture.md. Unsupported constructs fail with a source filename, line and column. The executable has no dependency on the original .luma file or LUMA Python package after linking. Debug builds use `-g`, retain the generated C translation unit under `dist/.luma/` (or beside a custom output under its `.luma/` subdirectory), and emit `#line` mappings to the original source path. This makes native debugger symbols/source locations inspectable, although a LUMA-specific debugger adapter is not yet provided.
+The separate C11 runtime foundation is under `native/runtime/`. Build and test it with:
 
-Install a native C compiler: GCC on Linux, Xcode Command Line Tools (Clang) on macOS, or an available MinGW-w64/LLVM toolchain on Windows. The current build targets the host platform only; it does not cross-compile.
+```sh
+cmake -S native/runtime -B build/native-runtime
+cmake --build build/native-runtime
+ctest --test-dir build/native-runtime --output-on-failure
+```
+
+It provides tagged values, heap strings/lists/objects, a native function value, explicit roots, a tracing collector and memory diagnostics. It is not yet linked into the generated programs, and it does not yet execute LUMA bytecode. Do not infer full collection/function/module support in native applications from the existence of this library.
+
+Install a native C compiler: GCC on Linux, Apple Clang on macOS, or an available Windows C toolchain. The existing backend targets the host only; cross-compilation is not implemented.
