@@ -19,8 +19,8 @@ class LanguageTests(unittest.TestCase):
         with self.assertRaises(RuntimeLumaError):self.run_luma('constant PI=3.14\nset PI=4')
     def test_arithmetic_precedence_and_power(self):
         self.assertEqual(self.run_luma('say 2 + 3 * 4\nsay 2 ** 3 ** 2\nsay (2+3)*4'),["14","512","20"])
-    def test_short_circuit(self):
-        self.assertEqual(self.run_luma('say false and missing\nsay true or missing'),["false","true"])
+    def test_short_circuit_and_not_precedence(self):
+        self.assertEqual(self.run_luma('say false and missing\nsay true or missing\nsay not 1 == 2'),["false","true","true"])
     def test_string_ops_and_multiline(self):
         self.assertEqual(self.run_luma('let s="hello"\nsay s.upper()\nsay s.length\nsay "a" + "b"\nsay """first\nsecond"""'),["HELLO","5","ab","first\nsecond"])
     def test_elif(self):
@@ -56,6 +56,7 @@ class LanguageTests(unittest.TestCase):
     def test_loop_guard_and_invalid_break(self):
         with self.assertRaises(RuntimeLumaError):self.run_luma('while true\n say "x"\nend')
         with self.assertRaises(RuntimeLumaError):self.run_luma('break')
+        with self.assertRaises(RuntimeLumaError):self.run_luma('function f()\n break\nend\nrepeat 1 times\n f()\nend')
     def test_nested_function_and_function_call_errors(self):
         self.assertEqual(self.run_luma('function outer(x)\n function inner(y)\n  return x+y\n end\n return inner(4)\nend\nsay outer(3)'),["7"])
         with self.assertRaises(RuntimeLumaError):self.run_luma('let x=2\nsay x()')
