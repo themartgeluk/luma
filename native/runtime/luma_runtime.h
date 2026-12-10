@@ -14,23 +14,23 @@ extern "C" {
 
 typedef struct LumaRuntime LumaRuntime;
 typedef struct LumaObject LumaObject;
+typedef struct LumaValue LumaValue;
+typedef LumaValue (*LumaNativeFn)(LumaRuntime *, const LumaValue *, size_t);
 
 typedef enum {
     LUMA_NIL, LUMA_BOOL, LUMA_NUMBER, LUMA_STRING,
     LUMA_LIST, LUMA_OBJECT, LUMA_NATIVE
 } LumaType;
 
-typedef struct {
+struct LumaValue {
     LumaType type;
     union {
         bool boolean;
         double number;
         LumaObject *object;
-        void *native;
+        LumaNativeFn native;
     } as;
-} LumaValue;
-
-typedef LumaValue (*LumaNativeFn)(LumaRuntime *, const LumaValue *, size_t);
+};
 
 typedef struct {
     uint32_t abi_version;

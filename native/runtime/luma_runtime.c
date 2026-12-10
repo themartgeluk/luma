@@ -43,7 +43,7 @@ static LumaValue value_of(LumaType type) {
 LumaValue luma_nil(void) { return value_of(LUMA_NIL); }
 LumaValue luma_bool(bool x) { LumaValue v=value_of(LUMA_BOOL); v.as.boolean=x; return v; }
 LumaValue luma_number(double x) { LumaValue v=value_of(LUMA_NUMBER); v.as.number=x; return v; }
-LumaValue luma_native(LumaNativeFn fn) { LumaValue v=value_of(LUMA_NATIVE); v.as.native=(void *)fn; return v; }
+LumaValue luma_native(LumaNativeFn fn) { LumaValue v=value_of(LUMA_NATIVE); v.as.native=fn; return v; }
 
 static bool reserve(void **ptr, size_t *capacity, size_t needed, size_t item_size) {
     if (*capacity >= needed) return true;
@@ -107,9 +107,12 @@ static bool valid_object(LumaRuntime *rt, LumaValue value, ObjectKind kind) {
 bool luma_list_push(LumaRuntime *rt,LumaValue list,LumaValue value) {
     if (list.type!=LUMA_LIST || !valid_object(rt,list,OBJ_LIST)) return false;
     LumaObject *o=list.as.object;
+    size_t old_capacity=o->as.list.capacity;
     if (!reserve((void **)&o->as.list.items,&o->as.list.capacity,o->as.list.length+1,sizeof(LumaValue))) {
         luma_runtime_set_error(rt,"out of memory growing list"); return false;
     }
+    o->bytes+=(o->as.list.capacity-old_capacity)*sizeof(LumaValue);
+    rt->heap_bytes+=(o->as.list.capacity-old_capacity)*sizeof(LumaValue);
     o->as.list.items[o->as.list.length++]=value; return true;
 }
 bool luma_list_get(LumaRuntime *rt,LumaValue list,size_t index,LumaValue *out) {
@@ -132,6 +135,7 @@ static size_t hash_key(const char *s) {
     return h;
 }
 static bool map_resize(LumaRuntime *rt,LumaObject *o,size_t capacity) {
+    size_t old_capacity=o->as.map.capacity;
     MapEntry *entries=(MapEntry *)calloc(capacity,sizeof(MapEntry));
     if (!entries) { luma_runtime_set_error(rt,"out of memory growing object"); return false; }
     for (size_t i=0;i<o->as.map.capacity;i++) {
@@ -140,7 +144,8 @@ static bool map_resize(LumaRuntime *rt,LumaObject *o,size_t capacity) {
         while (entries[slot].occupied) slot=(slot+1)&(capacity-1);
         entries[slot]=old;
     }
-    free(o->as.map.entries); o->as.map.entries=entries; o->as.map.capacity=capacity; return true;
+    free(o->as.map.entries); o->as.map.entries=entries; o->as.map.capacity=capacity;
+    size_t delta=(capacity-old_capacity)*sizeof(MapEntry); o->bytes+=delta; rt->heap_bytes+=delta; return true;
 }
 bool luma_object_set(LumaRuntime *rt,LumaValue object,const char *key,LumaValue value) {
     if (object.type!=LUMA_OBJECT || !key || !valid_object(rt,object,OBJ_MAP)) return false;
@@ -156,7 +161,8 @@ bool luma_object_set(LumaRuntime *rt,LumaValue object,const char *key,LumaValue 
     }
     size_t n=strlen(key)+1; char *copy=(char *)malloc(n);
     if (!copy) { luma_runtime_set_error(rt,"out of memory copying object key"); return false; }
-    memcpy(copy,key,n); o->as.map.entries[slot]=(MapEntry){copy,value,true}; o->as.map.length++; return true;
+    memcpy(copy,key,n); o->as.map.entries[slot]=(MapEntry){copy,value,true}; o->as.map.length++;
+    o->bytes+=n; rt->heap_bytes+=n; return true;
 }
 bool luma_object_get(LumaRuntime *rt,LumaValue object,const char *key,LumaValue *out) {
     if (!out || object.type!=LUMA_OBJECT || !key || !valid_object(rt,object,OBJ_MAP)) return false;
@@ -268,7 +274,7 @@ bool luma_call(LumaRuntime *rt,LumaValue callee,const LumaValue *args,size_t cou
     if(callee.type!=LUMA_NATIVE || !callee.as.native || !out) {
         luma_runtime_set_error(rt,"value is not a callable native function"); return false;
     }
-    LumaNativeFn fn=(LumaNativeFn)callee.as.native;
+    LumaNativeFn fn=callee.as.native;
     *out=fn(rt,args,count);
     return luma_runtime_error(rt)==NULL;
 }
