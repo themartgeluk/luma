@@ -2,9 +2,9 @@ name: LUMA cross-platform quality
 
 on:
   push:
-    branches: [phase-15-reliability-quality]
+    branches: [phase-15-reliability-quality, phase-16-package-ecosystem]
   pull_request:
-    branches: [main, phase-13-native-core, phase-14-advanced-language-features]
+    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality]
   workflow_dispatch:
 
 permissions:

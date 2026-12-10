@@ -2,38 +2,45 @@
 
 A package is a source directory with a manifest and an entry module:
 
-```text
-greeting/
+~~~text
+image-tools/
   luma.toml
   README.md
-  src/
-    main.luma
+  LICENSE
+  src/main.luma
   examples/
   tests/
-```
+  docs/
+~~~
 
 Example manifest:
 
-```toml
+~~~toml
 [project]
-name = "greeting"
+name = "image-tools"
 version = "1.0.0"
-description = "Greeting helpers"
+description = "Image utilities for LUMA"
 entry-point = "src/main.luma"
-requires-luma = ">=0.4.0"
+requires-luma = ">=1.2.0"
+authors = ["Developer"]
+license = "MIT"
+category = "graphics"
+keywords = ["images", "pixels"]
 
 [dependencies]
-# other-package = "^2.0.0"
-```
+# image-codec = "^2.1.0"
+~~~
 
-Names are lowercase and begin with a letter; they may contain digits, hyphens and underscores. Versions use MAJOR.MINOR.PATCH semantic versions (pre-release/build metadata is not currently supported). Export the public functions and values in `src/main.luma`:
+Names are lowercase and begin with a letter; they may contain digits, hyphens and underscores. Versions use MAJOR.MINOR.PATCH semantic versions (pre-release/build metadata is not currently supported). Category values are defined in the LPM documentation. Package dependencies use the existing range syntax.
 
-```luma
+Export public functions and values in src/main.luma:
+
+~~~luma
 export function hello()
-    return "Hello from greeting"
+    return "Hello from image-tools"
 end
-```
+~~~
 
-Installed packages are imported by their package name: `import greeting`. Additional public modules can live below `src/`, for example `import greeting.formatting` resolves `src/formatting.luma`. The package entry module is `src/main.luma`.
+Installed packages are imported by their package name. Additional modules live below src/.
 
-LPM archives regular files only, rejects symlinks, excludes VCS/virtual-environment/build/cache directories, and verifies that the embedded manifest identity and entry point match registry metadata.
+LPM archives regular files only, rejects symlinks, excludes VCS/virtual-environment/build/cache directories, checks archive size and entry count, rejects traversal/duplicate/special entries, and verifies that the embedded manifest identity, dependency metadata and entry point match registry metadata.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import getpass
 import json
 import os
 import re
@@ -90,7 +91,25 @@ def validate_manifest(data: dict[str, Any], package: bool = False) -> tuple[str,
                     if term and term not in ("*",):
                         op=next((x for x in (">=","<=",">","<","=","^","~") if term.startswith(x)), "")
                         parse_version(term[len(op):].strip() if op else term)
+    plugin=data.get("plugin",{})
+    if plugin:
+        if not isinstance(plugin,dict): raise LPMError("[plugin] must be a table")
+        if plugin.get("api-version") not in ("1",): raise LPMError("plugin.api-version must be the supported string '1'")
+        if plugin.get("kind") not in ("runtime","compiler","ide","tooling","native"): raise LPMError("plugin.kind must be runtime, compiler, ide, tooling or native")
+        if not isinstance(plugin.get("entry-point"),str): raise LPMError("plugin.entry-point must be a path string")
+        safe_relative(plugin["entry-point"])
+        for field in ("permissions","capabilities"):
+            if field in plugin and (not isinstance(plugin[field],list) or any(not isinstance(x,str) or len(x)>80 for x in plugin[field])):
+                raise LPMError(f"plugin.{field} must be an array of short strings")
     if package:
+        if "description" in project and (not isinstance(project["description"],str) or len(project["description"]) > 500):
+            raise LPMError("project.description must be a string of at most 500 characters")
+        for field in ("authors","keywords"):
+            if field in project and (not isinstance(project[field],list) or any(not isinstance(x,str) or len(x)>80 for x in project[field])):
+                raise LPMError(f"project.{field} must be an array of short strings")
+        category=project.get("category","utilities")
+        if category not in {"web-development","databases","networking","graphics","game-development","desktop-applications","ai-machine-learning","automation","developer-tools","file-processing","utilities"}:
+            raise LPMError(f"Unknown package category '{category}'")
         entry = project.get("entry-point", "src/main.luma")
         if not isinstance(entry,str): raise LPMError("project.entry-point must be a path string")
         safe_relative(entry)
@@ -108,8 +127,12 @@ def toml_quote(value: str) -> str:
 def dump_manifest(data: dict[str, Any]) -> str:
     p=data.get("project",{})
     lines=["[project]"]
-    for key in ("name","version","description","entry-point","requires-luma"):
+    for key in ("name","version","description","entry-point","requires-luma","license","category","repository","documentation","release-notes"):
         if key in p: lines.append(f"{toml_key(key)} = {toml_quote(str(p[key]))}")
+    for key in ("authors","keywords"):
+        if key in p:
+            values=p[key] if isinstance(p[key],list) else [p[key]]
+            lines.append(f"{toml_key(key)} = {json.dumps([str(x) for x in values], ensure_ascii=False)}")
     for section in ("dependencies","dev-dependencies","registries"):
         table=data.get(section,{})
         if table:
@@ -117,6 +140,13 @@ def dump_manifest(data: dict[str, Any]) -> str:
             for key,val in sorted(table.items()): lines.append(f"{toml_key(key)} = {toml_quote(str(val))}")
     if data.get("registry"):
         lines.extend(["","[registry]",f"url = {toml_quote(data['registry']['url'])}"])
+    plugin=data.get("plugin",{})
+    if plugin:
+        lines.extend(["","[plugin]"])
+        for key in ("api-version","kind","entry-point","requires-luma"):
+            if key in plugin: lines.append(f"{toml_key(key)} = {toml_quote(str(plugin[key]))}")
+        for key in ("permissions","capabilities"):
+            if key in plugin: lines.append(f"{toml_key(key)} = {json.dumps(plugin[key], ensure_ascii=False)}")
     return "\n".join(lines)+"\n"
 
 def toml_key(key: str) -> str:
@@ -193,7 +223,7 @@ class Registry:
         except (urllib.error.URLError,TimeoutError) as exc: raise LPMError(f"Cannot reach registry: {exc}")
 
     def _write_local(self, relative: str, data: bytes):
-        path=safe_relative(relative);base=self._local_root()
+        path=safe_relative(relative);base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
         target=(base/Path(*path.parts)).resolve()
         try:target.relative_to(base)
         except ValueError:raise LPMError("Registry path escapes its root")
@@ -218,17 +248,43 @@ class Registry:
 
     def search(self, query: str) -> list[dict[str,Any]]:
         if self.local:
-            base=self._local_root()/"index"
+            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/"index"
             if not base.exists(): return []
             result=[]
             for path in sorted(base.glob("*.json")):
                 try:
                     data=json.loads(path.read_text(encoding="utf-8"))
-                    if query.lower() in (data.get("name","")+" "+data.get("description","")).lower(): result.append(data)
+                    haystack=" ".join([data.get("name",""),data.get("description",""),data.get("category","")," ".join(data.get("keywords",[]))])
+                    if query.lower() in haystack.lower(): result.append(data)
                 except (OSError,json.JSONDecodeError): continue
             return result
-        try: return json.loads(self._read("index/search.json?query="+urllib.parse.quote(query)))
-        except LPMError: return []
+        data=json.loads(self._read("index/search.json?query="+urllib.parse.quote(query)))
+        if not isinstance(data,list): raise LPMError("Registry returned invalid search results")
+        return data
+
+    def _api_json(self, path: str) -> dict[str,Any]:
+        req=urllib.request.Request(urllib.parse.urljoin(self.url,path))
+        if self.token: req.add_header("Authorization","Bearer "+self.token)
+        try:
+            with urllib.request.urlopen(req,timeout=self.timeout) as response:
+                return json.loads(response.read(1024 * 1024).decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise LPMError(f"Registry returned HTTP {exc.code} for {path}")
+        except (urllib.error.URLError,TimeoutError) as exc:
+            raise LPMError(f"Cannot reach registry: {exc}")
+        except (UnicodeDecodeError,json.JSONDecodeError) as exc:
+            raise LPMError(f"Registry returned invalid JSON: {exc}")
+
+    def whoami(self) -> str:
+        if not self.token: raise LPMError("Not logged in. Run 'lpm login'.")
+        data=self._api_json("api/v1/whoami")
+        if not isinstance(data.get("username"),str): raise LPMError("Registry returned invalid identity")
+        return data["username"]
+
+    def owners(self, name: str) -> list[str]:
+        if not NAME_RE.fullmatch(name): raise LPMError(f"Invalid package name '{name}'")
+        data=self._api_json("api/v1/owners?package="+urllib.parse.quote(name))
+        return data.get("owners",[])
 
     def publish(self, metadata: dict[str,Any], archive: bytes):
         name=metadata["name"];version=metadata["version"]
@@ -242,7 +298,12 @@ class Registry:
             index["versions"].append({"version":version,"archive":archive_path,"sha256":hashlib.sha256(archive).hexdigest(),"dependencies":metadata.get("dependencies",{})})
             index["versions"].sort(key=lambda x:parse_version(x["version"]),reverse=True)
             index["description"]=metadata.get("description","")
-            target=self._local_root()/index_path
+            index["category"]=metadata.get("category","utilities")
+            index["keywords"]=metadata.get("keywords",[])
+            index["repository"]=metadata.get("repository")
+            index["documentation"]=metadata.get("documentation")
+            index["plugin"]=metadata.get("plugin")
+            target=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/index_path
             target.parent.mkdir(parents=True,exist_ok=True)
             temp=target.with_suffix(".tmp")
             temp.write_text(json.dumps(index,indent=2),encoding="utf-8");temp.replace(target)
@@ -257,6 +318,36 @@ class Registry:
         except urllib.error.HTTPError as exc: raise LPMError(f"Registry rejected publish (HTTP {exc.code})")
         except urllib.error.URLError as exc: raise LPMError(f"Cannot publish to registry: {exc}")
 
+def credentials_path() -> Path:
+    if os.name == "nt":
+        base=Path(os.environ.get("APPDATA",Path.home()/"AppData"/"Roaming"))
+        return base/"LUMA"/"credentials.json"
+    base=Path(os.environ.get("XDG_CONFIG_HOME",Path.home()/".config"))
+    return base/"luma"/"credentials.json"
+
+def read_credentials() -> dict[str,str]:
+    path=credentials_path()
+    try:
+        data=json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data,dict) else {}
+    except FileNotFoundError: return {}
+    except (OSError,json.JSONDecodeError): return {}
+
+def save_credential(registry: str, token: str|None):
+    path=credentials_path()
+    data=read_credentials()
+    key=registry.rstrip("/")+"/"
+    if token: data[key]=token
+    else: data.pop(key,None)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temp=path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data,indent=2),encoding="utf-8")
+    try: os.chmod(temp,0o600)
+    except OSError: pass
+    temp.replace(path)
+    try: os.chmod(path,0o600)
+    except OSError: pass
+
 class PackageManager:
     def __init__(self, root: Path|None=None, output=print):
         self.root=(root or Path.cwd()).resolve();self.output=output
@@ -264,7 +355,8 @@ class PackageManager:
         self.store=self.root/".luma"/"packages"
         self.data=read_toml(self.manifest_path) if self.manifest_path.exists() else None
         self.registry_url=os.environ.get("LUMA_REGISTRY") or ((self.data or {}).get("registry",{}).get("url")) or DEFAULT_REGISTRY
-        self.registry=Registry(self.registry_url,os.environ.get("LUMA_REGISTRY_TOKEN"))
+        token=os.environ.get("LUMA_REGISTRY_TOKEN") or read_credentials().get(self.registry_url.rstrip("/")+"/")
+        self.registry=Registry(self.registry_url,token)
 
     def require_project(self):
         if self.data is None: raise LPMError("No luma.toml found. Run 'lpm init' first.")
@@ -277,9 +369,21 @@ class PackageManager:
         if self.manifest_path.exists(): raise LPMError("luma.toml already exists; refusing to overwrite it")
         project=name or self.root.name.lower().replace(" ","-")
         if not NAME_RE.fullmatch(project): raise LPMError(f"Invalid project name '{project}'")
-        data={"project":{"name":project,"version":"0.1.0","description":"","entry-point":"main.luma","requires-luma":f">={__version__}"}}
+        data={"project":{"name":project,"version":"0.1.0","description":"","entry-point":"src/main.luma","requires-luma":f">={__version__}","authors":[],"license":"MIT","category":"utilities","keywords":[]}}
         self.manifest_path.write_text(dump_manifest(data),encoding="utf-8")
-        self.output(f"Created {self.manifest_path}")
+        scaffold={
+            "src/main.luma": 'function main()\n    say "Hello from LUMA"\nend\n\nmain()\n',
+            "README.md": f"# {project}\n\nA LUMA package. Add a description, usage examples and API documentation here.\n",
+            "LICENSE": "MIT License\n\nCopyright (c) LUMA package authors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the Software without restriction, subject to the conditions of the MIT License.\n",
+            "examples/README.md": "# Examples\n\nAdd runnable LUMA examples here.\n",
+            "tests/README.md": "# Tests\n\nAdd package tests here. Run them with your project's chosen test workflow.\n",
+            "docs/README.md": "# Package documentation\n\nDocument the public API and compatibility guarantees here.\n"
+        }
+        for relative,content in scaffold.items():
+            target=self.root/relative
+            target.parent.mkdir(parents=True,exist_ok=True)
+            if not target.exists(): target.write_text(content,encoding="utf-8")
+        self.output(f"Created LUMA package {project} in {self.root}")
 
     def _resolve(self, dependencies: dict[str,str], locked: dict[str,dict[str,Any]]|None=None) -> dict[str,dict[str,Any]]:
         chosen:dict[str,dict[str,Any]]={}
@@ -454,13 +558,45 @@ class PackageManager:
         if not results: self.output(f"No packages found for '{query}'.");return
         for item in results:self.output(f"{item.get('name','?')} — {item.get('description','No description')}")
 
+    def login(self):
+        token=getpass.getpass("LUMA registry token: ").strip()
+        if len(token)<24: raise LPMError("Token is too short")
+        previous=self.registry.token
+        self.registry.token=token
+        try: username=self.registry.whoami()
+        except Exception:
+            self.registry.token=previous
+            raise
+        save_credential(self.registry_url,token)
+        self.output(f"Logged in to {self.registry_url} as {username}.")
+
+    def logout(self):
+        save_credential(self.registry_url,None)
+        self.registry.token=None
+        self.output(f"Logged out of {self.registry_url}.")
+
+    def whoami(self):
+        self.output(self.registry.whoami())
+
+    def owner(self, name: str|None=None):
+        if name:
+            owners=self.registry.owners(name)
+            if not owners: raise LPMError(f"No owners found for '{name}'")
+            self.output(f"Owners of {name}: "+", ".join(owners))
+        else:
+            self.output("Publisher: "+self.registry.whoami())
+
     def publish(self):
         self.require_project()
         name,version=validate_manifest(self.data,package=True)
         entry=safe_relative(self.data.get("project",{}).get("entry-point","src/main.luma"))
         if not (self.root/Path(*entry.parts)).is_file(): raise LPMError(f"Entry point does not exist: {entry}")
-        metadata={"name":name,"version":version,"description":self.data["project"].get("description",""),
-                  "dependencies":self.data.get("dependencies",{})}
+        project=self.data["project"]
+        metadata={"name":name,"version":version,"description":project.get("description",""),
+                  "dependencies":self.data.get("dependencies",{}),"category":project.get("category","utilities"),
+                  "keywords":project.get("keywords",[]),"repository":project.get("repository"),
+                  "documentation":project.get("documentation"),"release_notes":project.get("release-notes",""),
+                  "plugin":self.data.get("plugin")}
         archive=create_archive(self.root)
         digest=hashlib.sha256(archive).hexdigest()
         self.registry.publish(metadata,archive)
@@ -478,6 +614,8 @@ def create_archive(root: Path) -> bytes:
             if path.is_file():
                 safe_relative(rel.as_posix())
                 tar.add(path,arcname=rel.as_posix(),recursive=False)
+                if buf.tell() > MAX_ARCHIVE_BYTES:
+                    raise LPMError("Package archive exceeds the 50 MiB publishing limit")
     return buf.getvalue()
 
 def main(argv: list[str]|None=None) -> int:
@@ -489,7 +627,9 @@ def main(argv: list[str]|None=None) -> int:
     sub.add_parser("update");sub.add_parser("list")
     p=sub.add_parser("search");p.add_argument("query")
     p=sub.add_parser("info");p.add_argument("package")
-    sub.add_parser("publish");sub.add_parser("version");sub.add_parser("help")
+    sub.add_parser("publish");sub.add_parser("login");sub.add_parser("logout");sub.add_parser("whoami")
+    p=sub.add_parser("owner");p.add_argument("package",nargs="?")
+    sub.add_parser("version");sub.add_parser("help")
     args=parser.parse_args(argv)
     if args.command in (None,): parser.print_help();return 0
     if args.command=="version":print(f"LPM {__version__}");return 0
@@ -504,6 +644,10 @@ def main(argv: list[str]|None=None) -> int:
         elif args.command=="search":manager.search(args.query)
         elif args.command=="info":manager.info(args.package)
         elif args.command=="publish":manager.publish()
+        elif args.command=="login":manager.login()
+        elif args.command=="logout":manager.logout()
+        elif args.command=="whoami":manager.whoami()
+        elif args.command=="owner":manager.owner(args.package)
         return 0
     except (LPMError,OSError,ValueError) as exc:
         print(f"lpm: error: {exc}",file=sys.stderr);return 1

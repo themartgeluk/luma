@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from luma.package_manager import (LPMError, MAX_ARCHIVE_BYTES, PackageManager, Registry, create_archive,
-                                  parse_version, satisfies, read_toml)
+                                  parse_version, satisfies, read_toml, read_credentials, save_credential, dump_manifest, validate_manifest)
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -34,6 +34,44 @@ class LPMTests(unittest.TestCase):
             '[project]\nname = "demo"\nversion = "1.0.0"\ndescription = "test"\nentry-point = "main.luma"\n'
             f'\n[registry]\nurl = "{self.registry_url}"\n',encoding="utf-8")
         return PackageManager(self.root,output=lambda _:None)
+    def test_init_creates_complete_package_scaffold(self):
+        manager=PackageManager(self.root,output=lambda _:None)
+        manager.init("scaffold")
+        for relative in ("luma.toml","README.md","LICENSE","src/main.luma","examples/README.md","tests/README.md","docs/README.md"):
+            self.assertTrue((self.root/relative).is_file(),relative)
+        manifest=read_toml(self.root/"luma.toml")
+        self.assertEqual(manifest["project"]["entry-point"],"src/main.luma")
+        self.assertEqual(manifest["project"]["license"],"MIT")
+
+    def test_registry_credentials_are_scoped_and_can_be_removed(self):
+        config=self.root/"config"
+        with patch.dict(os.environ,{"XDG_CONFIG_HOME":str(config)}):
+            save_credential(self.registry_url,"a"*64)
+            self.assertEqual(read_credentials()[self.registry_url+"/"],"a"*64)
+            save_credential(self.registry_url,None)
+            self.assertNotIn(self.registry_url+"/",read_credentials())
+
+    def test_login_verifies_before_persisting_token(self):
+        manager=self.make_project()
+        with patch.dict(os.environ,{"XDG_CONFIG_HOME":str(self.root/"config")}):
+            with patch("luma.package_manager.getpass.getpass",return_value="b"*64):
+                with patch.object(manager.registry,"whoami",return_value="tester"):
+                    manager.login()
+            self.assertEqual(read_credentials()[self.registry_url+"/"],"b"*64)
+
+    def test_plugin_metadata_round_trips_without_loading_code(self):
+        manifest={"project":{"name":"editor_tools","version":"1.0.0","entry-point":"src/main.luma"},
+                  "plugin":{"api-version":"1","kind":"ide","entry-point":"plugin/main.luma",
+                            "permissions":["workspace.read"],"capabilities":["color-palette"]}}
+        encoded=dump_manifest(manifest)
+        import tomllib
+        decoded=tomllib.loads(encoded)
+        self.assertEqual(decoded["plugin"],manifest["plugin"])
+        self.assertEqual(validate_manifest(decoded,package=True),("editor_tools","1.0.0"))
+        decoded["plugin"]["entry-point"]="../escape.luma"
+        with self.assertRaises(LPMError):
+            validate_manifest(decoded,package=True)
+
     def test_file_registry_uri_resolves_to_native_absolute_path(self):
         registry=Registry(self.registry_url)
         self.assertEqual(registry._local_root(),self.registry_path.resolve())
