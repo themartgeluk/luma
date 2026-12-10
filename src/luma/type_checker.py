@@ -213,6 +213,17 @@ class TypeChecker:
                     self.fail(f"Cannot assign {actual} to field '{node.target.name}' of type {expected}",node)
             else: self.expression(node.target)
             return
+        if isinstance(node,A.TryCatch):
+            self.block(node.body)
+            self.scopes.append({})
+            self.define(node.error_name,"object",node)
+            self.block(node.catcher,new_scope=False)
+            self.scopes.pop()
+            self.block(node.finalizer)
+            return
+        if isinstance(node,A.Throw):
+            self.expression(node.value)
+            return
         if isinstance(node,A.Struct):
             for method in node.methods:self.function(method,"struct:"+node.name)
             return
