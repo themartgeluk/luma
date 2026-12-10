@@ -100,8 +100,8 @@ class CBackend:
             cond,body=node.children;value,kind=self.expr(cond)
             if kind not in ("bool","number"):self.fail(cond,"while condition must be boolean or numeric")
             self.counter+=1;steps=f"luma_steps_{self.counter}"
-            self.emit(f"long long {steps}=0;");self.emit(f"while ({value})")
-            self.indent+=1;self.emit(f"if (++{steps} > 1000000) luma_loop_error({node.line});")
+            self.emit(f"long long {steps}=0;");self.emit(f"while ({value})");self.emit("{")
+            self.loop_depth+=1;self.indent+=1;self.emit(f"if (++{steps} > 1000000) luma_loop_error({node.line});")
             self.scopes.append({})
             for child in body.children:self.stmt(child)
             self.scopes.pop();self.indent-=1;self.loop_depth-=1;self.emit("}");return
