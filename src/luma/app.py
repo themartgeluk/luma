@@ -23,7 +23,7 @@ def project_config(root):
 def init_project(path,name=None):
     root=Path(path).resolve();name=name or root.name.lower().replace(" ","-")
     if root.exists() and any(root.iterdir()):raise UIError(f"Directory is not empty: {root}")
-    (root/"src").mkdir(parents=True,exist_ok=True);(root/"assets"/"images").mkdir(parents=True,exist_ok=True);(root/"data").mkdir(parents=True,exist_ok=True)
+    for folder in ("src/screens","src/components","assets/images","assets/icons","data"):(root/folder).mkdir(parents=True,exist_ok=True)
     (root/"luma.toml").write_text(f'[project]\nname = "{name}"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n\n[ui]\nbackend = "tk"\n',encoding="utf-8")
     (root/"src/main.luma").write_text('''let clicks = state(0)
 function add_one()
