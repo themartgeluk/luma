@@ -101,6 +101,31 @@ class LPMTests(unittest.TestCase):
         fake={"version":"1.0.0","archive":"packages/greeting/1.0.0.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
         with self.assertRaises(LPMError):manager._install_one("greeting",fake)
         self.assertFalse((self.root/"escape.txt").exists())
+    def test_archive_duplicate_paths_are_rejected(self):
+        manager=self.make_project()
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf,mode="w:gz") as tar:
+            for _ in range(2):
+                info=tarfile.TarInfo("duplicate.txt");data=b"x";info.size=len(data)
+                tar.addfile(info,io.BytesIO(data))
+        archive=buf.getvalue()
+        Registry(self.registry_url)._write_local("packages/greeting/duplicate.tar.gz",archive)
+        fake={"version":"1.0.0","archive":"packages/greeting/duplicate.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
+        with self.assertRaisesRegex(LPMError,"Duplicate archive path"):
+            manager._install_one("greeting",fake)
+
+    def test_archive_entry_count_is_bounded(self):
+        manager=self.make_project()
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf,mode="w:gz") as tar:
+            for index in range(10_001):
+                tar.addfile(tarfile.TarInfo(f"empty/{index}"))
+        archive=buf.getvalue()
+        Registry(self.registry_url)._write_local("packages/greeting/many.tar.gz",archive)
+        fake={"version":"1.0.0","archive":"packages/greeting/many.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
+        with self.assertRaisesRegex(LPMError,"more than 10,000 entries"):
+            manager._install_one("greeting",fake)
+
     def test_lockfile_pins_exact_version(self):
         self.make_package("greeting","1.0.0")
         manager=self.make_project();manager.install(["greeting"])
