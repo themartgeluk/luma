@@ -1,2 +1,2 @@
-"""LUMA programming language."""
-__version__ = "0.1.0"
+"""LUMA programming language: code should read like thought."""
+__version__ = "0.2.0"
