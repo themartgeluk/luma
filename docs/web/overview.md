@@ -27,4 +27,4 @@ The first release uses a single application entry file. Additional modules can b
 
 ## Current boundaries
 
-The initial release is server-rendered. It supports reusable components as LUMA functions returning element trees, dynamic content through normal LUMA expressions and loops, CSS helpers, forms and JSON endpoints. It does not compile arbitrary LUMA functions into browser JavaScript, hydrate component state, or implement a virtual DOM. Use browser JavaScript for client-only behavior and call APIs through window.luma.fetch.
+The initial release is server-rendered. It supports reusable components as LUMA functions returning element trees, dynamic content through normal LUMA expressions and loops, CSS helpers, forms and JSON endpoints. It does not compile arbitrary LUMA functions into browser JavaScript, hydrate component state, or implement a virtual DOM. Use browser JavaScript for client-only behavior and call APIs through window.luma.fetch. The small browser runtime also exposes window.luma.on(selector, event, handler) for delegated DOM events and window.luma.state(initial, render) for local state with an explicit render callback.

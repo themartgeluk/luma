@@ -49,6 +49,27 @@ class WebTests(unittest.TestCase):
         app=LumaWebApp(self.root,dev=True); self.assertIn("A",app.dispatch("GET","/",{},b"").body)
         self.write_app('function home(request)\n return page("B", element("p", {}, ["B"]))\nend\nroute("/", home)')
         app.stamp=0; self.assertIn("B",app.dispatch("GET","/",{},b"").body)
+    def test_all_three_example_projects_build_and_render(self):
+        import shutil
+        source_root=Path(__file__).parent.parent/"examples"/"web"
+        for name in ("portfolio","blog","interactive"):
+            project=self.root/name
+            shutil.copytree(source_root/name,project)
+            app=LumaWebApp(project)
+            page=app.dispatch("GET","/",{},b"")
+            self.assertEqual(page.status,200,name)
+            self.assertIn("<html",page.body,name)
+            build_project(project)
+        api=LumaWebApp(self.root/"interactive").dispatch("GET","/api/hello?from=test",{},b"")
+        self.assertEqual(json.loads(api.body)["query"]["from"],"test")
+    def test_build_copies_lockfile_and_installed_packages(self):
+        self.write_app('function home(request)\n return page("Home", element("p", {}, ["ok"]))\nend\nroute("/", home)')
+        (self.root/"luma.lock").write_text("lock-version = 1")
+        package=self.root/".luma/packages/example/1.0.0"
+        package.mkdir(parents=True); (package/"main.luma").write_text("say 1")
+        dist=build_project(self.root)
+        self.assertTrue((dist/"luma.lock").is_file())
+        self.assertTrue((dist/".luma/packages/example/1.0.0/main.luma").is_file())
     def test_build_and_init(self):
         self.write_app('function home(request)\n return page("Home", element("h1", {}, ["ok"]))\nend\nroute("/", home)')
         dist=build_project(self.root); self.assertTrue((dist/".luma-build.json").is_file())

@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, html, json, mimetypes, re, secrets, shutil, sqlite3, threading, time, urllib.parse
+import argparse, html, json, mimetypes, os, re, secrets, shutil, sqlite3, threading, time, urllib.parse
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -178,15 +178,27 @@ class LumaWebApp:
             "csrf":NativeFunction("csrf",csrf,0,0)}
         for name,value in builtins.items(): interp.globals.define(name,value,True)
         interp.run(compile_source(source,str(path)))
-        self.interpreter=interp; self.stamp=path.stat().st_mtime_ns
+        self.interpreter=interp; self.stamp=self.source_stamp()
+    def source_stamp(self):
+        files=[]
+        for folder in (self.root/"src",self.root/"public"):
+            if folder.exists():
+                files.extend(p for p in folder.rglob("*") if p.is_file())
+        return max((p.stat().st_mtime_ns for p in files),default=0)
+
     def fresh(self):
         if self.dev:
-            path=self.root/self.entry
-            try: stamp=path.stat().st_mtime_ns
-            except OSError: return
+            stamp=self.source_stamp()
             if stamp!=self.stamp:
                 with self._lock:
-                    if stamp!=self.stamp: self.reload()
+                    if stamp!=self.stamp:
+                        previous=(self.routes,self.middleware,self.styles,self.interpreter)
+                        try:
+                            self.reload()
+                        except Exception as exc:
+                            self.routes,self.middleware,self.styles,self.interpreter=previous
+                            self.stamp=stamp
+                            print("LUMA Web reload failed: "+str(exc))
     def static(self,path):
         base=(self.root/"public").resolve(); target=(base/path.lstrip("/")).resolve()
         try: target.relative_to(base)
@@ -245,12 +257,14 @@ class LumaWebApp:
                 result=Response(body_html)
             elif not isinstance(result,Response):
                 result=Response(json.dumps(result,ensure_ascii=False) if matched.api else render(result),200,{},"application/json; charset=utf-8" if matched.api else "text/html; charset=utf-8")
-            if token and method=="GET": result.headers.setdefault("Set-Cookie",f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly")
+            if token and method=="GET":
+                secure="; Secure" if os.environ.get("LUMA_SECURE_COOKIES")=="1" else ""
+                result.headers.setdefault("Set-Cookie",f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly{secure}")
             return result
         except Exception as exc:
             return Response("Internal Server Error" if not self.dev else "Internal Server Error: "+str(exc),500)
 
-CLIENT_JS = r"""(()=>{window.luma={fetch:(url,options={})=>fetch(url,{credentials:"same-origin",...options})};if(document.currentScript&&document.currentScript.src.includes("/__luma/")){let last="";setInterval(async()=>{try{let r=await fetch("/__luma/reload",{cache:"no-store"}),n=await r.text();if(last&&last!==n)location.reload();last=n}catch(e){}},800)}})();"""
+CLIENT_JS = r"""(()=>{const luma={fetch:(url,options={})=>fetch(url,{credentials:"same-origin",...options}),on:(selector,event,handler)=>document.addEventListener(event,e=>{const target=e.target.closest(selector);if(target)handler(e,target)}),state:(initial,render)=>{let value=initial;return {get:()=>value,set:next=>{value=typeof next==="function"?next(value):next;if(render)render(value);return value}}}};window.luma=luma;if(document.currentScript&&document.currentScript.src.includes("/__luma/")){let last="";setInterval(async()=>{try{let r=await fetch("/__luma/reload",{cache:"no-store"}),n=await r.text();if(last&&last!==n)location.reload();last=n}catch(e){}},800)}})();"""
 
 def serve(root,host="127.0.0.1",port=3000,dev=False,entry="src/main.luma"):
     app=LumaWebApp(root,entry,dev)
@@ -298,10 +312,14 @@ def build_project(root,entry="src/main.luma"):
     app=LumaWebApp(root,entry,False); dist=Path(root)/"dist"
     if dist.exists(): shutil.rmtree(dist)
     dist.mkdir()
-    for name in ("luma.toml","src","public"):
+    for name in ("luma.toml","luma.lock","src","public"):
         source=Path(root)/name
         if source.is_dir(): shutil.copytree(source,dist/name)
         elif source.is_file(): shutil.copy2(source,dist/name)
+    packages=Path(root)/".luma"/"packages"
+    if packages.is_dir():
+        (dist/".luma").mkdir(exist_ok=True)
+        shutil.copytree(packages,dist/".luma"/"packages")
     (dist/".luma-build.json").write_text(json.dumps({"framework":"LUMA Web","version":"0.5.0","entry":entry,"built_at":int(time.time()),"routes":[{"path":r.path,"method":r.method} for r in app.routes]},indent=2),encoding="utf-8")
     print(f"Production build created: {dist}"); print(f"Validated {len(app.routes)} route(s).")
     return dist
