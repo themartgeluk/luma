@@ -231,7 +231,8 @@ class Registry:
             for path in sorted(base.glob("*.json")):
                 try:
                     data=json.loads(path.read_text(encoding="utf-8"))
-                    if query.lower() in (data.get("name","")+" "+data.get("description","")).lower(): result.append(data)
+                    haystack=" ".join([data.get("name",""),data.get("description",""),data.get("category","")," ".join(data.get("keywords",[]))])
+                    if query.lower() in haystack.lower(): result.append(data)
                 except (OSError,json.JSONDecodeError): continue
             return result
         try: return json.loads(self._read("index/search.json?query="+urllib.parse.quote(query)))
@@ -273,6 +274,10 @@ class Registry:
             index["versions"].append({"version":version,"archive":archive_path,"sha256":hashlib.sha256(archive).hexdigest(),"dependencies":metadata.get("dependencies",{})})
             index["versions"].sort(key=lambda x:parse_version(x["version"]),reverse=True)
             index["description"]=metadata.get("description","")
+            index["category"]=metadata.get("category","utilities")
+            index["keywords"]=metadata.get("keywords",[])
+            index["repository"]=metadata.get("repository")
+            index["documentation"]=metadata.get("documentation")
             target=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/index_path
             target.parent.mkdir(parents=True,exist_ok=True)
             temp=target.with_suffix(".tmp")
