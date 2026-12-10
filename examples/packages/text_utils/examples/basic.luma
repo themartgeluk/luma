@@ -1,0 +1,3 @@
+import text_utils
+say text_utils.welcome()
+say text_utils.label("reusable modules")
