@@ -206,6 +206,18 @@ class Explorer(QtWidgets.QTreeWidget):
         p=Path(item.data(0,QtCore.Qt.ItemDataRole.UserRole) or "")
         if p.is_file():self.openFile.emit(str(p))
 
+class JsonHighlighter(QtGui.QSyntaxHighlighter):
+    def __init__(self,document):
+        super().__init__(document);self.rules=[]
+        for pattern,color in [(r'"(?:[^"\\\\]|\\\\.)*"(?=\\s*:)',"#82aaff"),(r'"(?:[^"\\\\]|\\\\.)*"',"#c3e88d"),(r'\\b(true|false|null)\\b',"#f78c6c"),(r'-?\\b[0-9]+(?:\\.[0-9]+)?\\b',"#f78c6c")]:
+            fmt=QtGui.QTextCharFormat();fmt.setForeground(QtGui.QColor(color));self.rules.append((QtCore.QRegularExpression(pattern),fmt))
+    def highlightBlock(self,text):
+        for regex,fmt in self.rules:
+            it=regex.globalMatch(text)
+            while it.hasNext():
+                m=it.next();self.setFormat(m.capturedStart(),m.capturedLength(),fmt)
+
+
 class StudioWindow(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__();self.settings=Settings();self.project=None;self.lsp=LspClient(self.settings.data.get("luma_executable","luma"),self)
@@ -283,6 +295,7 @@ class StudioWindow(QtWidgets.QMainWindow):
         try:editor.load_file(path)
         except (OSError,UnicodeError) as exc:QtWidgets.QMessageBox.critical(self,"Open file",str(exc));return
         if path.endswith(".luma"):LumaHighlighter(editor.document())
+        elif editor.path.endswith((".toml",".json")):JsonHighlighter(editor.document())
         editor.fileSaved.connect(lambda p:self.statusBar().showMessage(f"Saved {p}"))
         index=self.tabs.addTab(editor,Path(path).name);self.tabs.setTabToolTip(index,path);self.tabs.setCurrentIndex(index)
     def new_file(self):
