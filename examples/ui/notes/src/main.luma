@@ -1,0 +1,62 @@
+let store = storage("notes.json")
+let notes = state(store.load([]))
+let draft = state("")
+let selected = state("")
+
+function save_note()
+    if draft.value != ""
+        let updated = []
+        let found = false
+        let i = 0
+        while i < notes.value.length
+            if selected.value != "" and notes.value[i] == selected.value
+                updated.add(draft.value)
+                found = true
+            otherwise
+                updated.add(notes.value[i])
+            end
+            set i += 1
+        end
+        if not found
+            updated.add(draft.value)
+        end
+        notes.set(updated)
+        store.save(notes.value)
+        draft.set("")
+        selected.set("")
+    end
+end
+function edit_note(note)
+    draft.set(note)
+    selected.set(note)
+end
+function delete_note(note)
+    let updated = []
+    let removed = false
+    let i = 0
+    while i < notes.value.length
+        if notes.value[i] == note and not removed
+            removed = true
+        otherwise
+            updated.add(notes.value[i])
+        end
+        set i += 1
+    end
+    notes.set(updated)
+    store.save(notes.value)
+end
+function render_note(note)
+    return row([
+        text(note),
+        button("Edit", edit_note, [note]),
+        button("Delete", delete_note, [note])
+    ], {gap: 8})
+end
+show(window({title: "LUMA Notes", width: 640, height: 560},
+    column([
+        heading("My Notes", {size: 26}),
+        text_input(draft, {placeholder: "Write a note..."}),
+        row([button("Save note", save_note)]),
+        heading("Saved notes", {size: 18}),
+        scroll([list_view(notes, render_note)], {expand: true, fill: "both"})
+    ], {padding: 16, gap: 8})))
