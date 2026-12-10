@@ -16,7 +16,7 @@ class CompilerTests(unittest.TestCase):
         source='let x = 2 + 3 * 4\nsay x\nif x > 10\n    say "ok"\nend\nrepeat 2 times\n    say true\nend\n'
         interpreted=[];program=parse(lex(source),source);Interpreter(source=source,output=interpreted.append).run(program)
         exe=self.compile_text(source);result=subprocess.run([str(exe)],capture_output=True,text=True)
-        self.assertEqual(result.returncode,0);self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
+        self.assertEqual(result.returncode,0);self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         debug_source=exe.parent/".luma"/(exe.name+".c")
         self.assertTrue(debug_source.exists())
         self.assertIn("#line",debug_source.read_text(encoding="utf-8"))
