@@ -134,13 +134,13 @@ class TypeChecker:
                 self.interface_nodes[node.name]=node
                 self.scopes[0][node.name]="interface"
             elif isinstance(node,A.TypeAlias):
-                if node.name in self.aliases or node.name in self.structs or node.name in self.enums:
+                if node.name in self.aliases or node.name in self.structs or node.name in self.enums or node.name in self.interfaces:
                     self.fail(f"Type '{node.name}' is already declared",node)
                 self.aliases[node.name]=node.target
                 self.alias_nodes[node.name]=node
                 self.scopes[0][node.name]="type-alias"
             elif isinstance(node,A.Struct):
-                if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
+                if node.name in self.structs or node.name in self.enums or node.name in self.aliases or node.name in self.interfaces:self.fail(f"Type '{node.name}' is already declared",node)
                 fields={}
                 for field_name,field_type in node.fields:
                     if field_name in fields:self.fail(f"Duplicate field '{field_name}' in struct '{node.name}'",node)
