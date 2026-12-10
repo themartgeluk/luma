@@ -37,7 +37,7 @@ say content.length
                 compile_source(source, str(main))
             )
             self.assertEqual((root / "output.txt").read_text(encoding="utf-8"), "LUMA IS READABLE.\n")
-            self.assertEqual(output, ["17"])
+            self.assertEqual(output, ["18"])
 
     def test_database_backed_rest_api_example_executes_real_requests(self):
         source_project = ROOT / "examples" / "server" / "rest-api"
