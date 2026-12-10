@@ -63,7 +63,7 @@ class TypeChecker:
     """Conservative static checker: it enforces declared contracts and infers simple expressions."""
     def __init__(self, filename: str = "<source>", source: str = ""):
         self.filename=filename; self.source=source
-        self.scopes=[{}]; self.functions={}; self.return_types=[]
+        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}
 
     def fail(self, message: str, node):
         raise TypeCheckError(message, filename=self.filename, line=getattr(node,"line",1),
@@ -78,9 +78,27 @@ class TypeChecker:
         if name in self.scopes[-1]: self.fail(f"'{name}' is already defined in this scope", node)
         self.scopes[-1][name]=value
 
+    def resolve_type(self, name):
+        value=normalize_type(name)
+        if value in self.structs:return "struct:"+value
+        if value in self.enums:return "enum:"+value
+        return value
+
     def check(self, program: A.Program):
         for node in program.statements:
-            if isinstance(node, A.Function):
+            if isinstance(node,A.Struct):
+                if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
+                fields={}
+                for field_name,field_type in node.fields:
+                    if field_name in fields:self.fail(f"Duplicate field '{field_name}' in struct '{node.name}'",node)
+                    fields[field_name]=field_type
+                self.structs[node.name]=fields
+                self.scopes[0][node.name]="struct:"+node.name
+            elif isinstance(node,A.Enum):
+                if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
+                self.enums[node.name]=set(node.variants)
+                self.scopes[0][node.name]="enum-type:"+node.name
+            elif isinstance(node, A.Function):
                 self.functions[node.name] = (node.param_types, node.return_type, node.params)
                 self.scopes[0][node.name] = "function"
         self.block(program.statements, new_scope=False)
@@ -97,7 +115,7 @@ class TypeChecker:
         if isinstance(node,A.Export): return self.statement(node.statement)
         if isinstance(node,(A.Let,A.Constant)):
             actual=self.expression(node.value)
-            expected=normalize_type(node.annotation) if node.annotation else actual
+            expected=self.resolve_type(node.annotation) if node.annotation else actual
             if node.annotation and not compatible(actual,expected):
                 self.fail(f"Cannot assign {actual} to '{node.name}' declared as {expected}",node)
             self.define(node.name,expected,node); return
@@ -109,6 +127,7 @@ class TypeChecker:
                     self.fail(f"Cannot assign {actual} to '{node.target.name}' of type {expected}",node)
             else: self.expression(node.target)
             return
+        if isinstance(node,(A.Struct,A.Enum)): return
         if isinstance(node,A.Function):
             self.function(node); return
         if isinstance(node,A.Say): self.expression(node.value); return
@@ -117,8 +136,8 @@ class TypeChecker:
             actual="null" if node.value is None else self.expression(node.value)
             if self.return_types:
                 expected=self.return_types[-1]
-                if expected and not compatible(actual,normalize_type(expected)):
-                    self.fail(f"Function returns {actual}, but declares {normalize_type(expected)}",node)
+                if expected and not compatible(actual,self.resolve_type(expected)):
+                    self.fail(f"Function returns {actual}, but declares {self.resolve_type(expected)}",node)
             return
         if isinstance(node,A.If):
             for condition,body in node.branches:
@@ -137,7 +156,7 @@ class TypeChecker:
         self.scopes.append({})
         for index,(name,default) in enumerate(node.params):
             declared=param_types[index] if index<len(param_types) else None
-            inferred=normalize_type(declared) if declared else ("Any" if default is None else self.expression(default))
+            inferred=self.resolve_type(declared) if declared else ("Any" if default is None else self.expression(default))
             if default is not None and declared and not compatible(self.expression(default),inferred):
                 self.fail(f"Default value for '{name}' does not match {inferred}",node)
             self.define(name,inferred,node)
@@ -154,7 +173,10 @@ class TypeChecker:
             if isinstance(node.value,(int,float)):return "number"
             if isinstance(node.value,str):return "string"
         if isinstance(node,(A.Interpolated,)): return "string"
-        if isinstance(node,A.Variable): return self.lookup(node.name)
+        if isinstance(node,A.Variable):
+            if node.name in self.structs:return "struct:"+node.name
+            if node.name in self.enums:return "enum-type:"+node.name
+            return self.lookup(node.name)
         if isinstance(node,A.ListLiteral):
             items=[self.expression(x) for x in node.items]
             element=items[0] if items and all(x==items[0] for x in items) else "Any"
@@ -175,7 +197,18 @@ class TypeChecker:
                 return "number"
             if node.op in ("AND","OR"):return "boolean"
             return "boolean"
-        if isinstance(node,A.Get): self.expression(node.obj); return "Any"
+        if isinstance(node,A.Get):
+            owner=self.expression(node.obj)
+            if owner.startswith("enum-type:"):
+                enum_name=owner.split(":",1)[1]
+                if node.name not in self.enums[enum_name]:self.fail(f"Enum {enum_name} has no variant '{node.name}'",node)
+                return "enum:"+enum_name
+            if owner.startswith("struct:"):
+                struct_name=owner.split(":",1)[1]
+                field_type=self.structs[struct_name].get(node.name)
+                if field_type is None:self.fail(f"Struct {struct_name} has no field '{node.name}'",node)
+                return self.resolve_type(field_type)
+            return "Any"
         if isinstance(node,A.Index):
             obj=self.expression(node.obj);index=self.expression(node.index)
             if obj.startswith("list<") and index not in ("number","Any"):self.fail("List indexes must be Numbers",node)
@@ -190,6 +223,20 @@ class TypeChecker:
             for key,value in node.named_args:
                 if key in named:self.fail(f"Parameter '{key}' was supplied more than once",node)
                 named[key]=self.expression(value)
+            if name in self.structs:
+                fields=list(self.structs[name].items())
+                if len(positional)+len(named)>len(fields):self.fail(f"Struct {name} received too many field values",node)
+                supplied={fields[i][0]:value for i,value in enumerate(positional)}
+                for key,value in named.items():
+                    if key not in self.structs[name]:self.fail(f"Struct {name} has no field '{key}'",node)
+                    if key in supplied:self.fail(f"Field '{key}' was supplied more than once",node)
+                    supplied[key]=value
+                missing=[field for field,_ in fields if field not in supplied]
+                if missing:self.fail(f"Struct {name} is missing field '{missing[0]}'",node)
+                for field,field_type in fields:
+                    expected=self.resolve_type(field_type)
+                    if not compatible(supplied[field],expected):self.fail(f"Field '{field}' expects {expected}, got {supplied[field]}",node)
+                return "struct:"+name
             if name in self.functions:
                 param_types,return_type,params=self.functions[name]
                 if len(positional)+len(named)>len(params):self.fail(f"Function '{name}' received too many arguments",node)
@@ -206,7 +253,7 @@ class TypeChecker:
                     expected=normalize_type(param_types[index]) if index<len(param_types) and param_types[index] else "Any"
                     if param in supplied and not compatible(supplied[param],expected):
                         self.fail(f"Argument '{param}' expects {expected}, got {supplied[param]}",node)
-                return normalize_type(return_type) if return_type else "Any"
+                return self.resolve_type(return_type) if return_type else "Any"
             if name in BUILTINS:
                 for value in named.values(): self.fail(f"Built-in '{name}' does not accept named arguments",node)
                 return BUILTINS[name][1]
