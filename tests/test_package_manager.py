@@ -34,6 +34,10 @@ class LPMTests(unittest.TestCase):
             '[project]\nname = "demo"\nversion = "1.0.0"\ndescription = "test"\nentry-point = "main.luma"\n'
             f'\n[registry]\nurl = "{self.registry_url}"\n',encoding="utf-8")
         return PackageManager(self.root,output=lambda _:None)
+    def test_file_registry_uri_resolves_to_native_absolute_path(self):
+        registry=Registry(self.registry_url)
+        self.assertEqual(registry._local_root(),self.registry_path.resolve())
+
     def test_semver_ranges(self):
         self.assertTrue(satisfies("1.8.2","^1.2.0"))
         self.assertFalse(satisfies("2.0.0","^1.2.0"))
