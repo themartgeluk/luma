@@ -116,6 +116,16 @@ class Interpreter:
                     if self.truthy(self.evaluate(cond)):
                         self.execute_block(body,Environment(self.env)); break
                 else:self.execute_block(n.otherwise,Environment(self.env))
+            elif isinstance(n,A.Match):
+                value=self.evaluate(n.value)
+                matched=False
+                for case in n.cases:
+                    wildcard=isinstance(case.pattern,A.Variable) and case.pattern.name=="_"
+                    if wildcard or value==self.evaluate(case.pattern):
+                        self.execute_block(case.body,Environment(self.env))
+                        matched=True
+                        break
+                if not matched:self.execute_block(n.otherwise,Environment(self.env))
             elif isinstance(n,A.Function): self.env.define(n.name,LumaFunction(n,self.env))
             elif isinstance(n,A.Struct): self.env.define(n.name,LumaStructType(n.name,n.fields),True)
             elif isinstance(n,A.Enum): self.env.define(n.name,LumaEnumType(n.name,tuple(n.variants)),True)
