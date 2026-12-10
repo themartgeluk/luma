@@ -2,7 +2,7 @@
 
 **Code should read like thought.**
 
-LUMA is an experimental general-purpose programming language with readable, English-like blocks and a small tree-walking interpreter. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
+LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
 ## Quick start
 
@@ -91,7 +91,7 @@ luma web start
 
 LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add dependencies under `[dependencies]`, and run `lpm install`. Exact resolved versions and SHA-256 hashes are recorded in `luma.lock`; installed source packages live in `.luma/packages/`. See [the package manager guide](docs/package-manager.md). The default public registry endpoint is not yet hosted; use a compatible local or configured registry until a service is deployed.
 
-## Developer tools\n\nLUMA 0.6.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).\n\n## Documentation
+## Developer tools\n\nLUMA 0.7.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).\n\n## Documentation
 
 - [Syntax](docs/syntax.md)
 - [Types and values](docs/types.md)
@@ -125,6 +125,20 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 - [Debugger](docs/tooling/debugger.md)
 - [VS Code](docs/tooling/vscode.md)
 - [API documentation](docs/tooling/documentation.md)
+
+## Native compilation
+
+LUMA 0.7.0 adds an optional native compiler for a deliberately limited scalar subset. It lowers the shared parser AST into an intermediate representation, applies conservative constant folding, emits C11, and invokes Clang or GCC to produce a standalone host executable.
+
+```bash
+luma build examples/hello.luma
+luma build examples/hello.luma --release
+luma build examples/hello.luma --debug
+luma run hello
+luma clean
+```
+
+Install a C compiler (GCC on Linux, Apple Clang on macOS, or a compatible Windows toolchain). The native backend supports numeric/boolean/string/nil scalar values, scalar bindings, arithmetic, comparisons, logical operators, output, branches and loops. Collections, user functions, modules, standard-library calls and LUMA Web remain interpreter-only and produce compiler diagnostics. Native builds target the current host; cross-compilation is not implemented. See [compiler documentation](docs/compiler/architecture.md).
 
 ## Project status
 
