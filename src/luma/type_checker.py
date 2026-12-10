@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from . import ast_nodes as A
+from .errors import TypeCheckError
+
+ALIASES = {
+    "Text": "string", "String": "string", "string": "string",
+    "Number": "number", "number": "number", "Boolean": "boolean",
+    "Bool": "boolean", "boolean": "boolean", "Nil": "null",
+    "Null": "null", "null": "null", "List": "list", "list": "list",
+    "Object": "object", "object": "object", "Function": "function",
+    "Any": "Any", "any": "Any", "Void": "null",
+}
+BUILTINS = {
+    "say": ([], "null"), "input": (["string?"], "string"),
+    "length": (["Any"], "number"), "type": (["Any"], "string"),
+    "number": (["Any"], "number"), "text": (["Any"], "string"),
+    "random": ([], "number"), "range": (["number"], "list"), "clock": ([], "number"),
+}
+
+def normalize_type(name: str) -> str:
+    name = name.strip()
+    if not name: return "Any"
+    if "|" in name:
+        return " | ".join(sorted({normalize_type(part) for part in name.split("|")}))
+    optional = name.endswith("?")
+    if optional: name = name[:-1].strip()
+    if "<" in name and name.endswith(">"):
+        base, inner = name.split("<", 1)
+        args = split_generic_args(inner[:-1])
+        result = ALIASES.get(base.strip(), base.strip()) + "<" + ", ".join(normalize_type(x) for x in args) + ">"
+    else:
+        result = ALIASES.get(name, name)
+    return result + " | null" if optional else result
+
+def split_generic_args(value: str) -> list[str]:
+    parts=[]; depth=0; start=0
+    for i,ch in enumerate(value):
+        if ch=="<": depth+=1
+        elif ch==">": depth-=1
+        elif ch=="," and depth==0: parts.append(value[start:i].strip()); start=i+1
+    parts.append(value[start:].strip())
+    return [p for p in parts if p]
+
+def union_parts(value: str) -> set[str]:
+    return {part.strip() for part in value.split("|")}
+
+def compatible(actual: str, expected: str) -> bool:
+    actual, expected = normalize_type(actual), normalize_type(expected)
+    if actual == "Any" or expected == "Any" or actual == expected: return True
+    if " | " in expected:
+        return all(any(compatible(a, e) for e in union_parts(expected)) for a in union_parts(actual))
+    if " | " in actual:
+        return all(compatible(a, expected) for a in union_parts(actual))
+    if expected.endswith("<Any>") and actual.startswith(expected[:-4]): return True
+    return False
+
+class TypeChecker:
+    """Conservative static checker: it enforces declared contracts and infers simple expressions."""
+    def __init__(self, filename: str = "<source>", source: str = ""):
+        self.filename=filename; self.source=source
+        self.scopes=[{}]; self.functions={}; self.return_types=[]
+
+    def fail(self, message: str, node):
+        raise TypeCheckError(message, filename=self.filename, line=getattr(node,"line",1),
+                             column=getattr(node,"column",1), source=self.source)
+
+    def lookup(self, name: str) -> str:
+        for scope in reversed(self.scopes):
+            if name in scope: return scope[name]
+        return "Any"
+
+    def define(self, name: str, value: str, node):
+        if name in self.scopes[-1]: self.fail(f"'{name}' is already defined in this scope", node)
+        self.scopes[-1][name]=value
+
+    def check(self, program: A.Program):
+        for node in program.statements:
+            if isinstance(node, A.Function):
+                self.functions[node.name] = (node.param_types, node.return_type, node.params)
+                self.scopes[0][node.name] = "function"
+        self.block(program.statements, new_scope=False)
+        return program
+
+    def block(self, statements, new_scope=True):
+        if new_scope: self.scopes.append({})
+        try:
+            for node in statements: self.statement(node)
+        finally:
+            if new_scope: self.scopes.pop()
+
+    def statement(self, node):
+        if isinstance(node,A.Export): return self.statement(node.statement)
+        if isinstance(node,(A.Let,A.Constant)):
+            actual=self.expression(node.value)
+            expected=normalize_type(node.annotation) if node.annotation else actual
+            if node.annotation and not compatible(actual,expected):
+                self.fail(f"Cannot assign {actual} to '{node.name}' declared as {expected}",node)
+            self.define(node.name,expected,node); return
+        if isinstance(node,A.Assign):
+            actual=self.expression(node.value)
+            if isinstance(node.target,A.Variable):
+                expected=self.lookup(node.target.name)
+                if expected!="Any" and not compatible(actual,expected):
+                    self.fail(f"Cannot assign {actual} to '{node.target.name}' of type {expected}",node)
+            else: self.expression(node.target)
+            return
+        if isinstance(node,A.Function):
+            self.function(node); return
+        if isinstance(node,A.Say): self.expression(node.value); return
+        if isinstance(node,A.ExprStmt): self.expression(node.expression); return
+        if isinstance(node,A.Return):
+            actual="null" if node.value is None else self.expression(node.value)
+            if self.return_types:
+                expected=self.return_types[-1]
+                if expected and not compatible(actual,normalize_type(expected)):
+                    self.fail(f"Function returns {actual}, but declares {normalize_type(expected)}",node)
+            return
+        if isinstance(node,A.If):
+            for condition,body in node.branches:
+                self.expression(condition); self.block(body)
+            self.block(node.otherwise); return
+        if isinstance(node,A.While):
+            self.expression(node.condition); self.block(node.body); return
+        if isinstance(node,A.Repeat):
+            count=self.expression(node.count)
+            if count not in ("number","Any"): self.fail("repeat count must be a Number",node)
+            self.block(node.body); return
+        if isinstance(node,(A.Break,A.Continue,A.Import,A.FromImport)): return
+
+    def function(self,node):
+        param_types=node.param_types or [None]*len(node.params)
+        self.scopes.append({})
+        for index,(name,default) in enumerate(node.params):
+            declared=param_types[index] if index<len(param_types) else None
+            inferred=normalize_type(declared) if declared else ("Any" if default is None else self.expression(default))
+            if default is not None and declared and not compatible(self.expression(default),inferred):
+                self.fail(f"Default value for '{name}' does not match {inferred}",node)
+            self.define(name,inferred,node)
+        self.return_types.append(node.return_type)
+        try: self.block(node.body,new_scope=False)
+        finally:
+            self.return_types.pop(); self.scopes.pop()
+
+    def expression(self,node) -> str:
+        if node is None: return "null"
+        if isinstance(node,A.Literal):
+            if node.value is None:return "null"
+            if isinstance(node.value,bool):return "boolean"
+            if isinstance(node.value,(int,float)):return "number"
+            if isinstance(node.value,str):return "string"
+        if isinstance(node,(A.Interpolated,)): return "string"
+        if isinstance(node,A.Variable): return self.lookup(node.name)
+        if isinstance(node,A.ListLiteral):
+            items=[self.expression(x) for x in node.items]
+            element=items[0] if items and all(x==items[0] for x in items) else "Any"
+            return f"list<{element}>"
+        if isinstance(node,A.ObjectLiteral):
+            for _,value in node.entries:self.expression(value)
+            return "object"
+        if isinstance(node,A.Unary):
+            right=self.expression(node.right)
+            if node.op=="MINUS" and right not in ("number","Any"):self.fail("Unary '-' requires a Number",node)
+            return "boolean" if node.op=="NOT" else "number"
+        if isinstance(node,A.Binary):
+            left=self.expression(node.left);right=self.expression(node.right)
+            if node.op in ("PLUS","MINUS","STAR","SLASH","PERCENT","POWER"):
+                if node.op=="PLUS" and left==right and left in ("string","object","list"):return left
+                if left not in ("number","Any") or right not in ("number","Any"):
+                    self.fail(f"Operator {node.op.lower()} requires compatible operands, got {left} and {right}",node)
+                return "number"
+            if node.op in ("AND","OR"):return "boolean"
+            return "boolean"
+        if isinstance(node,A.Get): self.expression(node.obj); return "Any"
+        if isinstance(node,A.Index):
+            obj=self.expression(node.obj);index=self.expression(node.index)
+            if obj.startswith("list<") and index not in ("number","Any"):self.fail("List indexes must be Numbers",node)
+            if obj=="string" and index not in ("number","Any"):self.fail("String indexes must be Numbers",node)
+            if obj.startswith("list<") and obj.endswith(">"):return obj[5:-1]
+            return "Any"
+        if isinstance(node,A.Call):
+            callee=self.expression(node.callee)
+            name=node.callee.name if isinstance(node.callee,A.Variable) else None
+            positional=[self.expression(x) for x in node.args]
+            named={key:self.expression(value) for key,value in node.named_args}
+            if name in self.functions:
+                param_types,return_type,params=self.functions[name]
+                if len(positional)+len(named)>len(params):self.fail(f"Function '{name}' received too many arguments",node)
+                supplied={}
+                for i,value in enumerate(positional):supplied[params[i][0]]=value
+                for key,value in named.items():
+                    if key not in [p[0] for p in params]:self.fail(f"Function '{name}' has no parameter '{key}'",node)
+                    if key in supplied:self.fail(f"Parameter '{key}' was supplied more than once",node)
+                    supplied[key]=value
+                required=[p[0] for p in params if p[1] is None]
+                missing=[p for p in required if p not in supplied]
+                if missing:self.fail(f"Function '{name}' is missing argument '{missing[0]}'",node)
+                for index,(param,_) in enumerate(params):
+                    expected=normalize_type(param_types[index]) if index<len(param_types) and param_types[index] else "Any"
+                    if param in supplied and not compatible(supplied[param],expected):
+                        self.fail(f"Argument '{param}' expects {expected}, got {supplied[param]}",node)
+                return normalize_type(return_type) if return_type else "Any"
+            if name in BUILTINS:
+                for value in named.values(): self.fail(f"Built-in '{name}' does not accept named arguments",node)
+                return BUILTINS[name][1]
+            return "Any"
+        return "Any"
+
+def check_program(program: A.Program, *, filename: str = "<source>", source: str = ""):
+    return TypeChecker(filename,source).check(program)
