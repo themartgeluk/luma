@@ -68,6 +68,9 @@ class Assistant:
     def ask_safe(self,prompt):
         try:return {"ok":True,"text":self.ask(prompt),"usage":dict(self.last_usage)}
         except Exception as exc:return {"ok":False,"error":str(exc)}
+    def ask_safe(self,prompt):
+        try:return {"ok":True,"text":self.ask(prompt),"usage":dict(self.last_usage)}
+        except Exception as exc:return {"ok":False,"error":str(exc)}
     def ask_json(self,prompt):
         data=self._request("chat/completions",{"model":self.model,"messages":self._messages(prompt),"temperature":self.temperature,"max_tokens":self.max_tokens,"response_format":{"type":"json_object"}})
         try:answer=data["choices"][0]["message"]["content"];parsed=json.loads(answer)
@@ -112,7 +115,7 @@ class Assistant:
         except (KeyError,IndexError,TypeError):raise AIError("Provider response did not contain a vision result")
     def clear(self):self.history.clear()
     def luma_property(self,name):
-        methods={"ask":(lambda s,p:s.ask(p),1,1),"ask_safe":(lambda s,p:s.ask_safe(p),1,1),"ask_json":(lambda s,p:s.ask_json(p),1,1),"stream":(lambda s,p,c:s.stream(p,c),2,2),"embed":(lambda s,x:s.embed(x),1,1),"vision":(lambda s,p,f:s.vision(p,f),2,2),"clear":(lambda s:s.clear(),0,0)}
+        methods={"ask":(lambda s,p:s.ask(p),1,1),"ask_safe":(lambda s,p:s.ask_safe(p),1,1),"ask_json":(lambda s,p:s.ask_json(p),1,1),"ask_safe":(lambda s,p:s.ask_safe(p),1,1),"stream":(lambda s,p,c:s.stream(p,c),2,2),"embed":(lambda s,x:s.embed(x),1,1),"vision":(lambda s,p,f:s.vision(p,f),2,2),"clear":(lambda s:s.clear(),0,0)}
         if name in methods:
             fn,lo,hi=methods[name];return BoundMethod(name,self,fn,lo,hi)
         if name=="messages":return list(self.history)

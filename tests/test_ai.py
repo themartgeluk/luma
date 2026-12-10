@@ -6,6 +6,11 @@ from luma.interpreter import Interpreter
 from luma.ai import Assistant, AIError
 from luma.ml import build_ml
 from luma.vectors import build_vectors
+class FakeStreamResponse:
+    def __init__(self,lines):self.lines=lines
+    def __iter__(self):return iter(self.lines)
+    def __enter__(self):return self
+    def __exit__(self,*args):return False
 class FakeResponse:
     def __init__(self,payload):self.payload=payload
     def read(self,n=-1):return self.payload
