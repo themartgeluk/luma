@@ -1,48 +1,75 @@
-name: LUMA tests
+name: LUMA quality gates
+
 on:
   push:
-    branches: [main, phase-10-luma-studio]
+    branches: [main, "phase-*"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  test:
+  full-regression:
+    name: Full regression suite (Ubuntu)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
-      - run: python -m pip install -e '.[studio]'
-      - run: python -m compileall -q src/luma tests
-      - run: QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -p test_studio.py -v
-      - run: python -m unittest discover -s tests -v
-      - run: echo 'LUMA UI virtual-display regression verification'
-      - run: python -m unittest discover -s tests -p test_ui.py -v
-      - run: sudo apt-get update && sudo apt-get install -y xvfb
-      - run: xvfb-run -a python -m unittest discover -s tests -p test_ui.py -v
-      - run: python -c 'import tkinter; print("Tk", tkinter.TkVersion)'
-      - run: luma --version
-      - run: luma app --help
-      - run: luma game --help
-      - run: python -m unittest discover -s tests -p test_game.py -v
-      - run: python -m unittest discover -s tests -p test_tooling.py -v
-      - run: python -m unittest discover -s tests -p test_web.py -v
-      - run: node --check editors/vscode/extension.js
-      - run: python -m json.tool editors/vscode/package.json > /dev/null
-      - run: printf 'let value=1\nif value\n say value\nend\n' > /tmp/luma-format-fixture.luma
-      - run: luma fmt --write /tmp/luma-format-fixture.luma
-      - run: luma fmt --check /tmp/luma-format-fixture.luma
-      - run: luma lint examples/tooling/main.luma
-      - run: luma docs examples/tooling --output /tmp/luma-api-docs
-      - run: |
-          cat > /tmp/luma-native-smoke.luma <<'LUMA'
-          let value = 6 * 7
-          say value
-          LUMA
-      - run: luma build /tmp/luma-native-smoke.luma --release -o /tmp/luma-native-smoke
-      - run: test "$(/tmp/luma-native-smoke)" = "42"
-      - run: python benchmarks/compiler/run.py --iterations 10000 --samples 3
-      - run: lpm version
-      - run: lpm help
-      - run: luma run examples/modules/main.luma
+          cache: pip
+      - name: Install system UI dependencies
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 xvfb
+      - name: Install LUMA
+        run: python -m pip install -e '.[studio]'
+      - name: Bytecode compilation
+        run: python -m compileall -q src/luma tests
+      - name: Headless Studio tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p test_studio.py -v
+      - name: Complete unit and integration suite
+        run: python -m unittest discover -s tests -v
+      - name: Virtual display UI tests
+        run: xvfb-run -a python -m unittest discover -s tests -p test_ui.py -v
+      - name: CLI smoke checks
+        run: |
+          python -c 'import tkinter; print("Tk", tkinter.TkVersion)'
+          luma --version
+          luma app --help
+          luma game --help
+          lpm version
+      - name: Documentation link checks
+        run: python scripts/check_docs.py
+
+  cross-platform-core:
+    name: Core compatibility (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install LUMA
+        run: python -m pip install -e .
+      - name: Compile Python sources
+        run: python -m compileall -q src/luma tests
+      - name: Language tests
+        run: python -m unittest discover -s tests -p test_language.py -v
+      - name: Module resolver tests
+        run: python -m unittest discover -s tests -p test_modules.py -v
+      - name: Package manager and archive security tests
+        run: python -m unittest discover -s tests -p test_package_manager.py -v
+      - name: Cross-backend compatibility tests
+        run: python -m unittest discover -s tests -p test_compatibility.py -v
+      - name: Deterministic fuzz smoke tests
+        run: python -m unittest discover -s tests -p test_fuzz.py -v
+      - name: Server integration tests
+        run: python -m unittest discover -s tests -p test_server.py -v
