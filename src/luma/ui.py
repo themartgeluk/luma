@@ -117,13 +117,24 @@ class MockRenderer:
         widget=MockWidget(comp,parent);self.widgets.append(widget)
         widget.children=[self._build(child,widget) for child in comp.children]
         if comp.kind=="list_view":
-            binding=comp.props.get("binding");renderer=comp.props.get("renderer")
-            items=binding.value if isinstance(binding,State) else binding or []
-            if renderer is not None and self.interpreter:
-                widget.children.extend(self._build(self.interpreter.invoke_luma(renderer,[item]),widget) for item in items)
-            elif items:widget.children.extend(self._build(Component("label",{"value":item}),widget) for item in items)
+            binding=comp.props.get("binding");renderer=comp.props.get("renderer");filter_state=comp.props.get("filter")
+            def update(items):
+                for child in widget.children:child.destroy()
+                widget.children=[]
+                visible=list(items or [])
+                if isinstance(filter_state,State):
+                    mode=filter_state.value
+                    if mode=="active":visible=[item for item in visible if isinstance(item,dict) and not item.get("done",False)]
+                    elif mode=="completed":visible=[item for item in visible if isinstance(item,dict) and item.get("done",False)]
+                for item in visible:
+                    if renderer is not None and self.interpreter:child=self.interpreter.invoke_luma(renderer,[item])
+                    else:child=Component("label",{"value":item})
+                    widget.children.append(self._build(child,widget))
+            if isinstance(binding,State):binding.subscribe(update)
+            else:update(binding)
+            if isinstance(filter_state,State):filter_state.subscribe(lambda _v:update(binding.value if isinstance(binding,State) else binding))
         return widget
-    def find(self,kind):return [w for w in self.widgets if w.component.kind==kind]
+    def find(self,kind):return [w for w in self.widgets if w.component.kind==kind and not w.destroyed]
     def click(self,widget):
         if widget.component.callback and self.interpreter:
             try:return self.interpreter.invoke_luma(widget.component.callback,widget.component.callback_args)
