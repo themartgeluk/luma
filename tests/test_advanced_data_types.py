@@ -171,6 +171,24 @@ end
 '''
         self.assertEqual(self.execute(source),["Other"])
 
+    def test_native_compiler_rejects_match_explicitly(self):
+        from luma.compiler import compile_file, CompileError
+        from pathlib import Path
+        import tempfile
+        source='''let value = 2
+match value
+    case 2
+        say "two"
+    otherwise
+        say "other"
+end
+'''
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"main.luma"
+            path.write_text(source,encoding="utf-8")
+            with self.assertRaisesRegex(CompileError,"not yet supported"):
+                compile_file(path)
+
     def test_native_compiler_rejects_structures_explicitly(self):
         from luma.compiler import compile_file, CompileError
         from pathlib import Path
