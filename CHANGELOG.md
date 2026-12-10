@@ -1,4 +1,12 @@
-# Changelog\n\n## 0.9.0 — LUMA Engine\n\n- Added the 2D simulation core, scene/object model, delta-time loop, physics integration, overlap tests and camera coordinates.\n- Added Tk Canvas desktop renderer, cached PNG/GIF image resources, keyboard/mouse input and mock backend.\n- Added game project CLI, examples, tests and engine documentation.\n- Audio, gamepad, collision response, sprite-sheet rendering and mobile backends are not yet supported.\n
+# Changelog
+
+## 1.0.0 — LUMA Studio
+
+- Added a native PySide6 desktop IDE shell with project explorer, multi-tab editor, terminal, run/check/format/debug actions, persistent settings and documentation browser.
+- Added real subprocess integration with the existing stdio LUMA Language Server Protocol implementation.
+- Added `luma studio` and the `luma-studio` GUI entry point via the optional `studio` dependency extra.
+- The current interactive debugger is terminal-based; DAP, advanced editor interactions, structured debugger panes and release installers are not included.
+\n\n## 0.9.0 — LUMA Engine\n\n- Added the 2D simulation core, scene/object model, delta-time loop, physics integration, overlap tests and camera coordinates.\n- Added Tk Canvas desktop renderer, cached PNG/GIF image resources, keyboard/mouse input and mock backend.\n- Added game project CLI, examples, tests and engine documentation.\n- Audio, gamepad, collision response, sprite-sheet rendering and mobile backends are not yet supported.\n
 
 ## 0.8.0 — LUMA UI
 
