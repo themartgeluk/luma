@@ -14,6 +14,65 @@ class StructAndEnumTests(unittest.TestCase):
         Interpreter(output.append,source=source,filename="data-types.luma").run(program)
         return output
 
+    def test_interfaces_validate_multiple_struct_conformances(self):
+        source='''interface Drawable
+    function draw()
+    end
+end
+interface Named
+    function label() -> Text
+    end
+end
+struct Widget implements Drawable, Named
+    name: Text
+    function draw()
+        say self.name
+    end
+    function label() -> Text
+        return self.name
+    end
+end
+let widget = Widget(name = "LUMA")
+widget.draw()
+say widget.label()
+'''
+        self.assertEqual(self.execute(source),["LUMA","LUMA"])
+
+    def test_interface_missing_method_is_rejected(self):
+        source='''interface Drawable
+    function draw()
+    end
+end
+struct Empty implements Drawable
+    value: Number
+end
+'''
+        with self.assertRaisesRegex(TypeCheckError,"does not implement 'Drawable.draw'"):
+            check_program(compile_source(source,"data-types.luma"),filename="data-types.luma",source=source)
+
+    def test_interface_method_signature_must_match(self):
+        source='''interface Labelled
+    function label(prefix: Text) -> Text
+    end
+end
+struct Item implements Labelled
+    value: Text
+    function label(prefix: Number) -> Text
+        return self.value
+    end
+end
+'''
+        with self.assertRaisesRegex(TypeCheckError,"does not match parameter"):
+            check_program(compile_source(source,"data-types.luma"),filename="data-types.luma",source=source)
+
+    def test_unknown_interface_is_rejected(self):
+        source='''struct Item implements Missing
+    value: Number
+end
+'''
+        with self.assertRaisesRegex(TypeCheckError,"unknown interface"):
+            check_program(compile_source(source,"data-types.luma"),filename="data-types.luma",source=source)
+
     def test_struct_methods_use_implicit_self_and_defaults(self):
         source='''struct Counter
     value: Number
