@@ -93,7 +93,8 @@ class Parser:
     def prefix(self):
         t=self.peek()
         if self.match("MINUS","NOT"):
-            op=self.tokens[self.i-1]; return A.Unary(op.line,op.column,op.kind,self.expression(6))
+            op=self.tokens[self.i-1]
+            return A.Unary(op.line,op.column,op.kind,self.expression(3 if op.kind=="NOT" else 6))
         if self.match("NUMBER"): return A.Literal(t.line,t.column,t.value)
         if self.match("STRING"): return A.Interpolated(t.line,t.column,t.value) if "{" in t.value else A.Literal(t.line,t.column,t.value)
         if self.match("TRUE","FALSE","NIL"): return A.Literal(t.line,t.column,t.value)
