@@ -20,7 +20,7 @@ class Lexer:
             if ch in " \t\r": self.advance()
             elif ch == "\n":
                 l,c,o=self.line,self.col,self.i; self.advance(); self.add("NEWLINE","\n",l,c,o)
-            elif ch == "#":
+            elif ch == "#" or self.source.startswith("///", self.i):
                 while self.i < len(self.source) and self.source[self.i] != "\n": self.advance()
             elif ch.isdigit(): self.number()
             elif ch.isalpha() or ch == "_": self.word()
