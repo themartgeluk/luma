@@ -1,0 +1,38 @@
+# Advanced language features — Phase 14
+
+Phase 14 begins the transition from LUMA's dynamic-only type model toward explicit contracts while preserving the original syntax.
+
+## Available now
+
+- Optional annotations on `let` and `constant` declarations.
+- Optional parameter annotations and function return annotations.
+- Primitive names: `Number`, `Text`, `Boolean`, `Nil`, `Object`, `List<T>`, `Function`, and `Any`.
+- Optional types (`T?`) and unions (`A | B`).
+- Conservative inference for literals, lists, objects, unary expressions and binary expressions.
+- Source-located type diagnostics for initializers, assignments, function arguments, defaults and explicit returns.
+- Named arguments for user-defined functions, with duplicate, unknown and missing parameter checks.
+- Type checking before CLI run, check and native build.
+
+See [the type reference](types.md) for syntax and current boundaries.
+
+## Why this is incremental
+
+The current interpreter stores ordinary Python values and the compiler lowers the existing AST to a limited scalar IR. This phase deliberately introduces contracts at the shared AST/frontend boundary first. It does not change runtime value representation or claim that all types have a native layout.
+
+The Phase 13 C runtime is still an experimental standalone library. It is not linked to the compiler or interpreter, so this phase does not depend on its object ABI.
+
+## Planned language evolution
+
+1. **Type contracts:** expand inference, generic constraints, function types, aliases and flow-sensitive narrowing.
+2. **Structured values:** design structs and enums together with constructor, equality, field-layout and serialization semantics.
+3. **Behavior contracts:** add interfaces/traits after method dispatch and structural compatibility are specified.
+4. **Pattern matching:** define patterns and exhaustiveness rules over the actual enum/optional model.
+5. **Error model:** introduce typed errors and propagation after error ownership and stack traces are specified.
+6. **Async model:** define tasks, cancellation, scheduling and I/O integration before enabling `async`/ `await`.
+7. **Native parity:** lower each accepted feature through the shared IR into the native runtime, with interpreter/native conformance tests.
+
+## Not implemented yet
+
+Structs, enums, interfaces, associated enum data, match expressions/statements, generic function declarations, generic structs, closures as first-class values, map/filter/reduce, try/catch/finally, custom thrown errors, and asynchronous execution are not implemented by this increment. Their keywords/AST placeholders, where present, are not evidence of executable language support.
+
+Do not use the presence of a reserved token or AST node as a feature check. The parser, checker, interpreter, compiler and tests must all support a feature before it is considered implemented.
