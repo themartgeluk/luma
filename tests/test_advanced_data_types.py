@@ -14,6 +14,63 @@ class StructAndEnumTests(unittest.TestCase):
         Interpreter(output.append,source=source,filename="data-types.luma").run(program)
         return output
 
+    def test_throw_is_caught_and_finally_always_runs(self):
+        source='''try
+    throw "boom"
+catch error
+    say error.message
+finally
+    say "finished"
+end
+'''
+        self.assertEqual(self.execute(source),["boom","finished"])
+
+    def test_runtime_errors_are_caught_as_structured_values(self):
+        source='''try
+    say 1 / 0
+catch error
+    say error.kind
+    say error.message
+finally
+    say "cleanup"
+end
+'''
+        output=self.execute(source)
+        self.assertEqual(output[0],"RuntimeError")
+        self.assertIn("division by zero",output[1].lower())
+        self.assertEqual(output[2],"cleanup")
+
+    def test_finally_runs_after_successful_try(self):
+        source='''try
+    say "body"
+finally
+    say "finished"
+end
+'''
+        self.assertEqual(self.execute(source),["body","finished"])
+
+    def test_uncaught_throw_has_source_context(self):
+        source='''throw "not handled"
+'''
+        with self.assertRaisesRegex(RuntimeLumaError,"Uncaught error: not handled"):
+            self.execute(source)
+
+    def test_native_compiler_rejects_structured_error_handling(self):
+        from luma.compiler import compile_file, CompileError
+        from pathlib import Path
+        import tempfile
+        source='''try
+    throw "boom"
+catch error
+    say error.message
+end
+'''
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"errors.luma"
+            path.write_text(source,encoding="utf-8")
+            with self.assertRaisesRegex(CompileError,"structured error-handling"):
+                compile_file(path)
+
     def test_interfaces_validate_multiple_struct_conformances(self):
         source='''interface Drawable
     function draw()
