@@ -79,8 +79,27 @@ class Parser:
             self.expect("END")
             if not cases:self.fail("match requires at least one case",t)
             return A.Match(t.line,t.column,value,cases,otherwise)
+        if self.match("INTERFACE"):
+            name=self.expect("IDENT");methods=[]
+            self.separators()
+            while not self.at("END","EOF"):
+                if not self.at("FUNCTION"):self.fail("Interfaces may only declare function signatures")
+                method=self.statement()
+                if method.body:self.fail(f"Interface method '{method.name}' cannot contain a body",method)
+                if any(existing[0]==method.name for existing in methods):self.fail(f"Duplicate interface method '{method.name}'",method)
+                methods.append((method.name,[(param,method.param_types[index]) for index,(param,_) in enumerate(method.params)],method.return_type))
+                self.separators()
+            self.expect("END")
+            if not methods:self.fail("An interface must require at least one method",name)
+            return A.Interface(t.line,t.column,name.value,methods)
         if self.match("STRUCT"):
-            name=self.expect("IDENT")
+            name=self.expect("IDENT");interfaces=[]
+            if self.match("IMPLEMENTS"):
+                while True:
+                    interface_name=self.expect("IDENT").value
+                    if interface_name in interfaces:self.fail(f"Duplicate interface '{interface_name}'",name)
+                    interfaces.append(interface_name)
+                    if not self.match("COMMA"):break
             fields=[];methods=[]
             self.separators()
             while not self.at("END","EOF"):
@@ -99,7 +118,7 @@ class Parser:
                 self.separators()
             self.expect("END")
             if not fields and not methods:self.fail("A struct must declare at least one field or method",name)
-            return A.Struct(t.line,t.column,name.value,fields,methods)
+            return A.Struct(t.line,t.column,name.value,fields,methods,interfaces)
         if self.match("ENUM"):
             name=self.expect("IDENT")
             variants=[]
