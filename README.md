@@ -2,7 +2,7 @@
 
 **Code should read like thought.**
 
-LUMA 0.9.0 adds **LUMA Engine**, an early 2D game framework, alongside LUMA UI.
+LUMA 1.0.0 adds **LUMA Studio**, an optional native desktop IDE, alongside LUMA Engine and LUMA UI.
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
@@ -93,7 +93,20 @@ Install Python with Tcl/Tk support to run desktop windows. Linux Tkinter binding
 
 Start with the [LUMA UI introduction](docs/ui/introduction.md), [architecture](docs/ui/architecture.md), [component reference](docs/ui/components.md), and [examples](docs/ui/examples.md).
 
-## LUMA Engine\n\nLUMA Engine provides a 2D scene/object model, delta-time update loop, keyboard and mouse-button input, simple body integration, rectangle/circle overlap queries, camera offsets, cached PNG/GIF image resources and a Tk Canvas renderer. It uses the existing LUMA interpreter and includes a headless mock backend.\n\n```bash\nluma game init my-game\ncd my-game\nluma game dev\nluma game build\n```\n\nExamples: `examples/games/platformer`, `examples/games/top-down`, and `examples/games/arcade-shooter`. Audio, gamepad, collision response, sprite-sheet rendering, hot reload, mobile renderers and native installers are not implemented yet. See [the LUMA Engine guide](docs/game/introduction.md).\n\n## LUMA Web
+## LUMA Engine\n\nLUMA Engine provides a 2D scene/object model, delta-time update loop, keyboard and mouse-button input, simple body integration, rectangle/circle overlap queries, camera offsets, cached PNG/GIF image resources and a Tk Canvas renderer. It uses the existing LUMA interpreter and includes a headless mock backend.\n\n```bash\nluma game init my-game\ncd my-game\nluma game dev\nluma game build\n```\n\nExamples: `examples/games/platformer`, `examples/games/top-down`, and `examples/games/arcade-shooter`. Audio, gamepad, collision response, sprite-sheet rendering, hot reload, mobile renderers and native installers are not implemented yet. See [the LUMA Engine guide](docs/game/introduction.md).\n\n## LUMA Studio
+
+Install the optional desktop dependency and launch the native IDE:
+
+```bash
+pip install -e ".[studio]"
+luma studio
+# or launch the GUI entry point:
+luma-studio
+```
+
+Studio reuses the LUMA interpreter, CLI and actual stdio Language Server. It includes a project explorer, multi-tab editor, terminal, run/check/format/debug commands, settings and a repository documentation browser. It requires LUMA to be installed separately. Debugging uses the existing interactive terminal debugger; this is not yet a DAP integration. Read [studio/README.md](studio/README.md) for precise capabilities and limitations.
+
+## LUMA Web
 
 LUMA Web is the native server-rendered web framework shipped with LUMA. Create a project with `luma web init my-site`, then run `luma web dev`. Pages are LUMA functions that return safe HTML element trees; routes, JSON APIs, middleware, CSS helpers, SQLite tables, CSRF-protected forms, static assets and production builds are provided by the runtime. See [the LUMA Web guide](docs/web/overview.md).
 
@@ -111,7 +124,7 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 
 ## Developer tools
 
-LUMA 0.8.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).
+LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).
 
 ## Documentation
 
