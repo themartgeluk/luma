@@ -145,7 +145,7 @@ def compile_file(source_path,output=None,mode="debug",target="native"):
     except LumaError:raise
     from . import ast_nodes as A
     def has_unsupported(node):
-        if isinstance(node,(A.Struct,A.Enum,A.Match)):return True
+        if isinstance(node,(A.Struct,A.Enum,A.Match,A.TryCatch,A.Throw)):return True
         if isinstance(node,A.Export):return has_unsupported(node.statement)
         if isinstance(node,A.If):
             return any(has_unsupported(child) for _,body in node.branches for child in body) or any(has_unsupported(child) for child in node.otherwise)
@@ -161,7 +161,7 @@ def compile_file(source_path,output=None,mode="debug",target="native"):
     if any(has_generic_function(node) for node in program.statements):
         raise CompileError(f"{path}: native compiler: generic functions are not yet supported; run with the interpreter instead.")
     if any(has_unsupported(node) for node in program.statements):
-        raise CompileError(f"{path}: native compiler: struct, enum, and match features are not yet supported; run with the interpreter instead.")
+        raise CompileError(f"{path}: native compiler: struct, enum, match, and structured error-handling features are not yet supported; run with the interpreter instead.")
     module=optimize(lower_program(program,path.stem,str(path)),mode)
     generated=CBackend(module,debug=(mode=="debug")).generate()
     compiler=find_c_compiler();suffix=".exe" if os.name=="nt" else ""
