@@ -107,6 +107,11 @@ class Parser:
             self.expect("END")
             if not variants:self.fail("An enum must declare at least one variant",name)
             return A.Enum(t.line,t.column,name.value,variants)
+        if self.match("TYPE"):
+            name=self.expect("IDENT").value
+            self.expect("EQUAL")
+            target=self.parse_type()
+            return A.TypeAlias(t.line,t.column,name,target)
         if self.match("LET","CONSTANT"):
             is_constant=t.kind=="CONSTANT"
             n=self.expect("IDENT");annotation=self.parse_type() if self.match("COLON") else None
@@ -124,7 +129,15 @@ class Parser:
                 else:other=self.block(("END",));break
             self.expect("END");return A.If(t.line,t.column,branches,other)
         if self.match("FUNCTION"):
-            name=self.expect("IDENT");self.expect("LPAREN");params=[];param_types=[];saw_default=False
+            name=self.expect("IDENT");generic_params=[]
+            if self.match("LT"):
+                while True:
+                    parameter=self.expect("IDENT").value
+                    if parameter in generic_params:self.fail(f"Duplicate generic parameter '{parameter}'",name)
+                    generic_params.append(parameter)
+                    if not self.match("COMMA"):break
+                self.expect("GT")
+            self.expect("LPAREN");params=[];param_types=[];saw_default=False
             if not self.at("RPAREN"):
                 while True:
                     p=self.expect("IDENT");ptype=self.parse_type() if self.match("COLON") else None
@@ -136,7 +149,7 @@ class Parser:
             self.expect("RPAREN")
             return_type=self.parse_type() if self.match("ARROW") else None
             body=self.block(("END",));self.expect("END")
-            return A.Function(t.line,t.column,name.value,params,body,param_types,return_type)
+            return A.Function(t.line,t.column,name.value,params,body,param_types,return_type,generic_params)
         if self.match("RETURN"):
             value=None if self.at("NEWLINE","END","EOF") else self.expression();return A.Return(t.line,t.column,value)
         if self.match("REPEAT"):
