@@ -80,6 +80,22 @@ class LumaServerApp:
         return ServerResponse(data, 200, {"Cache-Control": "public, max-age=3600"},
                               kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
 
+    def _finish(self, response, request_id):
+        response.headers.setdefault("X-Request-ID", request_id)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if isinstance(response.body, (dict, list)):
+            response.body = json.dumps(response.body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            response.content_type = "application/json; charset=utf-8"
+        elif isinstance(response.body, bytes):
+            pass
+        else:
+            response.body = str(response.body if response.body is not None else "").encode("utf-8")
+            if response.content_type == "application/json; charset=utf-8":
+                response.content_type = "text/plain; charset=utf-8"
+        return response
+
     def dispatch(self, method, target, headers=None, body=b""):
         method = method.upper()
         headers = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
@@ -92,23 +108,23 @@ class LumaServerApp:
         try:
             if method not in METHODS:
                 response = ServerResponse({"error": "Method not allowed"}, 405, {"Allow": ", ".join(sorted(METHODS))})
-                return response
+                return self._finish(response, request_id)
             if len(body) > self.max_body:
                 response = ServerResponse({"error": "Request body too large"}, 413)
-                return response
+                return self._finish(response, request_id)
             parsed = urllib.parse.urlsplit(target)
             path = urllib.parse.unquote(parsed.path)
             if "\x00" in path:
                 response = ServerResponse({"error": "Invalid path"}, 400)
-                return response
+                return self._finish(response, request_id)
             if path == "/health":
                 response = ServerResponse({"status": "ok"}, 200, {"Cache-Control": "no-store"})
-                return response
+                return self._finish(response, request_id)
             if method in {"GET", "HEAD"}:
                 static = self._static(path)
                 if static is not None:
                     response = static
-                    return response
+                    return self._finish(response, request_id)
             query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             ctype = headers.get("content-type", "").split(";", 1)[0].strip().lower()
             payload, form = None, {}
@@ -122,10 +138,10 @@ class LumaServerApp:
                     elif ctype == "text/plain": payload = body.decode("utf-8")
                     else:
                         response = ServerResponse({"error": "Unsupported media type"}, 415)
-                        return response
+                        return self._finish(response, request_id)
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                     response = ServerResponse({"error": "Malformed request body"}, 400)
-                    return response
+                    return self._finish(response, request_id)
             cookies = {}
             for pair in headers.get("cookie", "").split(";"):
                 if "=" in pair:
@@ -145,7 +161,7 @@ class LumaServerApp:
                 if method == "OPTIONS" and allow:
                     response = ServerResponse("", 204, {"Allow": ", ".join(allow + ["OPTIONS"])})
                 else: response = ServerResponse({"error": "Not found"}, 404)
-                return response
+                return self._finish(response, request_id)
             request = {
                 "id": request_id, "method": method, "path": path, "params": params,
                 "query": {k: v[-1] for k, v in query.items()}, "query_all": query,
@@ -183,7 +199,7 @@ class LumaServerApp:
             if response.content_type == "application/json; charset=utf-8":
                 response.content_type = "text/plain; charset=utf-8"
         response.body = data
-        return response
+        return self._finish(response, request_id)
 
 class _HTTPServer(ThreadingHTTPServer):
     daemon_threads = True
