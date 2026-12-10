@@ -140,6 +140,7 @@ class TryCatch(Node):
     error_name: str = "error"
     catcher: list[Node] = field(default_factory=list)
     finalizer: list[Node] = field(default_factory=list)
+    has_catch: bool = False
 @dataclass(slots=True)
 class Throw(Node):
     value: Node | None = None
