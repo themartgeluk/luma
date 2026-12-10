@@ -66,6 +66,16 @@ let user = {call}
             with self.assertRaises(TypeCheckError):
                 check_program(compile_source(source),filename="data-types.luma",source=source)
 
+    def test_struct_field_assignment_type_is_checked(self):
+        source='''struct Counter
+    value: Number
+end
+let counter = Counter(value = 1)
+set counter.value = "two"
+'''
+        with self.assertRaises(TypeCheckError):
+            check_program(compile_source(source),filename="data-types.luma",source=source)
+
     def test_enum_values_and_comparison(self):
         source='''enum Status
     waiting
