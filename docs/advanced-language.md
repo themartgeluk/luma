@@ -15,6 +15,28 @@ Phase 14 begins the transition from LUMA's dynamic-only type model toward explic
 
 See [the type reference](types.md) for syntax and current boundaries.
 
+## Structured values available in this increment
+
+Structs and simple enums are executable in the interpreter. Structs declare typed fields and are constructed with named or positional values. Enum variants are payload-free singleton values and can be compared for equality. Field reads and writes are supported. Methods, visibility modifiers, associated enum data and pattern matching are not included yet.
+
+```luma
+struct User
+    name: Text
+    age: Number
+end
+
+enum Status
+    waiting
+    running
+    completed
+end
+
+let user = User(name = "Mart", age = 16)
+let state = Status.running
+say user.name
+say state
+```
+
 ## Why this is incremental
 
 The current interpreter stores ordinary Python values and the compiler lowers the existing AST to a limited scalar IR. This phase deliberately introduces contracts at the shared AST/frontend boundary first. It does not change runtime value representation or claim that all types have a native layout.
@@ -33,6 +55,6 @@ The Phase 13 C runtime is still an experimental standalone library. It is not li
 
 ## Not implemented yet
 
-Structs, enums, interfaces, associated enum data, match expressions/statements, generic function declarations, generic structs, closures as first-class values, map/filter/reduce, try/catch/finally, custom thrown errors, and asynchronous execution are not implemented by this increment. Their keywords/AST placeholders, where present, are not evidence of executable language support.
+Interfaces, associated enum data, match expressions/statements, generic function declarations, generic structs, methods, visibility modifiers, closures as first-class values, map/filter/reduce, try/catch/finally, custom thrown errors, and asynchronous execution are not implemented by this increment. Their keywords/AST placeholders, where present, are not evidence of executable language support.
 
 Do not use the presence of a reserved token or AST node as a feature check. The parser, checker, interpreter, compiler and tests must all support a feature before it is considered implemented.
