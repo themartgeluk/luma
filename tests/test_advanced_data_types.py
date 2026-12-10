@@ -40,6 +40,16 @@ end
         self.assertIn("division by zero",output[1].lower())
         self.assertEqual(output[2],"cleanup")
 
+    def test_empty_catch_still_handles_thrown_values(self):
+        source='''try
+    throw "ignored"
+catch error
+finally
+    say "finished"
+end
+'''
+        self.assertEqual(self.execute(source),["finished"])
+
     def test_finally_runs_after_successful_try(self):
         source='''try
     say "body"
