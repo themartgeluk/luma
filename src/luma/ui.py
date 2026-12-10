@@ -153,7 +153,9 @@ class TkRenderer:
             except Exception as exc:self._error(exc)
         return run
     def render(self,spec):
-        tk=self.tk;self.root=tk.Tk();p=spec.props
+        tk=self.tk;p=spec.props
+        try:self.root=tk.Tk()
+        except tk.TclError as exc:raise UIError(f"cannot open a desktop window: {exc}") from exc
         self.root.title(str(p.get("title","LUMA application")))
         self.root.geometry(f'{int(p.get("width",900))}x{int(p.get("height",640))}')
         self.root.minsize(int(p.get("min_width",320)),int(p.get("min_height",240)))
@@ -269,7 +271,7 @@ class UIRuntime:
         self.interpreter=interpreter;self.root_path=Path(root_path).resolve();self.backend=backend;self.dev=dev;self.last_renderer=None;self._install()
     def _install_one(self,name,fn,minimum,maximum=None):self.interpreter.globals.define(name,_native(name,fn,minimum,maximum),True)
     def _install(self):
-        names=("window","column","row","container","card","scroll","navbar","menu","menu_item","tabs","dialog","list_view","table","text","heading","icon","image","button","text_input","password_input","checkbox","slider","radio_group","dropdown","progress","spacer")
+        names=("window","column","row","container","card","scroll","navbar","menu","menu_item","tabs","dialog","list_view","table","label","heading","icon","image","button","text_input","password_input","checkbox","slider","radio_group","dropdown","progress","spacer")
         for name in names:self._install_one(name,lambda *args,_name=name:component(_name,*args),0,None)
         self._install_one("state",lambda value:State(value),1,1)
         self._install_one("storage",lambda path:PersistentStore(self.root_path,path),1,1)
