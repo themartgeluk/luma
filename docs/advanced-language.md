@@ -37,6 +37,30 @@ say user.name
 say state
 ```
 
+## Pattern matching available in this increment
+
+`match` statements support literal patterns, qualified enum variants, wildcard `_`, and an optional `otherwise` block. Enum matches without a wildcard or fallback must cover every declared variant.
+
+```luma
+enum Status
+    waiting
+    running
+    completed
+end
+
+let current = Status.running
+match current
+    case Status.waiting
+        say "Waiting..."
+    case Status.running
+        say "Running..."
+    case Status.completed
+        say "Finished!"
+end
+```
+
+Type checking rejects unknown variants, incompatible pattern types, duplicate enum cases, and non-exhaustive enum matches. Destructuring, type patterns, optional-value patterns and match expressions are not implemented yet. The native compiler rejects match statements explicitly.
+
 ## Why this is incremental
 
 The current interpreter stores ordinary Python values and the compiler lowers the existing AST to a limited scalar IR. This phase deliberately introduces contracts at the shared AST/frontend boundary first. It does not change runtime value representation or claim that all types have a native layout.
