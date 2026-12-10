@@ -1,0 +1,3 @@
+let language = "LUMA"
+let year = 2026
+say "{language} — {year}"
