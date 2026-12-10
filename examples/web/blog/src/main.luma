@@ -1,0 +1,23 @@
+function home(request)
+    let database = sqlite("data/blog.db")
+    let posts = database.table("posts")
+    posts.create({title: "TEXT", body: "TEXT"})
+    if posts.count() == 0
+        posts.insert({title: "Hello SQLite", body: "This post is stored in a local SQLite database."})
+        posts.insert({title: "Built with LUMA", body: "Routes, templates and database access all use LUMA functions."})
+    end
+    let entries = posts.all()
+    let cards = [element("h1", {}, ["LUMA Journal"])]
+    let index = 0
+    while index < entries.length
+        let post = entries[index]
+        cards.add(element("article", {class: "post"}, [element("h2", {}, [post.title]), element("p", {}, [post.body])]))
+        set index += 1
+    end
+    return page("LUMA Journal", element("main", {class: "blog"}, cards))
+end
+
+route("/", home)
+style("body", {fontFamily: "Georgia, serif", background: "#f5f2eb", color: "#262626"})
+style(".blog", {maxWidth: "48rem", margin: "3rem auto", padding: "1.5rem"})
+style(".post", {padding: "1rem 0", borderBottom: "1px solid #d6d3d1"})

@@ -1,0 +1,6 @@
+[project]
+name = "luma-interactive"
+version = "1.0.0"
+description = "Forms and JSON API built with LUMA Web"
+entry-point = "src/main.luma"
+requires-luma = ">=0.5.0"

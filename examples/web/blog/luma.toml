@@ -1,0 +1,6 @@
+[project]
+name = "luma-blog"
+version = "1.0.0"
+description = "SQLite-backed LUMA Web blog"
+entry-point = "src/main.luma"
+requires-luma = ">=0.5.0"

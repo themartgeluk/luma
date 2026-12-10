@@ -75,6 +75,18 @@ end
 - `luma check file.luma` — tokenize and parse without running.
 - `luma version` or `luma --version` — show the runtime version.
 
+## LUMA Web
+
+LUMA Web is the native server-rendered web framework shipped with LUMA. Create a project with `luma web init my-site`, then run `luma web dev`. Pages are LUMA functions that return safe HTML element trees; routes, JSON APIs, middleware, CSS helpers, SQLite tables, CSRF-protected forms, static assets and production builds are provided by the runtime. See [the LUMA Web guide](docs/web/overview.md).
+
+```bash
+luma web init my-site
+cd my-site
+luma web dev
+luma web build
+luma web start
+```
+
 ## Packages with LPM
 
 LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add dependencies under `[dependencies]`, and run `lpm install`. Exact resolved versions and SHA-256 hashes are recorded in `luma.lock`; installed source packages live in `.luma/packages/`. See [the package manager guide](docs/package-manager.md). The default public registry endpoint is not yet hosted; use a compatible local or configured registry until a service is deployed.
@@ -97,10 +109,18 @@ LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add depen
 - [Registry protocol](docs/registry.md)
 - [Dependency management](docs/dependency-management.md)
 - [Security](docs/security.md)
+- [LUMA Web overview](docs/web/overview.md)
+- [LUMA Web getting started](docs/web/getting-started.md)
+- [Templates and components](docs/web/templates.md)
+- [Styling](docs/web/styling.md)
+- [Routing](docs/web/routing.md)
+- [Backend](docs/web/backend.md)
+- [Database](docs/web/database.md)
+- [Deployment](docs/web/deployment.md)
 
 ## Project status
 
-LUMA 0.4.0 adds LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
+LUMA 0.5.0 adds LUMA Web, a native server-rendered web framework with routing, backend handlers, SQLite, safe templates and production builds, alongside LPM package management on top of cached project modules, explicit exports, imports, and a built-in standard library. It remains an interpreter milestone, not a native compiler. The test suite covers the implemented language surface. See the documentation for precise behavior and current limits.
 
 ## License
 

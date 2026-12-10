@@ -1,0 +1,20 @@
+function Greeting(name)
+    return element("p", {class: "muted"}, ["Thanks for visiting, {name}."])
+end
+
+function home(request)
+    return page("Alex Morgan — Portfolio", element("main", {class: "shell"}, [element("nav", {}, [element("a", {href: "/"}, ["AM"]), element("a", {href: "/about"}, ["About"])]), element("section", {class: "hero"}, [element("p", {class: "eyebrow"}, ["DESIGNER · DEVELOPER"]), element("h1", {}, ["Building thoughtful digital experiences."]), element("p", {}, ["I turn complex ideas into useful, clear products."]), element("a", {class: "button", href: "/about"}, ["Explore my work"])]), Greeting("there")]))
+end
+
+function about(request)
+    return page("About", element("main", {class: "shell"}, [element("h1", {}, ["About Alex"]), element("p", {}, ["A portfolio site rendered by LUMA Web."]), element("a", {href: "/"}, ["Back home"])]))
+end
+
+route("/", home)
+route("/about", about)
+style("body", {margin: "0", background: "#0b1020", color: "#f8fafc", fontFamily: "system-ui"})
+style(".shell", {maxWidth: "60rem", margin: "0 auto", padding: "2rem"})
+style(".hero", {padding: "7rem 0", maxWidth: "45rem"})
+style(".hero h1", {fontSize: "clamp(2.5rem, 8vw, 5rem)", lineHeight: "1.02"})
+style(".eyebrow, .muted", {color: "#94a3b8"})
+style(".button", {display: "inline-block", padding: "0.8rem 1rem", background: "#f97316", color: "#111827", borderRadius: "8px", textDecoration: "none"})

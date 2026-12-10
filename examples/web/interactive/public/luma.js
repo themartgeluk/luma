@@ -1,0 +1,1 @@
+window.interactiveApp = true;

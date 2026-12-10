@@ -12,6 +12,11 @@ def compile_source(source: str, filename: str = "<source>"):
     return parse(lex(source, filename), source, filename)
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "web":
+        from .web import main as web_main
+        return web_main(argv[1:])
     parser=argparse.ArgumentParser(prog="luma",description="LUMA — Code should read like thought.")
     parser.add_argument("command_or_file",nargs="?")
     parser.add_argument("file",nargs="?")

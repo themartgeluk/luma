@@ -257,6 +257,9 @@ class Interpreter:
             fn,lo,hi=methods[name];return BoundMethod(name,obj,fn,lo,hi)
         if isinstance(obj,str) and name in ("upper","lower","trim","contains","replace"):
             fn,lo,hi=methods[name];return BoundMethod(name,obj,fn,lo,hi)
+        if hasattr(obj,"luma_property"):
+            try:return obj.luma_property(name)
+            except AttributeError:pass
         self.error(f"Type {self.type_name(obj)} has no property or method '{name}'",n)
     def assign_target(self,target,op,value,n):
         old=None

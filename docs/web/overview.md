@@ -1,0 +1,30 @@
+# LUMA Web overview
+
+LUMA Web is the official server-rendered web framework shipped with LUMA 0.5.0. It uses the existing LUMA parser, interpreter, module loader and package manager. It does not introduce a second language or pretend that server-side LUMA executes in a browser.
+
+## Architecture
+
+- LUMA source declares route handlers as ordinary LUMA functions.
+- The web runtime registers native functions such as route, page, element, api, style, sqlite and csrf in the application's interpreter.
+- A threaded Python HTTP server adapts HTTP requests into LUMA request objects and invokes registered LUMA functions.
+- HTML is generated from element trees; text and attribute values are escaped.
+- Browser JavaScript is a separate small runtime exposed as window.luma.fetch. It never evaluates LUMA source.
+- SQLite is accessed through native adapters. Values are bound as SQL parameters.
+
+## Project structure
+
+    my-site/
+      luma.toml
+      luma.lock
+      src/main.luma
+      src/routes/
+      src/components/
+      src/styles/
+      public/
+      tests/
+
+The first release uses a single application entry file. Additional modules can be imported with the existing LUMA module system.
+
+## Current boundaries
+
+The initial release is server-rendered. It supports reusable components as LUMA functions returning element trees, dynamic content through normal LUMA expressions and loops, CSS helpers, forms and JSON endpoints. It does not compile arbitrary LUMA functions into browser JavaScript, hydrate component state, or implement a virtual DOM. Use browser JavaScript for client-only behavior and call APIs through window.luma.fetch.

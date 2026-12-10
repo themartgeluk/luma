@@ -1,0 +1,329 @@
+from __future__ import annotations
+import argparse, html, json, mimetypes, re, secrets, shutil, sqlite3, threading, time, urllib.parse
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from .runtime import NativeFunction
+
+MAX_BODY = 1_048_576
+IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+TAG = re.compile(r"^[A-Za-z][A-Za-z0-9:-]*$")
+@dataclass
+class Element:
+    tag: str
+    attrs: dict = field(default_factory=dict)
+    children: list = field(default_factory=list)
+@dataclass
+class Page:
+    title: str
+    body: Any
+@dataclass
+class Response:
+    body: Any = ""
+    status: int = 200
+    headers: dict = field(default_factory=dict)
+    content_type: str = "text/html; charset=utf-8"
+@dataclass
+class Route:
+    path: str
+    method: str
+    handler: Any
+    pattern: Any
+    api: bool = False
+
+def element(tag, attrs=None, children=None):
+    if not isinstance(tag, str) or not TAG.fullmatch(tag): raise ValueError("invalid HTML tag")
+    attrs = attrs or {}
+    if not isinstance(attrs, dict): raise ValueError("attributes must be an object")
+    for key in attrs:
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_.:-]*", key) or key.lower().startswith("on"):
+            raise ValueError("invalid or unsafe HTML attribute")
+    kids = [] if children is None else children if isinstance(children, list) else [children]
+    return Element(tag, dict(attrs), kids)
+
+def render(value):
+    if value is None or value is False: return ""
+    if isinstance(value, Element):
+        attrs=[]
+        for key,val in value.attrs.items():
+            if val is None or val is False: continue
+            key = "class" if key == "className" else key
+            if val is True: attrs.append(key)
+            else: attrs.append(f'{key}="{html.escape(str(val), quote=True)}"')
+        opening="<"+value.tag+(" "+" ".join(attrs) if attrs else "")+">"
+        if value.tag.lower() in {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}: return opening
+        return opening+"".join(render(x) for x in value.children)+f"</{value.tag}>"
+    if isinstance(value,(list,tuple)): return "".join(render(x) for x in value)
+    return html.escape(str(value), quote=False)
+
+def make_route(path):
+    if not isinstance(path,str) or not path.startswith("/") or "\x00" in path: raise ValueError("routes must be absolute paths")
+    names=[]; pieces=[]
+    for part in path.strip("/").split("/") if path!="/" else []:
+        if part.startswith("{") and part.endswith("}"):
+            name=part[1:-1]
+            if not IDENT.fullmatch(name): raise ValueError("invalid route parameter")
+            names.append(name); pieces.append(f"(?P<{name}>[^/]+)")
+        else: pieces.append(re.escape(part))
+    return re.compile("^/"+"/".join(pieces)+"/?$"),names
+
+def css_object(selector, values):
+    if not re.fullmatch(r"[A-Za-z0-9_#.*\-\[\]=\"' :>+~(),]+",selector): raise ValueError("invalid CSS selector")
+    parts=[]
+    for key,value in values.items():
+        prop=re.sub(r"(?<!^)([A-Z])",r"-\1",str(key)).lower()
+        if not re.fullmatch(r"--[A-Za-z0-9_-]+|[a-z][a-z0-9-]*",prop): raise ValueError("invalid CSS property")
+        text=str(value).strip()
+        if any(x in text.lower() for x in ("</style","javascript:","expression(")): raise ValueError("unsafe CSS value")
+        parts.append(f"{prop}: {text};")
+    return selector+" {\n  "+"\n  ".join(parts)+"\n}"
+
+class Database:
+    def __init__(self,path,root):
+        self.path=(root/str(path)).resolve()
+        try: self.path.relative_to(root.resolve())
+        except ValueError: raise ValueError("database path must stay inside the project")
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+    def connect(self):
+        db=sqlite3.connect(self.path,timeout=10); db.row_factory=sqlite3.Row; return db
+    def luma_property(self,name):
+        if name=="table": return NativeFunction("database.table",self.table,1,1)
+        if name=="execute": return NativeFunction("database.execute",self.execute,1,2)
+        raise AttributeError(name)
+    def table(self,name):
+        if not isinstance(name,str) or not IDENT.fullmatch(name): raise ValueError("invalid table name")
+        return Table(self,name)
+    def execute(self,sql,params=None):
+        if not isinstance(sql,str) or not sql.strip(): raise ValueError("SQL must be non-empty")
+        with self.connect() as db:
+            cur=db.execute(sql,tuple(params or []))
+            return {"rows":[dict(x) for x in cur.fetchall()] if cur.description else [],"rowcount":cur.rowcount,"lastrowid":cur.lastrowid}
+
+class Table:
+    def __init__(self,db,name): self.db,self.name=db,name
+    def luma_property(self,name):
+        methods={"create":(self.create,1,1),"insert":(self.insert,1,1),"all":(self.all,0,0),"find":(self.find,2,2),"delete":(self.delete,1,1),"count":(self.count,0,0)}
+        if name not in methods: raise AttributeError(name)
+        fn,lo,hi=methods[name]; return NativeFunction("table."+name,fn,lo,hi)
+    def create(self,columns):
+        if not isinstance(columns,dict) or not columns: raise ValueError("create expects column definitions")
+        parts=[]
+        for name,kind in columns.items():
+            if not IDENT.fullmatch(str(name)): raise ValueError("invalid column name")
+            kind=str(kind).upper()
+            if kind not in {"TEXT","INTEGER","REAL","BLOB"}: raise ValueError("unsupported SQLite type")
+            parts.append(f'"{name}" {kind}')
+        with self.db.connect() as con: con.execute(f'CREATE TABLE IF NOT EXISTS "{self.name}" ({", ".join(parts)})')
+        return self
+    def insert(self,values):
+        if not isinstance(values,dict) or not values: raise ValueError("insert expects a non-empty object")
+        keys=list(values)
+        if any(not IDENT.fullmatch(str(k)) for k in keys): raise ValueError("invalid column name")
+        cols=", ".join(f'"{k}"' for k in keys); marks=", ".join("?" for _ in keys)
+        with self.db.connect() as con: return con.execute(f'INSERT INTO "{self.name}" ({cols}) VALUES ({marks})',tuple(values[k] for k in keys)).lastrowid
+    def all(self):
+        with self.db.connect() as con: return [dict(x) for x in con.execute(f'SELECT * FROM "{self.name}" ORDER BY rowid DESC').fetchall()]
+    def find(self,column,value):
+        if not IDENT.fullmatch(str(column)): raise ValueError("invalid column name")
+        with self.db.connect() as con:
+            row=con.execute(f'SELECT * FROM "{self.name}" WHERE "{column}" = ? LIMIT 1',(value,)).fetchone()
+            return dict(row) if row else None
+    def delete(self,rowid):
+        with self.db.connect() as con: return con.execute(f'DELETE FROM "{self.name}" WHERE rowid = ?',(rowid,)).rowcount
+    def count(self):
+        with self.db.connect() as con: return con.execute(f'SELECT COUNT(*) FROM "{self.name}"').fetchone()[0]
+
+class LumaWebApp:
+    def __init__(self,root,entry="src/main.luma",dev=False):
+        self.root=Path(root).resolve(); self.entry=entry; self.dev=dev
+        self.routes=[]; self.middleware=[]; self.styles=[]; self._csrf=threading.local(); self._lock=threading.RLock(); self.stamp=0
+        self.reload()
+    def reload(self):
+        from .cli import compile_source
+        from .interpreter import Interpreter
+        path=(self.root/self.entry).resolve()
+        try: path.relative_to(self.root)
+        except ValueError: raise ValueError("entry point must be inside project root")
+        source=path.read_text(encoding="utf-8"); interp=Interpreter(source=source,filename=str(path))
+        self.routes=[]; self.middleware=[]; self.styles=[]
+        def add_route(path,handler,method="GET",is_api=False):
+            pattern,names=make_route(path); method=str(method).upper()
+            if method not in {"GET","POST","PUT","PATCH","DELETE"}: raise ValueError("unsupported HTTP method")
+            if any(r.path==path and r.method==method for r in self.routes): raise ValueError("duplicate route")
+            self.routes.append(Route(path,method,handler,pattern,is_api))
+        def page(title,body): return Page(str(title),body)
+        def api(path,method,handler): return add_route(path,handler,method,True)
+        def style(selector,values): self.styles.append(css_object(str(selector),values))
+        def css(text):
+            if not isinstance(text,str) or "</style" in text.lower(): raise ValueError("unsafe CSS")
+            self.styles.append(text)
+        def redirect(path,status=303):
+            if not str(path).startswith("/") or str(path).startswith("//"): raise ValueError("redirect must be local")
+            return Response("",int(status),{"Location":str(path)})
+        def json_response(data,status=200):
+            return Response(json.dumps(data,ensure_ascii=False),int(status),{},"application/json; charset=utf-8")
+        def make_response(body="",status=200,headers=None,content_type="text/html; charset=utf-8"):
+            return Response(body,int(status),dict(headers or {}),str(content_type))
+        def csrf():
+            return element("input",{"type":"hidden","name":"csrf_token","value":getattr(self._csrf,"token","")})
+        builtins={
+            "route":NativeFunction("route",lambda path,*args:add_route(path,args[-1],args[0] if len(args)==2 else "GET"),2,3),
+            "api":NativeFunction("api",api,3,3),"page":NativeFunction("page",page,2,2),
+            "element":NativeFunction("element",element,1,3),"style":NativeFunction("style",style,2,2),
+            "css":NativeFunction("css",css,1,1),"redirect":NativeFunction("redirect",redirect,1,2),
+            "json":NativeFunction("json",json_response,1,2),"respond":NativeFunction("respond",make_response,0,4),
+            "middleware":NativeFunction("middleware",lambda fn:self.middleware.append(fn),1,1),
+            "sqlite":NativeFunction("sqlite",lambda path:Database(path,self.root),1,1),
+            "csrf":NativeFunction("csrf",csrf,0,0)}
+        for name,value in builtins.items(): interp.globals.define(name,value,True)
+        interp.run(compile_source(source,str(path)))
+        self.interpreter=interp; self.stamp=path.stat().st_mtime_ns
+    def fresh(self):
+        if self.dev:
+            path=self.root/self.entry
+            try: stamp=path.stat().st_mtime_ns
+            except OSError: return
+            if stamp!=self.stamp:
+                with self._lock:
+                    if stamp!=self.stamp: self.reload()
+    def static(self,path):
+        base=(self.root/"public").resolve(); target=(base/path.lstrip("/")).resolve()
+        try: target.relative_to(base)
+        except ValueError: return Response("Not found",404)
+        if not target.is_file(): return None
+        data=target.read_bytes(); kind=mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        if kind.startswith("text/") or kind in {"application/javascript","application/json"}:
+            return Response(data.decode("utf-8",errors="replace"),200,{"Cache-Control":"public, max-age=3600"},kind+"; charset=utf-8")
+        return Response(data,200,{"Cache-Control":"public, max-age=3600"},kind)
+    def dispatch(self,method,target,headers,body):
+        self.fresh(); parsed=urllib.parse.urlsplit(target); path=urllib.parse.unquote(parsed.path)
+        if path=="/__luma/client.js": return Response(CLIENT_JS,200,{},"application/javascript; charset=utf-8")
+        if path=="/__luma/reload": return Response(str(self.stamp),200,{"Cache-Control":"no-store"},"text/plain; charset=utf-8")
+        if path.startswith("/__luma/"): return Response("Not found",404)
+        static=self.static(path)
+        if static is not None: return static
+        if len(body)>MAX_BODY: return Response("Request body too large",413)
+        query=urllib.parse.parse_qs(parsed.query,keep_blank_values=True); form={}; payload=None
+        ctype=headers.get("Content-Type","").split(";")[0].lower()
+        try:
+            if body and ctype=="application/json":
+                payload=json.loads(body.decode("utf-8"))
+                if not isinstance(payload,(dict,list)): return Response("JSON body must be an object or array",400)
+            elif body and ctype=="application/x-www-form-urlencoded":
+                form={k:v[-1] for k,v in urllib.parse.parse_qs(body.decode("utf-8"),keep_blank_values=True).items()}
+            elif body: return Response("Unsupported request content type",415)
+        except (UnicodeDecodeError,json.JSONDecodeError): return Response("Invalid request body",400)
+        cookies={}
+        for pair in headers.get("Cookie","").split(";"):
+            if "=" in pair:
+                k,v=pair.strip().split("=",1); cookies[k]=v
+        token=cookies.get("luma_csrf")
+        if method in {"POST","PUT","PATCH","DELETE"}:
+            supplied=headers.get("X-CSRF-Token") or form.get("csrf_token")
+            if not token or not supplied or not secrets.compare_digest(token,supplied): return Response("CSRF validation failed",403)
+        if method=="GET" and not token: token=secrets.token_urlsafe(24)
+        self._csrf.token=token or ""
+        matched=None; params={}
+        for route in self.routes:
+            if route.method==method:
+                m=route.pattern.fullmatch(path)
+                if m: matched=route; params={k:urllib.parse.unquote(v) for k,v in m.groupdict().items()}; break
+        if matched is None: return Response("Not found",404)
+        request={"method":method,"path":path,"params":params,"query":{k:v[-1] for k,v in query.items()},
+                 "headers":headers,"cookies":cookies,"form":form,"json":payload}
+        try:
+            for fn in self.middleware:
+                result=self.interpreter.invoke_luma(fn,[request])
+                if isinstance(result,Response): return result
+            result=self.interpreter.invoke_luma(matched.handler,[request])
+            if isinstance(result,Page):
+                body_html="".join(self.styles)
+                body_html=("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                    f"<title>{html.escape(result.title)}</title><style>{body_html}</style></head><body>{render(result.body)}"
+                    '<script src="/__luma/client.js" defer></script><script src="/luma.js" defer></script></body></html>')
+                result=Response(body_html)
+            elif not isinstance(result,Response):
+                result=Response(json.dumps(result,ensure_ascii=False) if matched.api else render(result),200,{},"application/json; charset=utf-8" if matched.api else "text/html; charset=utf-8")
+            if token and method=="GET": result.headers.setdefault("Set-Cookie",f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly")
+            return result
+        except Exception as exc:
+            return Response("Internal Server Error" if not self.dev else "Internal Server Error: "+str(exc),500)
+
+CLIENT_JS = r"""(()=>{window.luma={fetch:(url,options={})=>fetch(url,{credentials:"same-origin",...options})};if(document.currentScript&&document.currentScript.src.includes("/__luma/")){let last="";setInterval(async()=>{try{let r=await fetch("/__luma/reload",{cache:"no-store"}),n=await r.text();if(last&&last!==n)location.reload();last=n}catch(e){}},800)}})();"""
+
+def serve(root,host="127.0.0.1",port=3000,dev=False,entry="src/main.luma"):
+    app=LumaWebApp(root,entry,dev)
+    class Handler(BaseHTTPRequestHandler):
+        server_version="LUMA-Web/0.5"
+        def handle_request(self):
+            length=int(self.headers.get("Content-Length","0") or 0)
+            if length>MAX_BODY: response=Response("Request body too large",413); body=b""
+            else:
+                body=self.rfile.read(length) if length else b""
+                response=app.dispatch(self.command,self.path,dict(self.headers.items()),body)
+            payload=response.body if isinstance(response.body,bytes) else str(response.body).encode("utf-8")
+            self.send_response(response.status); self.send_header("Content-Type",response.content_type); self.send_header("Content-Length",str(len(payload)))
+            self.send_header("X-Content-Type-Options","nosniff"); self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","strict-origin-when-cross-origin")
+            self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+            self.send_header("Permissions-Policy","camera=(), microphone=(), geolocation=()")
+            for k,v in response.headers.items(): self.send_header(k,v)
+            self.end_headers(); self.wfile.write(payload)
+        do_GET=handle_request; do_POST=handle_request; do_PUT=handle_request; do_PATCH=handle_request; do_DELETE=handle_request
+        def log_message(self,fmt,*args):
+            if dev: super().log_message(fmt,*args)
+    server=ThreadingHTTPServer((host,port),Handler); server.daemon_threads=True
+    print(f"LUMA Web {'development' if dev else 'production'} server")
+    print(f"  Local: http://{host}:{server.server_address[1]}")
+    print(f"  Root:  {root}")
+    try: server.serve_forever()
+    except KeyboardInterrupt: print("\nStopping LUMA Web...")
+    finally: server.server_close()
+
+def init_project(name,destination):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*",name): raise ValueError("invalid project name")
+    root=Path(destination)/name; root.mkdir(parents=True,exist_ok=False)
+    for folder in ("src/routes","src/components","src/styles","public","tests"): (root/folder).mkdir(parents=True,exist_ok=True)
+    (root/"luma.toml").write_text(f'[project]\nname = "{name.lower()}"\nversion = "1.0.0"\ndescription = "A LUMA Web application"\nentry-point = "src/main.luma"\nrequires-luma = ">=0.5.0"\n',encoding="utf-8")
+    (root/"src/main.luma").write_text(
+        'function home(request)\n    return page("Welcome to LUMA", element("main", {class: "container"}, [\n        element("h1", {}, ["Hello from LUMA Web"]),\n        element("p", {}, ["Your first LUMA-powered website is running."]),\n        element("a", {href: "/about"}, ["About"])\n    ]))\nend\n\nfunction about(request)\n    return page("About", element("main", {class: "container"}, [element("h1", {}, ["About"]), element("a", {href: "/"}, ["Home"])]))\nend\n\nroute("/", home)\nroute("/about", about)\nstyle(".container", {maxWidth: "48rem", margin: "4rem auto", padding: "2rem", fontFamily: "system-ui"})\n',encoding="utf-8")
+    (root/"public/luma.js").write_text(CLIENT_JS,encoding="utf-8")
+    (root/"README.md").write_text(f"# {name}\n\nRun luma web dev, luma web build, or luma web start.\n",encoding="utf-8")
+    print(f"Created LUMA Web project at {root}")
+    print("Next: change into the project directory and run luma web dev.")
+    return root
+
+def build_project(root,entry="src/main.luma"):
+    app=LumaWebApp(root,entry,False); dist=Path(root)/"dist"
+    if dist.exists(): shutil.rmtree(dist)
+    dist.mkdir()
+    for name in ("luma.toml","src","public"):
+        source=Path(root)/name
+        if source.is_dir(): shutil.copytree(source,dist/name)
+        elif source.is_file(): shutil.copy2(source,dist/name)
+    (dist/".luma-build.json").write_text(json.dumps({"framework":"LUMA Web","version":"0.5.0","entry":entry,"built_at":int(time.time()),"routes":[{"path":r.path,"method":r.method} for r in app.routes]},indent=2),encoding="utf-8")
+    print(f"Production build created: {dist}"); print(f"Validated {len(app.routes)} route(s).")
+    return dist
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(prog="luma web",description="LUMA Web framework"); sub=parser.add_subparsers(dest="command")
+    p=sub.add_parser("init"); p.add_argument("name")
+    p=sub.add_parser("dev"); p.add_argument("--host",default="127.0.0.1"); p.add_argument("--port",type=int,default=3000); p.add_argument("--entry",default="src/main.luma")
+    p=sub.add_parser("build"); p.add_argument("--entry",default="src/main.luma")
+    p=sub.add_parser("start"); p.add_argument("--host",default="0.0.0.0"); p.add_argument("--port",type=int,default=3000); p.add_argument("--entry",default="src/main.luma")
+    args=parser.parse_args(argv)
+    try:
+        root=Path.cwd()
+        if args.command=="init": init_project(args.name,root)
+        elif args.command=="dev": serve(root,args.host,args.port,True,args.entry)
+        elif args.command=="build": build_project(root,args.entry)
+        elif args.command=="start":
+            target=root/"dist" if (root/"dist/luma.toml").exists() else root
+            serve(target,args.host,args.port,False,args.entry)
+        else: parser.print_help()
+        return 0
+    except (OSError,ValueError,RuntimeError) as exc:
+        print(f"luma web: error: {exc}"); return 1
+
+if __name__=="__main__": raise SystemExit(main())

@@ -1,0 +1,23 @@
+function home(request)
+    return page("LUMA Guestbook", element("main", {class: "shell"}, [element("h1", {}, ["Guestbook"]), element("form", {method: "post", action: "/submit"}, [csrf(), element("label", {for: "name"}, ["Your name"]), element("input", {id: "name", name: "name", required: true, maxlength: "60"}), element("button", {type: "submit"}, ["Send greeting"])]), element("p", {}, ["Try the JSON endpoint at /api/hello."])]))
+end
+
+function submit(request)
+    let name = request.form.name
+    if name == nil or name == ""
+        return page("Missing name", element("p", {}, ["Please enter a name."]))
+    end
+    return page("Thanks", element("main", {class: "shell"}, [element("h1", {}, ["Thanks, {name}!"]), element("a", {href: "/"}, ["Back"])]))
+end
+
+function hello(request)
+    return {message: "Hello from the LUMA API", query: request.query}
+end
+
+route("/", home)
+api("/submit", "POST", submit)
+api("/api/hello", "GET", hello)
+style("body", {fontFamily: "system-ui", background: "#101827", color: "#f8fafc"})
+style(".shell", {maxWidth: "38rem", margin: "4rem auto", padding: "2rem"})
+style("input", {display: "block", width: "100%", padding: "0.8rem", margin: "0.5rem 0 1rem"})
+style("button", {padding: "0.8rem 1rem", background: "#f97316", border: "0", borderRadius: "6px"})

@@ -1,0 +1,6 @@
+[project]
+name = "luma-portfolio"
+version = "1.0.0"
+description = "Personal portfolio built with LUMA Web"
+entry-point = "src/main.luma"
+requires-luma = ">=0.5.0"

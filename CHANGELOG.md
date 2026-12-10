@@ -1,3 +1,10 @@
+## 0.5.0 — LUMA Web
+- Added the LUMA Web CLI, project generator, server-rendered page/component model, explicit routes and JSON API handlers.
+- Added safe HTML escaping, route parameters, request parsing, middleware, CSRF checks, security headers and path-confined static assets.
+- Added SQLite database/table helpers with parameterized values and identifier validation.
+- Added development reload polling, production build output, three runnable example projects, end-to-end HTTP tests and web documentation.
+- Added a native-object property bridge for runtime services without changing the LUMA grammar.
+
 # Changelog
 
 ## 0.4.0 — LPM package manager
