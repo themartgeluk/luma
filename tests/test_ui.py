@@ -69,8 +69,12 @@ show(window({}, column([button("Fail", fail)])))
         init_project(project,"demo")
         root,data,entry=project_config(project)
         self.assertTrue(entry.is_file())
+        dependency=project/".luma"/"packages"/"greeting"/"1.0.0"/"src"
+        dependency.mkdir(parents=True)
+        (dependency/"main.luma").write_text('say "hello"')
         built=build_project(project)
         self.assertTrue((built/"src/main.luma").is_file())
+        self.assertTrue((built/".luma/packages/greeting/1.0.0/src/main.luma").is_file())
         archive=package_project(project)
         self.assertTrue(archive.is_file())
         import zipfile
@@ -90,6 +94,23 @@ show(window({}, column([button("Fail", fail)])))
             interpreter.run(parse(lex(source,str(project/"src/main.luma")),source,str(project/"src/main.luma")))
             self.assertIsNotNone(runtime.last_renderer,name)
             self.assertTrue(runtime.last_renderer.find("button"),name)
+    def test_list_view_reacts_to_data_and_filter_state(self):
+        source='''let tasks = state([{title: "Active", done: false}, {title: "Done", done: true}])
+let filter = state("all")
+function render_task(task)
+    return label(task.title)
+end
+show(window({}, column([list_view(tasks, render_task, {filter: filter})])))
+'''
+        interp,runtime,program=self.make_interpreter(source)
+        interp.run(program)
+        self.assertEqual(len(runtime.last_renderer.find("label")),2)
+        interp.globals.get("filter").set("active")
+        self.assertEqual(len(runtime.last_renderer.find("label")),1)
+        interp.globals.get("tasks").set([{"title":"Another","done":False},{"title":"Finished","done":True}])
+        self.assertEqual(len(runtime.last_renderer.find("label")),1)
+        interp.globals.get("filter").set("completed")
+        self.assertEqual(len(runtime.last_renderer.find("label")),1)
     def test_ui_storage_component_rejects_non_component_children(self):
         with self.assertRaises(UIError):component("column",[State(1)])
 
