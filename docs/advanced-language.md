@@ -16,7 +16,7 @@ Phase 14 begins the transition from LUMA's dynamic-only type model toward explic
 
 See [the type reference](types.md) for syntax and current boundaries.
 
-Additional references: [structs and enums](structs-and-enums.md), [pattern matching](pattern-matching.md), [interfaces](interfaces.md), [functional programming](functional-programming.md), [structured error handling](error-handling.md), and [async design](async-design.md). Functional programming, structured error handling and async remain design notes.
+Additional references: [structs and enums](structs-and-enums.md), [pattern matching](pattern-matching.md), [interfaces](interfaces.md), [functional programming](functional-programming.md), [structured error handling](error-handling.md), and [async design](async-design.md). Functional programming and async remain design notes; basic structured error handling is implemented in the interpreter.
 
 ## Structured values available in this increment
 
@@ -82,6 +82,6 @@ The Phase 13 C runtime is still an experimental standalone library. It is not li
 
 ## Not implemented yet
 
-Interfaces, associated enum data, match expressions, generic structs and constraints, function types, visibility modifiers, closures as first-class values, map/filter/reduce, try/catch/finally, custom thrown errors, and asynchronous execution are not implemented by this increment. Their keywords/AST placeholders, where present, are not evidence of executable language support.
+Interfaces, associated enum data, match expressions, generic structs and constraints, function types, visibility modifiers, closures as first-class values, map/filter/reduce, custom error types, typed catch clauses and asynchronous execution are not implemented by this increment. Basic `try/catch/finally/throw` handling is available in the interpreter. Their keywords/AST placeholders, where present, are not evidence of executable language support.
 
 Do not use the presence of a reserved token or AST node as a feature check. The parser, checker, interpreter, compiler and tests must all support a feature before it is considered implemented.
