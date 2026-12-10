@@ -3,14 +3,57 @@
 ## 1.1.0 — LUMA Server foundation
 
 - Added a threaded HTTP server with LUMA route handlers, path/query parameters, JSON and form parsing, status/headers, HEAD/OPTIONS and static assets.
-- Added ordered middleware, bounded request bodies, request IDs, structured logging hooks, a health endpoint and baseline security headers.
+- Added ordered middleware, bounded request bodies, request IDs, request logging, a health endpoint and baseline security headers.
 - Reused the existing SQLite adapter with parameterized query values.
 - Added server init/dev/run/build/test CLI commands, starter template, REST API example, tests and backend documentation.
 - Handler execution remains serialized because the interpreter is mutable and synchronous. Async/await, WebSockets, authentication/session flows, multipart uploads, PostgreSQL, ORM/migrations and serverless adapters are not included.
+
 
 ## 1.0.0 — LUMA Studio
 
 - Added a native PySide6 desktop IDE shell with project explorer, multi-tab editor, terminal, run/check/format/debug actions, persistent settings and documentation browser.
 - Added real subprocess integration with the existing stdio LUMA Language Server Protocol implementation.
-- Added luma studio and the luma-studio GUI entry point via the optional studio dependency extra.
-- Debugging remains terminal-based; DAP and advanced editor interactions are not included.
+- Added `luma studio` and the `luma-studio` GUI entry point via the optional `studio` dependency extra.
+- The current interactive debugger is terminal-based; DAP, advanced editor interactions, structured debugger panes and release installers are not included.
+\n\n## 0.9.0 — LUMA Engine\n\n- Added the 2D simulation core, scene/object model, delta-time loop, physics integration, overlap tests and camera coordinates.\n- Added Tk Canvas desktop renderer, cached PNG/GIF image resources, keyboard/mouse input and mock backend.\n- Added game project CLI, examples, tests and engine documentation.\n- Audio, gamepad, collision response, sprite-sheet rendering and mobile backends are not yet supported.\n
+
+## 0.8.0 — LUMA UI
+
+- Added a declarative component model backed by the existing LUMA interpreter.
+- Added a Tkinter/ttk desktop renderer, reactive state, LUMA event callbacks and a headless mock renderer.
+- Added controls, layouts, scrollable views, list rendering, tables, tabs, modal dialogs and menu bars.
+- Added file dialogs, clipboard, keyboard shortcuts, app icons and JSON-backed local persistence.
+- Added `luma app init/dev/run/build/package` and three LUMA UI example apps.
+- Added UI architecture, syntax, component, desktop, mobile-status and packaging documentation.
+- Android/iOS renderers and native installers are not included in this release.
+
+## 0.6.0 — Developer tooling
+
+- Added a stdio LSP server with diagnostics, completion, hover, local navigation, rename, symbols, signature help and formatting.
+- Added `luma fmt`, `luma lint`, `luma debug`, `luma docs`, `luma test` and `luma build` commands.
+- Added an interactive interpreter-hook debugger, HTML API docs generator and VS Code extension with TextMate grammar.
+- Added tooling examples, documentation and tests.
+
+## 0.5.0 — LUMA Web
+- Added the LUMA Web CLI, project generator, server-rendered page/component model, explicit routes and JSON API handlers.
+- Added safe HTML escaping, route parameters, request parsing, middleware, CSRF checks, security headers and path-confined static assets.
+- Added SQLite database/table helpers with parameterized values and identifier validation.
+- Added development reload polling, production build output, three runnable example projects, end-to-end HTTP tests and web documentation.
+- Added a native-object property bridge for runtime services without changing the LUMA grammar.
+
+
+
+## 0.4.0 — LPM package manager
+- Added the `lpm` CLI and `luma-lang` console entry point.
+- Added project manifests, semantic-version requirements, deterministic lockfiles and dependency graph resolution.
+- Added local file and HTTP(S) registry clients, search/info, package publishing and bearer-token authentication.
+- Added safe package archive creation/extraction, SHA-256 verification, path validation, size limits and an offline archive cache.
+- Integrated installed package modules with LUMA imports.
+- Added package manager, package format, registry, dependency and security documentation plus local package examples.
+
+## 0.3.0 — Modules and standard library
+- Added project modules, imports, explicit exports, caching and circular-import diagnostics.
+- Added native standard-library modules for math, strings, JSON, files, dates, random, system and collections.
+
+## 0.2.0
+- Core language, interpreter, CLI, diagnostics, and standard built-ins.

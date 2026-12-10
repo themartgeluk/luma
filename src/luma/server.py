@@ -265,6 +265,22 @@ def build_project(root, entry="src/main.luma"):
         "routes": [{"method": r.method, "path": r.path} for r in app.routes]}, indent=2), encoding="utf-8")
     return dist
 
+def _load_env_file(path):
+    path = Path(path)
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="luma server", description="LUMA Server backend framework")
     sub = parser.add_subparsers(dest="command")
@@ -279,6 +295,7 @@ def main(argv=None):
         if args.command == "init":
             project = init_project(args.name, root); print(f"Created LUMA Server project: {project}")
         elif args.command in ("dev", "run"):
+            _load_env_file(root / ".env")
             host = args.host or os.environ.get("LUMA_HOST", "127.0.0.1" if args.command == "dev" else "0.0.0.0")
             port = args.port or int(os.environ.get("LUMA_PORT", "3000"))
             serve(root, host, port, args.entry)
