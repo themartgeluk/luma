@@ -1,0 +1,10 @@
+[project]
+name = "text_utils"
+version = "1.0.0"
+description = "Small reusable text helpers for LUMA"
+entry-point = "src/main.luma"
+requires-luma = ">=1.2.0"
+authors = ["LUMA examples"]
+license = "MIT"
+category = "utilities"
+keywords = ["text", "strings", "formatting"]
