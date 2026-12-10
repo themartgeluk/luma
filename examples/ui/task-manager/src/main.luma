@@ -44,7 +44,7 @@ function render_task(task)
         status = "✓"
     end
     return row([
-        text(status + " " + task.title),
+        label(status + " " + task.title),
         button("Toggle", toggle_task, [task.id]),
         button("Remove", remove_task, [task.id])
     ], {gap: 8})
