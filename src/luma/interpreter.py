@@ -131,7 +131,7 @@ class Interpreter:
                 methods={method.name:LumaFunction(method,self.env) for method in n.methods}
                 self.env.define(n.name,LumaStructType(n.name,n.fields,methods),True)
             elif isinstance(n,A.Enum): self.env.define(n.name,LumaEnumType(n.name,tuple(n.variants)),True)
-            elif isinstance(n,A.TypeAlias): pass  # Type aliases exist only during static checking.
+            elif isinstance(n,(A.TypeAlias,A.Interface)): pass  # Compile-time declarations only.
             elif isinstance(n,A.Return):
                 if not self.function_depth:self.error("return can only be used inside a function",n)
                 raise _Return(None if n.value is None else self.evaluate(n.value))
