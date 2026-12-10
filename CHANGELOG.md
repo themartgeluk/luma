@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — LUMA UI
+
+- Added a declarative component model backed by the existing LUMA interpreter.
+- Added a Tkinter/ttk desktop renderer, reactive state, LUMA event callbacks and a headless mock renderer.
+- Added controls, layouts, scrollable views, list rendering, tables, tabs, modal dialogs and menu bars.
+- Added file dialogs, clipboard, keyboard shortcuts, app icons and JSON-backed local persistence.
+- Added `luma app init/dev/run/build/package` and three LUMA UI example apps.
+- Added UI architecture, syntax, component, desktop, mobile-status and packaging documentation.
+- Android/iOS renderers and native installers are not included in this release.
+
 ## 0.6.0 — Developer tooling
 
 - Added a stdio LSP server with diagnostics, completion, hover, local navigation, rename, symbols, signature help and formatting.
