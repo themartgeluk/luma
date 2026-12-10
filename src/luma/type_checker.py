@@ -63,7 +63,7 @@ class TypeChecker:
     """Conservative static checker: it enforces declared contracts and infers simple expressions."""
     def __init__(self, filename: str = "<source>", source: str = ""):
         self.filename=filename; self.source=source
-        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}
+        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}
 
     def fail(self, message: str, node):
         raise TypeCheckError(message, filename=self.filename, line=getattr(node,"line",1),
@@ -78,15 +78,61 @@ class TypeChecker:
         if name in self.scopes[-1]: self.fail(f"'{name}' is already defined in this scope", node)
         self.scopes[-1][name]=value
 
-    def resolve_type(self, name):
+    def resolve_type(self, name, seen=None):
         value=normalize_type(name)
+        seen=set() if seen is None else seen
+        if value in self.aliases:
+            if value in seen:
+                raise ValueError(f"Recursive type alias involving '{value}'")
+            return self.resolve_type(self.aliases[value],seen|{value})
+        if " | " in value:
+            return " | ".join(sorted({self.resolve_type(part,seen) for part in value.split(" | ")}))
+        if value.endswith("?"):
+            return self.resolve_type(value[:-1],seen)+" | null"
+        if "<" in value and value.endswith(">"):
+            base,inner=value.split("<",1)
+            args=split_generic_args(inner[:-1])
+            return base+"<"+", ".join(self.resolve_type(arg,seen) for arg in args)+">"
         if value in self.structs:return "struct:"+value
         if value in self.enums:return "enum:"+value
         return value
 
+    @staticmethod
+    def _unify(expected, actual, parameters, inferred):
+        expected=normalize_type(expected)
+        actual=normalize_type(actual)
+        if expected in parameters:
+            previous=inferred.get(expected)
+            if previous is None: inferred[expected]=actual; return True
+            return compatible(actual,previous) and compatible(previous,actual)
+        if "<" in expected and "<" in actual:
+            eb,ei=expected.split("<",1); ab,ai=actual.split("<",1)
+            ea=split_generic_args(ei[:-1]); aa=split_generic_args(ai[:-1])
+            if eb!=ab or len(ea)!=len(aa): return False
+            return all(TypeChecker._unify(e,a,parameters,inferred) for e,a in zip(ea,aa))
+        if " | " in expected:
+            return any(TypeChecker._unify(part,actual,parameters,inferred) for part in expected.split(" | "))
+        return compatible(actual,expected)
+
+    @staticmethod
+    def _substitute(value, inferred):
+        value=normalize_type(value)
+        if value in inferred:return inferred[value]
+        if " | " in value:
+            return " | ".join(sorted({TypeChecker._substitute(p,inferred) for p in value.split(" | ")}))
+        if "<" in value and value.endswith(">"):
+            base,inner=value.split("<",1)
+            return base+"<"+", ".join(TypeChecker._substitute(p,inferred) for p in split_generic_args(inner[:-1]))+">"
+        return value
+
     def check(self, program: A.Program):
         for node in program.statements:
-            if isinstance(node,A.Struct):
+            if isinstance(node,A.TypeAlias):
+                if node.name in self.aliases or node.name in self.structs or node.name in self.enums:
+                    self.fail(f"Type '{node.name}' is already declared",node)
+                self.aliases[node.name]=node.target
+                self.scopes[0][node.name]="type-alias"
+            elif isinstance(node,A.Struct):
                 if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
                 fields={}
                 for field_name,field_type in node.fields:
@@ -99,7 +145,7 @@ class TypeChecker:
                 self.enums[node.name]=set(node.variants)
                 self.scopes[0][node.name]="enum-type:"+node.name
             elif isinstance(node, A.Function):
-                self.functions[node.name] = (node.param_types, node.return_type, node.params)
+                self.functions[node.name] = (node.param_types, node.return_type, node.params, node.generic_params)
                 self.scopes[0][node.name] = "function"
         self.block(program.statements, new_scope=False)
         return program
@@ -131,7 +177,7 @@ class TypeChecker:
                     self.fail(f"Cannot assign {actual} to field '{node.target.name}' of type {expected}",node)
             else: self.expression(node.target)
             return
-        if isinstance(node,(A.Struct,A.Enum)): return
+        if isinstance(node,(A.Struct,A.Enum,A.TypeAlias)): return
         if isinstance(node,A.Match):
             value_type=self.expression(node.value)
             seen=set()
@@ -267,7 +313,7 @@ class TypeChecker:
                     if not compatible(supplied[field],expected):self.fail(f"Field '{field}' expects {expected}, got {supplied[field]}",node)
                 return "struct:"+name
             if name in self.functions:
-                param_types,return_type,params=self.functions[name]
+                param_types,return_type,params,generic_params=self.functions[name]
                 if len(positional)+len(named)>len(params):self.fail(f"Function '{name}' received too many arguments",node)
                 supplied={}
                 for i,value in enumerate(positional):supplied[params[i][0]]=value
@@ -278,11 +324,16 @@ class TypeChecker:
                 required=[p[0] for p in params if p[1] is None]
                 missing=[p for p in required if p not in supplied]
                 if missing:self.fail(f"Function '{name}' is missing argument '{missing[0]}'",node)
+                inferred={}
                 for index,(param,_) in enumerate(params):
-                    expected=normalize_type(param_types[index]) if index<len(param_types) and param_types[index] else "Any"
-                    if param in supplied and not compatible(supplied[param],expected):
-                        self.fail(f"Argument '{param}' expects {expected}, got {supplied[param]}",node)
-                return self.resolve_type(return_type) if return_type else "Any"
+                    expected=param_types[index] if index<len(param_types) and param_types[index] else "Any"
+                    if param in supplied and not self._unify(expected,supplied[param],set(generic_params),inferred):
+                        resolved=self._substitute(expected,inferred)
+                        self.fail(f"Argument '{param}' expects {resolved}, got {supplied[param]}",node)
+                for parameter in generic_params:
+                    if parameter not in inferred:
+                        self.fail(f"Cannot infer generic type '{parameter}' when calling '{name}'",node)
+                return self.resolve_type(self._substitute(return_type,inferred)) if return_type else "Any"
             if name in BUILTINS:
                 for value in named.values(): self.fail(f"Built-in '{name}' does not accept named arguments",node)
                 return BUILTINS[name][1]
