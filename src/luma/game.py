@@ -41,6 +41,14 @@ class Sprite:
         if name=="destroy": return NativeFunction("sprite.destroy",lambda:self._runtime.remove(self),0,0)
         if name in ("x","y","width","height","rotation","scale_x","scale_y","visible","layer","color","name"): return getattr(self,name)
         raise AttributeError(name)
+    def luma_set_property(self,name,value):
+        if name not in ("x","y","width","height","rotation","scale_x","scale_y","visible","layer","color","name"):
+            raise AttributeError(f"Sprite property {name!r} is not writable")
+        if name in ("x","y","width","height","rotation","scale_x","scale_y"): value=float(value)
+        if name=="layer": value=int(value)
+        if name=="visible": value=bool(value)
+        setattr(self,name,value)
+
 
 @dataclass
 class Animation:

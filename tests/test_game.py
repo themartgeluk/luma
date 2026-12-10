@@ -56,6 +56,16 @@ end
         rt,_,_=self.runtime();rt.create_scene("main")
         with self.assertRaises(Exception):rt.create_sprite("../secret.png")
         with self.assertRaises(Exception):rt.create_sprite("missing.png")
+    def test_sprite_properties_are_writable_from_luma(self):
+        source='''let player = sprite(nil, {x: 10, y: 20})
+set player.x = 55
+set player.visible = false
+'''
+        rt,_,interp=self.runtime(source);rt.create_scene("Main")
+        interp.run(compile_source(source,"properties.luma"))
+        player=interp.globals.get("player")
+        self.assertEqual(player.x,55)
+        self.assertFalse(player.visible)
     def test_cli_game_commands(self):
         from luma.game import main
         root=Path(tempfile.mkdtemp())/"cli-game"
