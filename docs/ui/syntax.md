@@ -5,7 +5,7 @@ The first UI release deliberately uses ordinary LUMA expressions and functions r
 ```luma
 let value = state("Hello")
 function update_value()
-    value.set("Updated from LUMA")
+    value.update("Updated from LUMA")
 end
 let main = window({title: "Example", width: 800, height: 500},
     column([
@@ -16,4 +16,4 @@ let main = window({title: "Example", width: 800, height: 500},
 show(main)
 ```
 
-Component constructors accept an optional final object for properties. Lists of components are passed to layout constructors. Event handlers are named LUMA functions; optional button arguments are supplied as a list after the callback. State values are read through .value and changed through .set(value).
+Component constructors accept an optional final object for properties. Lists of components are passed to layout constructors. Event handlers are named LUMA functions; optional button arguments are supplied as a list after the callback. State values are read through .value and changed through .update(value).
