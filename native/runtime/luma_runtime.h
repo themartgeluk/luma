@@ -48,6 +48,7 @@ void luma_runtime_collect(LumaRuntime *);
 size_t luma_runtime_heap_bytes(const LumaRuntime *);
 size_t luma_runtime_object_count(const LumaRuntime *);
 const char *luma_runtime_error(const LumaRuntime *);
+void luma_runtime_clear_error(LumaRuntime *);
 void luma_runtime_set_error(LumaRuntime *, const char *);
 
 LumaValue luma_nil(void);
