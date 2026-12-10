@@ -144,8 +144,8 @@ end
             check_program(compile_source(source),filename="data-types.luma",source=source)
 
     def test_match_wildcard_and_literal_patterns(self):
-        source='''let number = 2
-match number
+        source='''let amount = 2
+match amount
     case 1
         say "one"
     case 2
