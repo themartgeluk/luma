@@ -20,15 +20,15 @@ function save_note()
         if not found
             updated.add(draft.value)
         end
-        notes.set(updated)
+        notes.update(updated)
         store.save(notes.value)
-        draft.set("")
-        selected.set("")
+        draft.update("")
+        selected.update("")
     end
 end
 function edit_note(note)
-    draft.set(note)
-    selected.set(note)
+    draft.update(note)
+    selected.update(note)
 end
 function delete_note(note)
     let updated = []
@@ -42,7 +42,7 @@ function delete_note(note)
         end
         set i += 1
     end
-    notes.set(updated)
+    notes.update(updated)
     store.save(notes.value)
 end
 function render_note(note)
