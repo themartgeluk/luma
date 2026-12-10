@@ -161,10 +161,16 @@ class Registry:
     @property
     def local(self): return urllib.parse.urlparse(self.url).scheme=="file"
 
+    def _local_root(self) -> Path:
+        parsed=urllib.parse.urlparse(self.url)
+        if parsed.netloc not in ("", "localhost"):
+            raise LPMError("File registries must use a local filesystem path")
+        return Path(urllib.request.url2pathname(parsed.path)).resolve()
+
     def _read(self, relative: str) -> bytes:
         path=safe_relative(relative)
         if self.local:
-            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
+            base=self._local_root()
             target=(base/Path(*path.parts)).resolve()
             try: target.relative_to(base)
             except ValueError: raise LPMError("Registry path escapes its root")
@@ -187,7 +193,7 @@ class Registry:
         except (urllib.error.URLError,TimeoutError) as exc: raise LPMError(f"Cannot reach registry: {exc}")
 
     def _write_local(self, relative: str, data: bytes):
-        path=safe_relative(relative);base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
+        path=safe_relative(relative);base=self._local_root()
         target=(base/Path(*path.parts)).resolve()
         try:target.relative_to(base)
         except ValueError:raise LPMError("Registry path escapes its root")
@@ -212,7 +218,7 @@ class Registry:
 
     def search(self, query: str) -> list[dict[str,Any]]:
         if self.local:
-            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/"index"
+            base=self._local_root()/"index"
             if not base.exists(): return []
             result=[]
             for path in sorted(base.glob("*.json")):
@@ -236,7 +242,7 @@ class Registry:
             index["versions"].append({"version":version,"archive":archive_path,"sha256":hashlib.sha256(archive).hexdigest(),"dependencies":metadata.get("dependencies",{})})
             index["versions"].sort(key=lambda x:parse_version(x["version"]),reverse=True)
             index["description"]=metadata.get("description","")
-            target=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/index_path
+            target=self._local_root()/index_path
             target.parent.mkdir(parents=True,exist_ok=True)
             temp=target.with_suffix(".tmp")
             temp.write_text(json.dumps(index,indent=2),encoding="utf-8");temp.replace(target)
