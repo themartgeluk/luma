@@ -24,7 +24,9 @@ jobs:
       - run: luma fmt --check /tmp/luma-format-fixture.luma
       - run: luma lint examples/tooling/main.luma
       - run: luma docs examples/tooling --output /tmp/luma-api-docs
-      - run: luma build
+      - run: printf 'let value = 6 * 7\\nsay value\\n' > /tmp/luma-native-smoke.luma
+      - run: luma build /tmp/luma-native-smoke.luma --release -o /tmp/luma-native-smoke
+      - run: /tmp/luma-native-smoke
       - run: lpm version
       - run: lpm help
       - run: luma run examples/modules/main.luma
