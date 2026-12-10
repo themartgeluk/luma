@@ -59,8 +59,8 @@ def component(kind,*args):
         if args:props["value"]=args[0]
         if kind=="text" and any(isinstance(x,State) for x in args):props["parts"]=args
         if len(args)>1 and isinstance(args[-1],dict):props.update(args[-1])
-    elif kind=="button":
-        if len(args)<2:raise UIError("button(label, handler[, args][, options]) expects a LUMA function")
+    elif kind in ("button","menu_item"):
+        if len(args)<2:raise UIError(f"{kind}(label, handler[, args][, options]) expects a LUMA function")
         props["value"]=args[0];callback=args[1]
         if len(args)>2 and isinstance(args[2],list):callback_args=args[2]
         if len(args)>2 and isinstance(args[-1],dict):props.update(args[-1])
@@ -110,9 +110,19 @@ class MockWidget:
 
 class MockRenderer:
     def __init__(self,interpreter=None):self.interpreter=interpreter;self.root=None;self.widgets=[];self.errors=[]
-    def render(self,tree):self.root=self._build(tree);return self.root
+    def render(self,tree):
+        if isinstance(tree,WindowSpec):tree=tree.child
+        self.root=self._build(tree);return self.root
     def _build(self,comp,parent=None):
-        widget=MockWidget(comp,parent);self.widgets.append(widget);widget.children=[self._build(child,widget) for child in comp.children];return widget
+        widget=MockWidget(comp,parent);self.widgets.append(widget)
+        widget.children=[self._build(child,widget) for child in comp.children]
+        if comp.kind=="list_view":
+            binding=comp.props.get("binding");renderer=comp.props.get("renderer")
+            items=binding.value if isinstance(binding,State) else binding or []
+            if renderer is not None and self.interpreter:
+                widget.children.extend(self._build(self.interpreter.invoke_luma(renderer,[item]),widget) for item in items)
+            elif items:widget.children.extend(self._build(Component("text",{"value":item}),widget) for item in items)
+        return widget
     def find(self,kind):return [w for w in self.widgets if w.component.kind==kind]
     def click(self,widget):
         if widget.component.callback and self.interpreter:
@@ -151,13 +161,23 @@ class TkRenderer:
             try:
                 icon=tk.PhotoImage(file=str((self.root_path/p["icon"]).resolve()));self.root.iconphoto(True,icon);self.images.append(icon)
             except Exception as exc:self._error(UIError(f"cannot load app icon: {exc}"))
+        menu_spec=p.get("menu")
+        if isinstance(menu_spec,Component) and menu_spec.kind=="menu":
+            bar=tk.Menu(self.root)
+            for item in menu_spec.children:
+                if item.kind=="menu_item":
+                    bar.add_command(label=str(item.props.get("value","")),command=self._callback(item.callback,item.callback_args))
+            self.root.configure(menu=bar)
         self._build(spec.child,self.root,fill="both",expand=True)
         return self.root
     def _children(self,parent,children,side):
         for child in children:self._build(child,parent,side=side,fill="x" if side=="top" else "y",expand=True)
     def _build(self,c,parent,side="top",fill="x",expand=False):
         tk=self.tk;ttk=self.ttk;p=c.props;kind=c.kind
-        if kind in ("column","row","container","card","navbar","menu","scroll","tabs","dialog","list_view","table"):
+        if kind=="dialog":
+            dialog=tk.Toplevel(parent);dialog.title(str(p.get("title","LUMA dialog")));dialog.transient(self.root);dialog.grab_set()
+            self._children(dialog,c.children,"top");return dialog
+        if kind in ("column","row","container","card","navbar","menu","scroll","tabs","list_view","table"):
             frame=ttk.Frame(parent,padding=p.get("padding",8))
             frame.pack(side=side,fill=p.get("fill",fill),expand=p.get("expand",expand),padx=p.get("gap",0),pady=p.get("gap",0))
             if kind in ("column","row","container","card","navbar","menu","dialog"):
@@ -249,7 +269,7 @@ class UIRuntime:
         self.interpreter=interpreter;self.root_path=Path(root_path).resolve();self.backend=backend;self.dev=dev;self.last_renderer=None;self._install()
     def _install_one(self,name,fn,minimum,maximum=None):self.interpreter.globals.define(name,_native(name,fn,minimum,maximum),True)
     def _install(self):
-        names=("window","column","row","container","card","scroll","navbar","menu","tabs","dialog","list_view","table","text","heading","icon","image","button","text_input","password_input","checkbox","slider","radio_group","dropdown","progress","spacer")
+        names=("window","column","row","container","card","scroll","navbar","menu","menu_item","tabs","dialog","list_view","table","text","heading","icon","image","button","text_input","password_input","checkbox","slider","radio_group","dropdown","progress","spacer")
         for name in names:self._install_one(name,lambda *args,_name=name:component(_name,*args),0,None)
         self._install_one("state",lambda value:State(value),1,1)
         self._install_one("storage",lambda path:PersistentStore(self.root_path,path),1,1)
