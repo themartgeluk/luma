@@ -2,7 +2,7 @@ let store = storage("tasks.json")
 let tasks = state(store.load([]))
 let draft = state("")
 let filter = state("all")
-let next_id = state(1)
+let next_id = state(clock())
 
 function add_task()
     if draft.value != ""
@@ -39,7 +39,10 @@ function remove_task(id)
     store.save(tasks.value)
 end
 function render_task(task)
-    let status = "✓" if task.done else "○"
+    let status = "○"
+    if task.done
+        status = "✓"
+    end
     return row([
         text(status + " " + task.title),
         button("Toggle", toggle_task, [task.id]),
