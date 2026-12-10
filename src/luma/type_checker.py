@@ -186,7 +186,10 @@ class TypeChecker:
             callee=self.expression(node.callee)
             name=node.callee.name if isinstance(node.callee,A.Variable) else None
             positional=[self.expression(x) for x in node.args]
-            named={key:self.expression(value) for key,value in node.named_args}
+            named={}
+            for key,value in node.named_args:
+                if key in named:self.fail(f"Parameter '{key}' was supplied more than once",node)
+                named[key]=self.expression(value)
             if name in self.functions:
                 param_types,return_type,params=self.functions[name]
                 if len(positional)+len(named)>len(params):self.fail(f"Function '{name}' received too many arguments",node)
