@@ -128,10 +128,10 @@ say identity(42)
                 compile_file(path)
 
     def test_generic_parameter_must_be_inferable(self):
-        source='''function empty<T>() -> T
-    return nil
+        source='''function unused<T>()
+    return 1
 end
-say empty()
+say unused()
 '''
         with self.assertRaisesRegex(TypeCheckError,"Cannot infer generic type"):
             self.checked(source)
