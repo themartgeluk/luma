@@ -56,6 +56,8 @@ def build_project(path,output=None):
         source=root/part
         if source.is_dir():shutil.copytree(source,destination/part,ignore=shutil.ignore_patterns("__pycache__",".DS_Store"))
         elif source.is_file():shutil.copy2(source,destination/part)
+    installed=root/".luma"/"packages"
+    if installed.is_dir():shutil.copytree(installed,destination/".luma"/"packages",ignore=shutil.ignore_patterns("__pycache__"))
     (destination/"BUILD-INFO.txt").write_text("LUMA UI source bundle. Requires LUMA 0.8+ and a Python installation with Tcl/Tk. This is not a standalone native executable.\n",encoding="utf-8")
     return destination
 
