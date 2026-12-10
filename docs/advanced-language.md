@@ -20,7 +20,7 @@ Additional references: [structs and enums](structs-and-enums.md), [pattern match
 
 ## Structured values available in this increment
 
-Structs and simple enums are executable in the interpreter. Structs declare typed fields and are constructed with named or positional values. Enum variants are payload-free singleton values and can be compared for equality. Field reads and writes are supported. Methods, visibility modifiers and associated enum data are not included yet.
+Structs and simple enums are executable in the interpreter. Structs declare typed fields and are constructed with named or positional values. Enum variants are payload-free singleton values and can be compared for equality. Field reads and writes are supported. Struct methods can use implicit `self`, typed parameters, defaults and return annotations. Visibility modifiers and associated enum data are not included yet.
 
 ```luma
 struct User
@@ -82,6 +82,6 @@ The Phase 13 C runtime is still an experimental standalone library. It is not li
 
 ## Not implemented yet
 
-Interfaces, associated enum data, match expressions, generic structs and constraints, function types, methods, visibility modifiers, closures as first-class values, map/filter/reduce, try/catch/finally, custom thrown errors, and asynchronous execution are not implemented by this increment. Their keywords/AST placeholders, where present, are not evidence of executable language support.
+Interfaces, associated enum data, match expressions, generic structs and constraints, function types, visibility modifiers, closures as first-class values, map/filter/reduce, try/catch/finally, custom thrown errors, and asynchronous execution are not implemented by this increment. Their keywords/AST placeholders, where present, are not evidence of executable language support.
 
 Do not use the presence of a reserved token or AST node as a feature check. The parser, checker, interpreter, compiler and tests must all support a feature before it is considered implemented.
