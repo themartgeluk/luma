@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from luma.package_manager import (LPMError, MAX_ARCHIVE_BYTES, PackageManager, Registry, create_archive,
-                                  parse_version, satisfies, read_toml, read_credentials, save_credential)
+                                  parse_version, satisfies, read_toml, read_credentials, save_credential, dump_manifest, validate_manifest)
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -58,6 +58,19 @@ class LPMTests(unittest.TestCase):
                 with patch.object(manager.registry,"whoami",return_value="tester"):
                     manager.login()
             self.assertEqual(read_credentials()[self.registry_url+"/"],"b"*64)
+
+    def test_plugin_metadata_round_trips_without_loading_code(self):
+        manifest={"project":{"name":"editor_tools","version":"1.0.0","entry-point":"src/main.luma"},
+                  "plugin":{"api-version":"1","kind":"ide","entry-point":"plugin/main.luma",
+                            "permissions":["workspace.read"],"capabilities":["color-palette"]}}
+        encoded=dump_manifest(manifest)
+        import tomllib
+        decoded=tomllib.loads(encoded)
+        self.assertEqual(decoded["plugin"],manifest["plugin"])
+        self.assertEqual(validate_manifest(decoded,package=True),("editor_tools","1.0.0"))
+        decoded["plugin"]["entry-point"]="../escape.luma"
+        with self.assertRaises(LPMError):
+            validate_manifest(decoded,package=True)
 
     def test_semver_ranges(self):
         self.assertTrue(satisfies("1.8.2","^1.2.0"))
