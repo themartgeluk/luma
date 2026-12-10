@@ -1,0 +1,26 @@
+# Typed structured values in LUMA
+
+struct User
+    name: Text
+    age: Number
+    active: Boolean
+end
+
+enum Status
+    waiting
+    running
+    completed
+    failed
+end
+
+let user = User(name = "Mart", age = 16, active = true)
+let current = Status.running
+
+say user.name
+say user.age
+say user.active
+say current
+say current == Status.running
+
+set user.age = 17
+say user.age

@@ -67,7 +67,7 @@ end
 - Lexically scoped functions, recursion, return values, and optional parameters.
 - List/object indexing and properties, plus built-in collection and string methods.
 - Built-ins: `say`, `input`, `length`, `type`, `number`, `text`, `random`, `range`, `clock`.
-- Source-aware lexical, syntax, and runtime diagnostics.
+- Source-aware lexical, syntax, static type, and runtime diagnostics.\n- Optional static annotations, inference, generic collection annotations, optional/union types, typed function contracts and named user-function arguments.
 - Project-relative module imports, aliases, selective imports, exports, caching, and circular-import detection.
 - Standard library modules for math, strings, JSON, files, dates, randomness, system information, and collections.
 
@@ -155,7 +155,7 @@ LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, 
 ## Documentation
 
 - [Syntax](docs/syntax.md)
-- [Types and values](docs/types.md)
+- [Types and values](docs/types.md)\n- [Advanced language features (Phase 14 status)](docs/advanced-language.md)
 - [Functions and built-ins](docs/functions.md)
 - [Control flow](docs/control-flow.md)
 - [Errors](docs/errors.md)
