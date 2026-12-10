@@ -112,6 +112,13 @@ set identifier = "wrong"
         with self.assertRaises(TypeCheckError):
             self.checked(source)
 
+    def test_recursive_type_alias_is_rejected(self):
+        source='''type Loop = List<Loop>
+let value: Loop = []
+'''
+        with self.assertRaisesRegex(TypeCheckError,"Recursive type alias"):
+            self.checked(source)
+
     def test_type_alias_accepts_underlying_type(self):
         source='''type UserId = Number
 let identifier: UserId = 42
