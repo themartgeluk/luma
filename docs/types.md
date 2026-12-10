@@ -39,6 +39,39 @@ let identifier: Number | Text = "A-42"
 
 `T?` is shorthand for `T | Nil`. Union compatibility is conservative: a value must fit one of the declared alternatives.
 
+## Type aliases
+
+Named aliases reuse an existing type contract:
+
+```luma
+type UserId = Number
+type DisplayName = Text
+
+let account: UserId = 42
+let label: DisplayName = "LUMA"
+```
+
+Aliases are compile-time names, not new runtime value types. Recursive aliases are rejected when resolved. Generic aliases are not supported yet.
+
+## Generic functions
+
+Generic functions declare type parameters after the function name. LUMA infers each parameter from call arguments and substitutes it into the return contract:
+
+```luma
+function first<T>(items: List<T>) -> T
+    return items[0]
+end
+
+function identity<T>(value: T) -> T
+    return value
+end
+
+let score = first([10, 20, 30])
+let name = identity("LUMA")
+```
+
+Inference currently supports direct type parameters and nested generic containers such as `List<T>`. A type parameter that cannot be inferred from arguments is a type error. This is intentionally a small, predictable generic system; bounds, constraints, generic structs and explicit type arguments are not implemented.
+
 ## Function contracts
 
 ```luma
@@ -62,8 +95,8 @@ The checker runs before CLI execution and native compilation. It reports source-
 
 Current limitations:
 - Struct and enum types are supported by the interpreter; their declarations are rejected by the native compiler with an explicit diagnostic.
-- Generic syntax is currently supported for collection annotations such as `List<Number>`; generic function/struct declarations and type-parameter inference are not implemented.
-- Function types, aliases, generic user-defined structs, interfaces/traits and exhaustive pattern matching are not implemented yet. Basic non-generic structs and payload-free enums are implemented in the interpreter.
+- Generic functions and inference are supported for direct type parameters and nested generic annotations such as `List<T>`. Generic structs, generic aliases, constraints/bounds and explicit type arguments are not implemented.
+- Function types, generic user-defined structs, interfaces/traits and richer destructuring patterns are not implemented yet. Basic non-generic structs, payload-free enums and enum exhaustiveness for the supported match syntax are implemented in the interpreter.
 - Property access and imported/dynamic values conservatively infer as `Any`.
 - Async/await tokens are reserved groundwork only; no asynchronous scheduler or task runtime exists.
 - The native C backend still supports only its previously documented scalar IR subset. It does not compile user functions, collections, named calls or advanced declarations.
