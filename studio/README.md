@@ -27,7 +27,7 @@ QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -p test_studio_gu
 - Native Qt main window, menu/toolbar, status bar and dockable terminal.
 - Dark LUMA Studio theme.
 - File/folder project explorer with open, create, rename and delete-confirmation operations.
-- Multi-tab editor, dirty file tracking, save/save-all, line numbers supplied by editor widget? (Not implemented yet), current-line highlight, auto-indent tab handling, basic LUMA syntax highlighting.
+- Multi-tab editor, dirty file tracking, save/save-all, current-line highlight, automatic Tab indentation and basic LUMA syntax highlighting. Line-number gutter, folding and multi-cursor editing are not implemented.
 - Existing Language Server via `luma lsp` subprocess. JSON-RPC Content-Length framing, document open/change/close, publishDiagnostics and request infrastructure.
 - Run current file, lint/check project, format through existing `format_source`, and interactive terminal debugger via `luma debug`.
 - Recent project list and user settings in the OS user configuration directory.
