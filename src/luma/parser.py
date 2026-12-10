@@ -50,7 +50,7 @@ class Parser:
         t=self.peek()
         if self.match("EXPORT"):
             inner=self.statement()
-            if not isinstance(inner,(A.Function,A.Constant,A.Let)):self.fail("export must precede function, constant, or let",t)
+            if not isinstance(inner,(A.Function,A.Constant,A.Let,A.Struct,A.Enum)):self.fail("export must precede function, constant, or let",t)
             return A.Export(t.line,t.column,inner)
         if self.match("IMPORT"):
             module=self.dotted_name();alias="std" if module.startswith("std.") else module.split(".")[-1]
@@ -64,6 +64,34 @@ class Parser:
                 names.append((name,alias))
                 if not self.match("COMMA"):break
             return A.FromImport(t.line,t.column,module,names)
+        if self.match("STRUCT"):
+            name=self.expect("IDENT")
+            fields=[]
+            self.separators()
+            while not self.at("END","EOF"):
+                field=self.expect("IDENT")
+                self.expect("COLON")
+                field_type=self.parse_type()
+                fields.append((field.value,field_type))
+                if not self.at("NEWLINE","END"):self.fail("Expected a newline after struct field")
+                self.separators()
+            self.expect("END")
+            if not fields:self.fail("A struct must declare at least one field",name)
+            return A.Struct(t.line,t.column,name.value,fields)
+        if self.match("ENUM"):
+            name=self.expect("IDENT")
+            variants=[]
+            self.separators()
+            while not self.at("END","EOF"):
+                variant=self.expect("IDENT")
+                if variant.value in variants:self.fail(f"Duplicate enum variant '{variant.value}'",variant)
+                variants.append(variant.value)
+                self.match("COMMA")
+                if not self.at("NEWLINE","END"):self.fail("Expected a newline after enum variant")
+                self.separators()
+            self.expect("END")
+            if not variants:self.fail("An enum must declare at least one variant",name)
+            return A.Enum(t.line,t.column,name.value,variants)
         if self.match("LET","CONSTANT"):
             is_constant=t.kind=="CONSTANT"
             n=self.expect("IDENT");annotation=self.parse_type() if self.match("COLON") else None
