@@ -1,12 +1,12 @@
 from __future__ import annotations
-import json, tempfile, unittest
+import json, os, tempfile, unittest
 from pathlib import Path
 from luma.app import init_project, build_project, package_project, project_config
 from luma.errors import RuntimeLumaError
 from luma.interpreter import Interpreter
 from luma.lexer import lex
 from luma.parser import parse
-from luma.ui import Component, State, UIRuntime, UIError, component, PersistentStore
+from luma.ui import Component, State, UIRuntime, UIError, component, PersistentStore, WindowSpec, TkRenderer
 
 class LumaUITests(unittest.TestCase):
     def setUp(self):
@@ -160,6 +160,40 @@ show(window({}, column([list_view(tasks, render_task, {filter: filter})])))
         runtime.last_renderer.click(remove)
         self.assertEqual(tasks.value,[])
         self.assertTrue((project/"data/tasks.json").is_file())
+    @unittest.skipUnless(os.environ.get("DISPLAY"),"requires an X display (run under xvfb-run)")
+    def test_tk_renderer_creates_window_and_dispatches_luma_event(self):
+        source='''let count = state(0)
+function increment()
+    count.update(count.value + 1)
+end
+'''
+        interpreter=Interpreter(source=source,filename="tk-test.luma")
+        UIRuntime(interpreter,self.root,backend="tk")
+        interpreter.run(parse(lex(source,"tk-test.luma"),source,"tk-test.luma"))
+        state=interpreter.globals.get("count")
+        tree=component("column",[
+            component("label","Count: ",state),
+            component("button","Add",interpreter.globals.get("increment"))
+        ])
+        renderer=TkRenderer(interpreter,self.root)
+        root=renderer.render(WindowSpec({"title":"LUMA UI test","width":360,"height":240},tree))
+        try:
+            root.update()
+            from tkinter import ttk
+            def walk(widget):
+                for child in widget.winfo_children():
+                    yield child
+                    yield from walk(child)
+            widgets=list(walk(root))
+            button=next(w for w in widgets if isinstance(w,ttk.Button))
+            button.invoke()
+            root.update()
+            self.assertEqual(state.value,1)
+            label=next(w for w in widgets if isinstance(w,ttk.Label))
+            self.assertEqual(label.cget("text"),"Count: 1")
+            self.assertEqual(root.title(),"LUMA UI test")
+        finally:
+            root.destroy()
     def test_ui_storage_component_rejects_non_component_children(self):
         with self.assertRaises(UIError):component("column",[State(1)])
 
