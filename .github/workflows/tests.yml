@@ -31,6 +31,7 @@ jobs:
           LUMA
       - run: luma build /tmp/luma-native-smoke.luma --release -o /tmp/luma-native-smoke
       - run: test "$(/tmp/luma-native-smoke)" = "42"
+      - run: python benchmarks/compiler/run.py --iterations 10000 --samples 3
       - run: lpm version
       - run: lpm help
       - run: luma run examples/modules/main.luma
