@@ -61,7 +61,7 @@ class CBackend:
         self.scopes.pop();self.indent-=1;self.emit("}")
     def stmt(self,node):
         if self.debug:self.emit(f"#line {node.line} {json.dumps(self.module.source)}")
-        if node.op=="type_alias":return
+        if node.op in ("type_alias","interface_decl"):return
         if node.op in ("define","const"):
             name=node.args[0];value,kind=self.expr(node.children[0])
             if name in self.scopes[-1]:self.fail(node,f"'{name}' is already defined in this scope")
