@@ -68,16 +68,16 @@ end
 function calculate()
     let right = number(display.value)
     if operation.value == "+"
-        display.set(text(stored.value + right))
+        display.set(label(stored.value + right))
     otherwise if operation.value == "-"
-        display.set(text(stored.value - right))
+        display.set(label(stored.value - right))
     otherwise if operation.value == "*"
-        display.set(text(stored.value * right))
+        display.set(label(stored.value * right))
     otherwise if operation.value == "/"
         if right == 0
             display.set("Cannot divide by zero")
         otherwise
-            display.set(text(stored.value / right))
+            display.set(label(stored.value / right))
         end
     end
     operation.set("")
@@ -92,7 +92,7 @@ end
 show(window({title: "LUMA Calculator", width: 360, height: 520, min_width: 300, min_height: 420},
     column([
         heading("Calculator", {size: 24}),
-        text(display, {size: 26, padding: 12, align: "e"}),
+        label(display, {size: 26, padding: 12, align: "e"}),
         row([button("7", digit_7), button("8", digit_8), button("9", digit_9), button("÷", choose_divide)]),
         row([button("4", digit_4), button("5", digit_5), button("6", digit_6), button("×", choose_multiply)]),
         row([button("1", digit_1), button("2", digit_2), button("3", digit_3), button("−", choose_subtract)]),
