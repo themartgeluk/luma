@@ -64,6 +64,21 @@ class Parser:
                 names.append((name,alias))
                 if not self.match("COMMA"):break
             return A.FromImport(t.line,t.column,module,names)
+        if self.match("MATCH"):
+            value=self.expression()
+            self.separators()
+            cases=[]
+            while self.match("CASE"):
+                case_token=self.tokens[self.i-1]
+                pattern=self.expression()
+                body=self.block(("CASE","OTHERWISE","END"))
+                cases.append(A.MatchCase(case_token.line,case_token.column,pattern,body))
+            otherwise=[]
+            if self.match("OTHERWISE"):
+                otherwise=self.block(("END",))
+            self.expect("END")
+            if not cases:self.fail("match requires at least one case",t)
+            return A.Match(t.line,t.column,value,cases,otherwise)
         if self.match("STRUCT"):
             name=self.expect("IDENT")
             fields=[]
