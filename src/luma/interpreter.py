@@ -124,7 +124,7 @@ class Interpreter:
                 try:
                     self.execute_block(n.body,Environment(self.env))
                 except _Thrown as thrown:
-                    if not n.catcher:raise
+                    if not n.has_catch:raise
                     local=Environment(self.env)
                     local.define(n.error_name,{"message":self.to_text(thrown.value),"kind":"ThrownError","line":getattr(thrown.node,"line",n.line)},True)
                     self.execute_block(n.catcher,local)
