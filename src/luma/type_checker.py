@@ -125,6 +125,10 @@ class TypeChecker:
                 expected=self.lookup(node.target.name)
                 if expected!="Any" and not compatible(actual,expected):
                     self.fail(f"Cannot assign {actual} to '{node.target.name}' of type {expected}",node)
+            elif isinstance(node.target,A.Get):
+                expected=self.expression(node.target)
+                if expected!="Any" and not compatible(actual,expected):
+                    self.fail(f"Cannot assign {actual} to field '{node.target.name}' of type {expected}",node)
             else: self.expression(node.target)
             return
         if isinstance(node,(A.Struct,A.Enum)): return
