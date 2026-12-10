@@ -1,5 +1,5 @@
 # Benchmarks
 
-No performance numbers are published in this phase because a controlled interpreter-versus-native benchmark suite has not been run. Comparing unlike workloads or reporting unmeasured estimates would be misleading.
+Run `python benchmarks/compiler/run.py --iterations 50000 --samples 5` from the repository root. The harness compares one equivalent arithmetic-loop workload across the LUMA interpreter, release-native LUMA executable, Python loop and a compiled C baseline. It verifies the result before recording each sample and reports median wall-clock time. Native compilation time is reported separately. Native/C process measurements include process startup; interpreter/Python measurements run in-process, so interpret the comparison accordingly.
 
-The C backend removes Python interpreter dispatch for supported scalar programs, but end-to-end performance depends on workload, compiler, startup costs and platform. Future benchmark work should use identical algorithms and outputs, warmups, multiple samples, and separate process startup from steady-state execution. Include Python and a compiled C baseline.
+The benchmark does not claim coverage of functions, string manipulation or collections: those constructs are not currently supported by the native backend. Do not extrapolate this microbenchmark into general performance claims. No performance numbers are committed as universal results because CI hardware and load vary.
