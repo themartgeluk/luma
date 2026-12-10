@@ -8,8 +8,8 @@ class CompileError(Exception): pass
 
 class CBackend:
     """Strict scalar backend. Unsupported IR is rejected, never approximated."""
-    def __init__(self,module:IRModule):
-        self.module=module;self.lines=[];self.indent=0;self.scopes=[{}];self.counter=0;self.loop_depth=0
+    def __init__(self,module:IRModule,debug=False):
+        self.module=module;self.debug=debug;self.lines=[];self.indent=0;self.scopes=[{}];self.counter=0;self.loop_depth=0
     def emit(self,line=""): self.lines.append("    "*self.indent+line)
     def fail(self,node,message): raise CompileError(f"{self.module.source}:{node.line}:{node.column}: native compiler: {message}")
     @staticmethod
@@ -60,6 +60,7 @@ class CBackend:
         for child in node.children:self.stmt(child)
         self.scopes.pop();self.indent-=1;self.emit("}")
     def stmt(self,node):
+        if self.debug:self.emit(f"#line {node.line} {json.dumps(self.module.source)}")
         if node.op in ("define","const"):
             name=node.args[0];value,kind=self.expr(node.children[0])
             if name in self.scopes[-1]:self.fail(node,f"'{name}' is already defined in this scope")
@@ -142,16 +143,23 @@ def compile_file(source_path,output=None,mode="debug",target="native"):
     try:program=parse(lex(source,str(path)),source,str(path))
     except LumaError:raise
     module=optimize(lower_program(program,path.stem,str(path)),mode)
-    generated=CBackend(module).generate()
+    generated=CBackend(module,debug=(mode=="debug")).generate()
     compiler=find_c_compiler();suffix=".exe" if os.name=="nt" else ""
     destination=Path(output) if output else Path("dist")/(path.stem+suffix)
     destination.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="luma-build-") as temp:
-        c_file=Path(temp)/"program.c";c_file.write_text(generated,encoding="utf-8")
-        flags=["-std=c11","-Wall","-Wextra"]
-        flags += ["-O2","-DNDEBUG"] if mode=="release" else ["-O0","-g"]
+    flags=["-std=c11","-Wall","-Wextra"]
+    flags += ["-O2","-DNDEBUG"] if mode=="release" else ["-O0","-g"]
+    if mode=="debug":
+        c_dir=destination.parent/".luma";c_dir.mkdir(parents=True,exist_ok=True)
+        c_file=c_dir/(destination.name+".c")
+        c_file.write_text(generated,encoding="utf-8")
         result=subprocess.run([compiler,*flags,str(c_file),"-lm","-o",str(destination.resolve())],capture_output=True,text=True)
-        if result.returncode:raise CompileError("Native C compilation failed:\n"+(result.stderr.strip() or result.stdout.strip()))
+        if result.returncode:raise CompileError("Native C compilation failed:\\n"+(result.stderr.strip() or result.stdout.strip()))
+    else:
+        with tempfile.TemporaryDirectory(prefix="luma-build-") as temp:
+            c_file=Path(temp)/"program.c";c_file.write_text(generated,encoding="utf-8")
+            result=subprocess.run([compiler,*flags,str(c_file),"-lm","-o",str(destination.resolve())],capture_output=True,text=True)
+            if result.returncode:raise CompileError("Native C compilation failed:\\n"+(result.stderr.strip() or result.stdout.strip()))
     return destination.resolve()
 
 def clean_build():
