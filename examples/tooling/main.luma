@@ -1,0 +1,22 @@
+# LUMA developer tools sample
+
+/// Return a personalized greeting.
+function greet(name)
+    return "Hello, {name}!"
+end
+
+/// Sum all values in a list.
+function total(values)
+    let result = 0
+    let index = 0
+    while index < length(values)
+        set result += values[index]
+        set index += 1
+    end
+    return result
+end
+
+let unused_demo = "lint should report this"
+let scores = [8, 9, 10]
+say greet("LUMA")
+say total(scores)

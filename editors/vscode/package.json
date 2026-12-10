@@ -1,0 +1,25 @@
+{
+  "name":"luma-language-support",
+  "displayName":"LUMA Language Support",
+  "description":"Language support for the LUMA programming language.",
+  "version":"0.6.0",
+  "publisher":"luma-lang",
+  "engines":{"vscode":"^1.85.0"},
+  "categories":["Programming Languages","Debuggers"],
+  "activationEvents":["onLanguage:luma"],
+  "main":"./extension.js",
+  "contributes":{
+    "languages":[{"id":"luma","aliases":["LUMA","luma"],"extensions":[".luma"],"configuration":"./language-configuration.json"}],
+    "grammars":[{"language":"luma","scopeName":"source.luma","path":"./syntaxes/luma.tmLanguage.json"}],
+    "commands":[
+      {"command":"luma.runFile","title":"LUMA: Run File"},
+      {"command":"luma.format","title":"LUMA: Format Document"},
+      {"command":"luma.checkProject","title":"LUMA: Check Project"},
+      {"command":"luma.restartServer","title":"LUMA: Restart Language Server"},
+      {"command":"luma.debugFile","title":"LUMA: Debug File"}
+    ],
+    "configuration":{"title":"LUMA","properties":{"luma.executable":{"type":"string","default":"luma","description":"Path to the LUMA executable."},"luma.enableLanguageServer":{"type":"boolean","default":true}}}
+  },
+  "extensionDependencies":[],
+  "dependencies":{"vscode-languageclient":"^9.0.1"}
+}

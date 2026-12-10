@@ -371,7 +371,7 @@ def _debug_interactive(path):
     def trace(node,interp):
         current[0]=node
         hit=node.line in breaks
-        step=mode["kind"]=="step" and depth[0]<=mode["depth"]
+        current_depth=interp.function_depth\n        step=(mode["kind"]=="step" or (mode["kind"]=="next" and current_depth<=mode["depth"]) or (mode["kind"]=="out" and current_depth<mode["depth"]))
         if hit or step:
             print(f"\nPaused at {path}:{node.line}. Commands: continue, step, break N, vars, stack, quit")
             while True:
@@ -379,7 +379,7 @@ def _debug_interactive(path):
                 except EOFError:cmd=["continue"]
                 if not cmd:continue
                 if cmd[0] in ("continue","c"):mode["kind"]="continue";break
-                if cmd[0] in ("step","s"):mode["kind"]="step";mode["depth"]=depth[0];break
+                if cmd[0] in ("step","s"):mode["kind"]="step";mode["depth"]=interp.function_depth;break\n                if cmd[0] in ("next","n"):mode["kind"]="next";mode["depth"]=interp.function_depth;break\n                if cmd[0] in ("out","o"):mode["kind"]="out";mode["depth"]=interp.function_depth;break
                 if cmd[0]=="break" and len(cmd)>1:breaks.add(int(cmd[1]));print("Breakpoint added.");continue
                 if cmd[0] in ("vars","v"):print({k:b.value for k,b in interp.env.values.items()});continue
                 if cmd[0]=="stack":print("Current function depth:",interp.function_depth);continue
