@@ -63,7 +63,7 @@ class TypeChecker:
     """Conservative static checker: it enforces declared contracts and infers simple expressions."""
     def __init__(self, filename: str = "<source>", source: str = ""):
         self.filename=filename; self.source=source
-        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}; self.alias_nodes={}
+        self.scopes=[{}]; self.functions={}; self.return_types=[]; self.structs={}; self.enums={}; self.aliases={}; self.alias_nodes={}; self.struct_methods={}
 
     def fail(self, message: str, node):
         raise TypeCheckError(message, filename=self.filename, line=getattr(node,"line",1),
@@ -139,7 +139,12 @@ class TypeChecker:
                 for field_name,field_type in node.fields:
                     if field_name in fields:self.fail(f"Duplicate field '{field_name}' in struct '{node.name}'",node)
                     fields[field_name]=field_type
+                methods={}
+                for method in node.methods:
+                    if method.name in fields or method.name in methods:self.fail(f"Duplicate struct member '{method.name}'",method)
+                    methods[method.name]=method
                 self.structs[node.name]=fields
+                self.struct_methods[node.name]=methods
                 self.scopes[0][node.name]="struct:"+node.name
             elif isinstance(node,A.Enum):
                 if node.name in self.structs or node.name in self.enums:self.fail(f"Type '{node.name}' is already declared",node)
@@ -181,7 +186,10 @@ class TypeChecker:
                     self.fail(f"Cannot assign {actual} to field '{node.target.name}' of type {expected}",node)
             else: self.expression(node.target)
             return
-        if isinstance(node,(A.Struct,A.Enum,A.TypeAlias)): return
+        if isinstance(node,A.Struct):
+            for method in node.methods:self.function(method,"struct:"+node.name)
+            return
+        if isinstance(node,(A.Enum,A.TypeAlias)): return
         if isinstance(node,A.Match):
             value_type=self.expression(node.value)
             seen=set()
@@ -230,9 +238,10 @@ class TypeChecker:
             self.block(node.body); return
         if isinstance(node,(A.Break,A.Continue,A.Import,A.FromImport)): return
 
-    def function(self,node):
+    def function(self,node,receiver_type=None):
         param_types=node.param_types or [None]*len(node.params)
         self.scopes.append({})
+        if receiver_type:self.define("self",receiver_type,node)
         for index,(name,default) in enumerate(node.params):
             declared=param_types[index] if index<len(param_types) else None
             inferred=self.resolve_type(declared) if declared else ("Any" if default is None else self.expression(default))
@@ -285,8 +294,9 @@ class TypeChecker:
             if owner.startswith("struct:"):
                 struct_name=owner.split(":",1)[1]
                 field_type=self.structs[struct_name].get(node.name)
-                if field_type is None:self.fail(f"Struct {struct_name} has no field '{node.name}'",node)
-                return self.resolve_type(field_type)
+                if field_type is not None:return self.resolve_type(field_type)
+                if node.name in self.struct_methods.get(struct_name,{}):return "function"
+                self.fail(f"Struct {struct_name} has no field or method '{node.name}'",node)
             return "Any"
         if isinstance(node,A.Index):
             obj=self.expression(node.obj);index=self.expression(node.index)
@@ -302,6 +312,28 @@ class TypeChecker:
             for key,value in node.named_args:
                 if key in named:self.fail(f"Parameter '{key}' was supplied more than once",node)
                 named[key]=self.expression(value)
+            if isinstance(node.callee,A.Get):
+                owner_type=self.expression(node.callee.obj)
+                if owner_type.startswith("struct:"):
+                    struct_name=owner_type.split(":",1)[1]
+                    method=self.struct_methods.get(struct_name,{}).get(node.callee.name)
+                    if method is not None:
+                        params=method.params
+                        if len(positional)+len(named)>len(params):self.fail(f"Method '{method.name}' received too many arguments",node)
+                        supplied={}
+                        for index,value in enumerate(positional):supplied[params[index][0]]=value
+                        for key,value in named.items():
+                            if key not in [param for param,_ in params]:self.fail(f"Method '{method.name}' has no parameter '{key}'",node)
+                            if key in supplied:self.fail(f"Parameter '{key}' was supplied more than once",node)
+                            supplied[key]=value
+                        missing=[param for param,default in params if default is None and param not in supplied]
+                        if missing:self.fail(f"Method '{method.name}' is missing argument '{missing[0]}'",node)
+                        param_types=method.param_types or [None]*len(params)
+                        for index,(param,_) in enumerate(params):
+                            expected=param_types[index] if index<len(param_types) else None
+                            if param in supplied and expected and not compatible(supplied[param],self.resolve_type(expected)):
+                                self.fail(f"Argument '{param}' expects {self.resolve_type(expected)}, got {supplied[param]}",node)
+                        return self.resolve_type(method.return_type) if method.return_type else "Any"
             if name in self.structs:
                 fields=list(self.structs[name].items())
                 if len(positional)+len(named)>len(fields):self.fail(f"Struct {name} received too many field values",node)
