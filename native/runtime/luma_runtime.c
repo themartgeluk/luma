@@ -226,7 +226,7 @@ void luma_runtime_collect(LumaRuntime *rt) {
 size_t luma_runtime_heap_bytes(const LumaRuntime *rt) { return rt ? rt->heap_bytes : 0; }
 size_t luma_runtime_object_count(const LumaRuntime *rt) { return rt ? rt->object_count : 0; }
 const char *luma_runtime_error(const LumaRuntime *rt) { return rt && rt->error[0] ? rt->error : NULL; }
-void luma_runtime_clear_error(LumaRuntime *rt) { if (rt) rt->error[0] = '\\0'; }
+void luma_runtime_clear_error(LumaRuntime *rt) { if (rt) rt->error[0] = '\0'; }
 void luma_runtime_set_error(LumaRuntime *rt,const char *message) {
     if(!rt) return;
     snprintf(rt->error,sizeof(rt->error),"%s",message ? message : "runtime error");
