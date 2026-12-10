@@ -91,6 +91,16 @@ def validate_manifest(data: dict[str, Any], package: bool = False) -> tuple[str,
                     if term and term not in ("*",):
                         op=next((x for x in (">=","<=",">","<","=","^","~") if term.startswith(x)), "")
                         parse_version(term[len(op):].strip() if op else term)
+    plugin=data.get("plugin",{})
+    if plugin:
+        if not isinstance(plugin,dict): raise LPMError("[plugin] must be a table")
+        if plugin.get("api-version") not in ("1",): raise LPMError("plugin.api-version must be the supported string '1'")
+        if plugin.get("kind") not in ("runtime","compiler","ide","tooling","native"): raise LPMError("plugin.kind must be runtime, compiler, ide, tooling or native")
+        if not isinstance(plugin.get("entry-point"),str): raise LPMError("plugin.entry-point must be a path string")
+        safe_relative(plugin["entry-point"])
+        for field in ("permissions","capabilities"):
+            if field in plugin and (not isinstance(plugin[field],list) or any(not isinstance(x,str) or len(x)>80 for x in plugin[field])):
+                raise LPMError(f"plugin.{field} must be an array of short strings")
     if package:
         if "description" in project and (not isinstance(project["description"],str) or len(project["description"]) > 500):
             raise LPMError("project.description must be a string of at most 500 characters")
@@ -130,6 +140,13 @@ def dump_manifest(data: dict[str, Any]) -> str:
             for key,val in sorted(table.items()): lines.append(f"{toml_key(key)} = {toml_quote(str(val))}")
     if data.get("registry"):
         lines.extend(["","[registry]",f"url = {toml_quote(data['registry']['url'])}"])
+    plugin=data.get("plugin",{})
+    if plugin:
+        lines.extend(["","[plugin]"])
+        for key in ("api-version","kind","entry-point","requires-luma"):
+            if key in plugin: lines.append(f"{toml_key(key)} = {toml_quote(str(plugin[key]))}")
+        for key in ("permissions","capabilities"):
+            if key in plugin: lines.append(f"{toml_key(key)} = {json.dumps(plugin[key], ensure_ascii=False)}")
     return "\n".join(lines)+"\n"
 
 def toml_key(key: str) -> str:
@@ -571,7 +588,8 @@ class PackageManager:
         metadata={"name":name,"version":version,"description":project.get("description",""),
                   "dependencies":self.data.get("dependencies",{}),"category":project.get("category","utilities"),
                   "keywords":project.get("keywords",[]),"repository":project.get("repository"),
-                  "documentation":project.get("documentation"),"release_notes":project.get("release-notes","")}
+                  "documentation":project.get("documentation"),"release_notes":project.get("release-notes",""),
+                  "plugin":self.data.get("plugin")}
         archive=create_archive(self.root)
         digest=hashlib.sha256(archive).hexdigest()
         self.registry.publish(metadata,archive)
