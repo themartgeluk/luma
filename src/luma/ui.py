@@ -151,7 +151,7 @@ class TkRenderer:
         self.interpreter=interpreter;self.root_path=Path(root_path).resolve();self.dev=dev;self.root=None;self.images=[];self.errors=[]
     def _text(self,value):
         if isinstance(value,State):return str(value.value)
-        if isinstance(value,list):return "".join(self._text(x) for x in value)
+        if isinstance(value,(list,tuple)):return "".join(self._text(x) for x in value)
         return str(value)
     def _error(self,exc):
         self.errors.append(str(exc));print(str(exc),file=sys.stderr)
@@ -212,7 +212,7 @@ class TkRenderer:
             value=p.get("parts",p.get("value",""));label=ttk.Label(parent,text=self._text(value),font=("TkDefaultFont",int(p.get("size",22 if kind=="heading" else 11)),"bold" if kind=="heading" else "normal"),wraplength=p.get("wrap",0))
             label.pack(side=side,fill=fill,padx=p.get("padding",2),pady=p.get("gap",2))
             if isinstance(value,State):value.subscribe(lambda v,w=label:w.configure(text=self._text(v)))
-            elif isinstance(value,list):
+            elif isinstance(value,(list,tuple)):
                 states=[x for x in value if isinstance(x,State)]
                 for state in states:state.subscribe(lambda _v,w=label,vals=value:w.configure(text=self._text(vals)))
             return label
