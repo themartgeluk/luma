@@ -183,7 +183,7 @@ def _doc_for(source,line):
     lines=source.splitlines(); i=line-2; docs=[]
     while i>=0 and lines[i].lstrip().startswith("///"):
         docs.insert(0,lines[i].lstrip()[3:].strip());i-=1
-    return "\\n".join(docs)
+    return "\n".join(docs)
 
 class LanguageServer:
     def __init__(self):
