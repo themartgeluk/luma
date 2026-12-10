@@ -5,16 +5,18 @@ from .parser import parse
 from .stdlib import build_std
 class ModuleLoader:
     def __init__(self,root,output,input_fn):
-        self.root=Path(root).resolve();self.output=output;self.input_fn=input_fn;self.cache={};self.loading=[];self.std=None
+        self.root=Path(root).resolve();self.output=output;self.input_fn=input_fn;self.cache={};self.loading=[];self.std_modules=None;self.std_namespace=None
     def _stdlib(self,requester):
-        if self.std is None:self.std=build_std(requester,self.root)
-        return self.std
+        if self.std_modules is None:
+            self.std_modules=build_std(requester,self.root)
+            self.std_namespace={name[4:]:module for name,module in self.std_modules.items()}
+        return self.std_namespace
     def import_module(self,name,node,requester):
         if name=="std":return self._stdlib(requester)
         if name.startswith("std."):
-            mods=self._stdlib(requester)
-            if name not in mods:requester.error(f"Unknown standard-library module '{name}'",node)
-            return mods[name]
+            self._stdlib(requester)
+            if name not in self.std_modules:requester.error(f"Unknown standard-library module '{name}'",node)
+            return self.std_modules[name]
         parts=name.split(".")
         if any(not p.isidentifier() for p in parts):requester.error(f"Invalid module name '{name}'",node)
         candidate=self.root.joinpath(*parts).with_suffix(".luma").resolve()
