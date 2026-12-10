@@ -12,7 +12,7 @@ end
 show(window({title: "Counter", width: 640, height: 420},
     column([
         heading("Counter", {size: 28}),
-        text("Current count: ", count),
+        label("Current count: ", count),
         button("Add one", add_one)
     ])))
 ```
