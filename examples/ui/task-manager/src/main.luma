@@ -1,0 +1,68 @@
+let store = storage("tasks.json")
+let tasks = state(store.load([]))
+let draft = state("")
+let filter = state("all")
+let next_id = state(1)
+
+function add_task()
+    if draft.value != ""
+        let task = {id: next_id.value, title: draft.value, done: false}
+        let updated = tasks.value
+        updated.add(task)
+        tasks.set(updated)
+        store.save(tasks.value)
+        next_id.set(next_id.value + 1)
+        draft.set("")
+    end
+end
+function toggle_task(id)
+    let i = 0
+    while i < tasks.value.length
+        if tasks.value[i].id == id
+            set tasks.value[i].done = not tasks.value[i].done
+        end
+        set i += 1
+    end
+    tasks.set(tasks.value)
+    store.save(tasks.value)
+end
+function remove_task(id)
+    let updated = []
+    let i = 0
+    while i < tasks.value.length
+        if tasks.value[i].id != id
+            updated.add(tasks.value[i])
+        end
+        set i += 1
+    end
+    tasks.set(updated)
+    store.save(tasks.value)
+end
+function render_task(task)
+    let status = "✓" if task.done else "○"
+    return row([
+        text(status + " " + task.title),
+        button("Toggle", toggle_task, [task.id]),
+        button("Remove", remove_task, [task.id])
+    ], {gap: 8})
+end
+function show_all()
+    filter.set("all")
+end
+function show_active()
+    filter.set("active")
+end
+function show_completed()
+    filter.set("completed")
+end
+show(window({title: "LUMA Task Manager", width: 720, height: 600},
+    column([
+        heading("Tasks", {size: 26}),
+        row([text_input(draft, {placeholder: "Add a task..."}), button("Add", add_task)]),
+        row([
+            button("All", show_all),
+            button("Active", show_active),
+            button("Completed", show_completed)
+        ]),
+        scroll([list_view(tasks, render_task, {filter: filter})], {expand: true, fill: "both"})
+    ], {padding: 16, gap: 8})))
