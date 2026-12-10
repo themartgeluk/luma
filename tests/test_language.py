@@ -14,7 +14,7 @@ class LanguageTests(unittest.TestCase):
     def test_variables_types_and_constants(self):
         self.assertEqual(self.run_luma('let a=2\nlet b=2.5\nlet s="x"\nlet yes=true\nlet nothing=nil\nsay type(a)\nsay type(b)\nsay type(s)\nsay type(yes)\nsay type(nothing)'),["number","number","string","boolean","null"])
     def test_set_and_compound_assignment(self):
-        self.assertEqual(self.run_luma('let x=10\nset x=4\nset x += 3\nset x *= 2\nsay x'),["14"])
+        self.assertEqual(self.run_luma('let x=10\nset x=4\nset x += 3\nset x *= 2\nsay x\nset x -= 4\nset x /= 2\nset x **= 2\nsay x'),["14","25.0"])
     def test_constant_reassignment_fails(self):
         with self.assertRaises(RuntimeLumaError):self.run_luma('constant PI=3.14\nset PI=4')
     def test_arithmetic_precedence_and_power(self):
@@ -22,7 +22,7 @@ class LanguageTests(unittest.TestCase):
     def test_short_circuit_and_not_precedence(self):
         self.assertEqual(self.run_luma('say false and missing\nsay true or missing\nsay not 1 == 2'),["false","true","true"])
     def test_string_ops_and_multiline(self):
-        self.assertEqual(self.run_luma('let s="hello"\nsay s.upper()\nsay s.length\nsay "a" + "b"\nsay """first\nsecond"""'),["HELLO","5","ab","first\nsecond"])
+        self.assertEqual(self.run_luma('let s=" hello "\nsay s.trim().upper()\nsay s.lower().contains("ell")\nsay s.replace("hello", "LUMA")\nsay s.length\nsay "a" + "b"\nsay """first\nsecond"""'),["HELLO","true"," LUMA ","7","ab","first\nsecond"])
     def test_elif(self):
         self.assertEqual(self.run_luma('let n=75\nif n>=90\n say "A"\notherwise if n>=70\n say "B"\notherwise\n say "C"\nend'),["B"])
     def test_while_break_continue(self):
@@ -37,9 +37,16 @@ class LanguageTests(unittest.TestCase):
         src='let fruits=["apple","banana"]\nfruits.add("orange")\nsay fruits[0]\nsay fruits.length\nlet user={name:"Alex",age:20}\nsay user.name\nset user.age=21\nsay user.age'
         self.assertEqual(self.run_luma(src),["apple","3","Alex","21"])
     def test_collection_methods_and_index_assignment(self):
-        self.assertEqual(self.run_luma('let a=[1,2]\nset a[0]=7\nsay a.contains(2)\nsay a.pop()\nsay a[0]'),["true","2","7"])
+        self.assertEqual(self.run_luma('let a=[1,2]\nset a[0]=7\nsay a.contains(2)\nsay a.pop()\nsay a[0]\na.remove(7)\na.clear()\nsay a.length'),["true","2","7","0"])
     def test_builtins(self):
-        self.assertEqual(self.run_luma('say length("abc")\nsay number("12")\nsay text(true)\nsay range(3)'),["3","12","true","[0, 1, 2]"])
+        output=self.run_luma('say length("abc")\nsay number("12")\nsay text(true)\nsay range(3)\nsay length({a:1,b:2})\nsay type(range)\nsay clock()')
+        self.assertEqual(output[:6],["3","12","true","[0, 1, 2]","2","function"])
+        self.assertGreater(float(output[6]),0)
+    def test_random_builtin_ranges(self):
+        output=self.run_luma('say random()\nsay random(5)\nsay random(1, 2)')
+        self.assertTrue(0 <= float(output[0]) <= 1)
+        self.assertTrue(0 <= int(output[1]) <= 5)
+        self.assertTrue(1 <= float(output[2]) <= 2)
     def test_input(self):
         self.assertEqual(self.run_luma('say input("Name? ")'),["answer"])
     def test_errors_have_source_context(self):
