@@ -25,6 +25,7 @@ def parse_safe(source, filename="<source>"):
     return parse(lex(source,filename),source,filename)
 
 def _code_comment(line):
+    if line.lstrip().startswith("///"):return "",line
     quote=None; triple=False; escaped=False
     for i,ch in enumerate(line):
         if quote:
@@ -32,7 +33,7 @@ def _code_comment(line):
             elif ch=="\\": escaped=True
             elif triple and line.startswith(quote*3,i): return line[:i],line[i:]
             elif not triple and ch==quote: quote=None
-        elif ch in "'\"":
+        elif ch=="'" or ch=='"':
             quote=ch; triple=line.startswith(ch*3,i)
         elif ch=="#": return line[:i],line[i:]
     return line,""
@@ -114,7 +115,7 @@ def lint_source(source, filename="<source>", config=None):
     diagnostics=[]
     ignored={}
     for index,line in enumerate(source.splitlines(),1):
-        match=re.search(r"#\\s*luma:\\s*ignore(?:\\s+([A-Za-z0-9_-]+))?",line)
+        match=re.search(r"#\s*luma:\s*ignore(?:\s+([A-Za-z0-9_-]+))?",line)
         if match:
             rule=match.group(1) or "*"
             target=index if line[:line.find("#")].strip() else index+1
@@ -286,7 +287,14 @@ class LanguageServer:
             except LumaError:pass
             return {"signatures":[]}
         if method=="textDocument/codeAction":
-            return []
+            actions=[]
+            for diagnostic in p.get("context",{}).get("diagnostics",[]):
+                rule=diagnostic.get("code")
+                if not rule or rule=="syntax":continue
+                line=diagnostic.get("range",{}).get("start",{}).get("line",0)
+                position={"line":line,"character":0}
+                actions.append({"title":f"Suppress {rule} on this line","kind":"quickfix","diagnostics":[diagnostic],"edit":{"changes":{uri:[{"range":{"start":position,"end":position},"newText":f"# luma: ignore {rule}\n"}]}}})
+            return actions
         return None
     @staticmethod
     def word_at(source,pos):
