@@ -44,31 +44,37 @@ def _space_code(code):
         ch=code[i]
         if quote:
             out.append(ch)
-            if escaped:escaped=False
-            elif ch=="\\\\":escaped=True
+            if escaped:
+                escaped=False
+            elif ch == "\\":
+                escaped=True
             elif triple and code.startswith(quote*3,i):
-            elif ch == "\\": escaped=True
-            elif not triple and ch==quote:quote=None
-            i+=1;continue
-        if ch == "'" or ch == '"':
-            quote=ch;triple=code.startswith(ch*3,i);out.append(ch)
-            if triple:out.extend([ch,ch]);i+=3
-            else:i+=1
+                out.extend([quote,quote]); i+=2; quote=None; triple=False
+            elif not triple and ch==quote:
+                quote=None
+            i+=1
             continue
-        if ch in "+-" and (i==0 or code[i-1].isspace() or code[i-1] in "([{,:="):
-            out.append(ch);i+=1;continue
+        if ch == "'" or ch == '"':
+            quote=ch; triple=code.startswith(ch*3,i); out.append(ch)
+            if triple:
+                out.extend([ch,ch]); i+=3
+            else:
+                i+=1
+            continue
+        if ch in "+-" and (i==0 or code[i-1] in "([{,:="):
+            out.append(ch); i+=1; continue
         op=next((x for x in operators if code.startswith(x,i)),None)
         if op:
             while out and out[-1]==" ":out.pop()
-            out.append(" "+op+" ");i+=len(op)
+            out.append(" "+op+" "); i+=len(op)
             while i<len(code) and code[i]==" ":i+=1
             continue
         if ch==",":
             while out and out[-1]==" ":out.pop()
-            out.append(", ");i+=1
+            out.append(", "); i+=1
             while i<len(code) and code[i]==" ":i+=1
             continue
-        out.append(ch);i+=1
+        out.append(ch); i+=1
     return "".join(out).strip()
 
 def format_source(source, indent=4):
