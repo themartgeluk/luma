@@ -23,6 +23,7 @@ from typing import Any
 from . import __version__
 
 DEFAULT_REGISTRY = "https://registry.luma-lang.org"
+MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 class LPMError(Exception):
@@ -167,12 +168,21 @@ class Registry:
             target=(base/Path(*path.parts)).resolve()
             try: target.relative_to(base)
             except ValueError: raise LPMError("Registry path escapes its root")
-            try: return target.read_bytes()
+            try:
+                if target.stat().st_size > MAX_ARCHIVE_BYTES:
+                    raise LPMError("Registry resource exceeds the 50 MiB download limit")
+                return target.read_bytes()
+            except LPMError:
+                raise
             except OSError as exc: raise LPMError(f"Registry resource unavailable: {relative}: {exc}")
         req=urllib.request.Request(urllib.parse.urljoin(self.url,str(path)))
         if self.token: req.add_header("Authorization","Bearer "+self.token)
         try:
-            with urllib.request.urlopen(req,timeout=self.timeout) as response: return response.read()
+            with urllib.request.urlopen(req,timeout=self.timeout) as response:
+                data = response.read(MAX_ARCHIVE_BYTES + 1)
+                if len(data) > MAX_ARCHIVE_BYTES:
+                    raise LPMError("Registry resource exceeds the 50 MiB download limit")
+                return data
         except urllib.error.HTTPError as exc: raise LPMError(f"Registry returned HTTP {exc.code} for {relative}")
         except (urllib.error.URLError,TimeoutError) as exc: raise LPMError(f"Cannot reach registry: {exc}")
 
@@ -313,10 +323,12 @@ class PackageManager:
     def _install_one(self,name: str,info: dict[str,Any]):
         cache=self.root/".luma"/"cache"/f"{name}-{info['version']}.tar.gz"
         if cache.is_file():
+            if cache.stat().st_size > MAX_ARCHIVE_BYTES:
+                raise LPMError(f"Cached package archive for {name} exceeds the 50 MiB download limit")
             archive=cache.read_bytes()
         else:
             archive=self.registry.download(info["archive"])
-        if len(archive) > 50 * 1024 * 1024: raise LPMError(f"Package archive for {name} exceeds the 50 MiB download limit")
+        if len(archive) > MAX_ARCHIVE_BYTES: raise LPMError(f"Package archive for {name} exceeds the 50 MiB download limit")
         digest=hashlib.sha256(archive).hexdigest()
         if digest!=info["sha256"]: raise LPMError(f"Integrity verification failed for {name}@{info['version']}")
         cache.parent.mkdir(parents=True,exist_ok=True)
