@@ -14,6 +14,34 @@ class StructAndEnumTests(unittest.TestCase):
         Interpreter(output.append,source=source,filename="data-types.luma").run(program)
         return output
 
+    def test_struct_methods_use_implicit_self_and_defaults(self):
+        source='''struct Counter
+    value: Number
+    function add(amount: Number = 1) -> Number
+        set self.value += amount
+        return self.value
+    end
+end
+let counter = Counter(value = 2)
+say counter.add()
+say counter.add(3)
+'''
+        self.assertEqual(self.execute(source),["3","6"])
+
+    def test_struct_method_argument_types_are_checked(self):
+        source='''struct Counter
+    value: Number
+    function add(amount: Number) -> Number
+        set self.value += amount
+        return self.value
+    end
+end
+let counter = Counter(value = 2)
+say counter.add("three")
+'''
+        with self.assertRaises(TypeCheckError):
+            check_program(compile_source(source,"data-types.luma"),filename="data-types.luma",source=source)
+
     def test_struct_constructor_and_fields(self):
         source='''struct User
     name: Text
