@@ -1,32 +1,47 @@
-# Interfaces and traits — design note
+# Interfaces — explicit behavior contracts
 
-**Status: not implemented.** This document records the intended direction; it is not executable LUMA syntax yet.
+**Status: implemented in the interpreter for method signatures and explicit conformance.** Interfaces are compile-time contracts; they do not create runtime inheritance or interface objects.
 
-LUMA interfaces should describe required behavior without dictating an inheritance hierarchy. The first implementation should favor explicit conformance declarations and compile-time validation.
+An interface declares required method names, parameter names/types and an optional return type:
 
-Proposed direction:
+```luma
+interface Drawable
+    function draw()
+    end
+end
 
-    interface Drawable
-        function draw()
+interface Named
+    function label() -> Text
+    end
+end
+```
+
+A struct opts into one or more interfaces with `implements`:
+
+```luma
+struct Widget implements Drawable, Named
+    name: Text
+
+    function draw()
+        say self.name
     end
 
-    struct Circle
-        radius: Number
+    function label() -> Text
+        return self.name
     end
+end
 
-    # Future syntax — not accepted by the current parser:
-    implement Drawable for Circle
-        function draw()
-            say "Drawing circle"
-        end
-    end
+let widget = Widget(name = "LUMA")
+widget.draw()
+say widget.label()
+```
 
-Design constraints before implementation:
-- A conformance must provide every required method.
-- Method signatures, parameter names/defaults and return contracts must be checked.
-- A type may implement multiple interfaces.
-- Interface compatibility must be explicit and deterministic.
-- Runtime dispatch must work identically in the interpreter and any supported native backend.
-- Diagnostics must identify the missing or incompatible method.
+The checker verifies every required method exists and that parameter count, names, declared types and return type match the interface contract. Multiple interfaces are supported. A struct method uses the implicit `self` receiver and executes through normal interpreter method dispatch.
 
-Struct method declarations and interpreter method dispatch are now available, but the current language still has no interface declarations, implement syntax or trait compatibility checks.
+## Current boundaries
+
+- Conformance is explicit; LUMA does not infer interfaces structurally.
+- Interface methods currently describe signatures only and cannot contain bodies.
+- Signature matching is exact; there are no variance rules, default interface methods, associated types or generic interfaces.
+- Interface declarations are erased during native lowering, but structs (including their methods) are still rejected by the native compiler.
+- Interfaces do not provide runtime casts, inheritance or dynamic interface dispatch.
