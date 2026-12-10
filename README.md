@@ -91,7 +91,7 @@ luma web start
 
 LPM is installed alongside LUMA. Run `lpm init` to create `luma.toml`, add dependencies under `[dependencies]`, and run `lpm install`. Exact resolved versions and SHA-256 hashes are recorded in `luma.lock`; installed source packages live in `.luma/packages/`. See [the package manager guide](docs/package-manager.md). The default public registry endpoint is not yet hosted; use a compatible local or configured registry until a service is deployed.
 
-## Documentation
+## Developer tools\n\nLUMA 0.6.0 includes a stdio Language Server Protocol implementation, formatter, static linter, HTML API documentation generator, and interactive statement debugger. Run `luma lsp` for editor integration, `luma fmt --write` to format, `luma lint` to inspect source, `luma docs` to generate API docs, and `luma debug file.luma` to debug. The VS Code extension is in `editors/vscode`. See [developer tooling](docs/tooling/overview.md).\n\n## Documentation
 
 - [Syntax](docs/syntax.md)
 - [Types and values](docs/types.md)

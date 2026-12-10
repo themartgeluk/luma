@@ -14,12 +14,12 @@ class _Continue(Exception): pass
 
 class Interpreter:
     MAX_ITERATIONS=1_000_000
-    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None):
+    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None,trace_hook=None):
         from pathlib import Path
         self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
         source_dir=Path(filename).resolve().parent if filename!="<source>" else Path.cwd()
         self.project_root=next((p for p in (source_dir,*source_dir.parents) if (p/"luma.toml").is_file()),source_dir)
-        self.module_loader=module_loader
+        self.trace_hook=trace_hook\n        self.module_loader=module_loader
         if self.module_loader is None:
             from .module_system import ModuleLoader
             self.module_loader=ModuleLoader(self.project_root,output,input_fn)
