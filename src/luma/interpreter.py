@@ -275,8 +275,12 @@ class Interpreter:
         if isinstance(target,A.Variable):self.env.assign(target.name,value);return
         if isinstance(target,A.Get):
             obj=self.evaluate(target.obj)
-            if not isinstance(obj,dict):self.error("Only object properties can be assigned",n)
-            obj[target.name]=value;return
+            if isinstance(obj,dict):
+                obj[target.name]=value;return
+            if hasattr(obj,"luma_set_property"):
+                try:obj.luma_set_property(target.name,value);return
+                except (AttributeError,TypeError,ValueError) as exc:self.error(str(exc),n)
+            self.error("Only objects with writable properties can be assigned",n)
         if isinstance(target,A.Index):
             obj=self.evaluate(target.obj);idx=self.evaluate(target.index)
             if isinstance(obj,list):
