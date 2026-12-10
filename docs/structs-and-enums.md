@@ -45,3 +45,25 @@ Qualified enum values compare by enum name and variant. Unknown variants are rej
 - No destructuring or serialization contract.
 - Struct/enum declarations are rejected by the native compiler with an explicit diagnostic.
 - Interfaces and trait implementations are not available yet.
+
+
+## Struct methods
+
+Structs may declare methods alongside fields. Methods receive an implicit, read-only binding named `self` that refers to the current instance. Methods can read and update fields, use typed parameters, defaults and return annotations, and are called with ordinary property-call syntax.
+
+```luma
+struct Counter
+    value: Number
+
+    function add(amount: Number = 1) -> Number
+        set self.value += amount
+        return self.value
+    end
+end
+
+let counter = Counter(value = 2)
+say counter.add()
+say counter.add(3)
+```
+
+The interpreter supports method dispatch and positional arguments. Named method arguments and visibility modifiers are not implemented yet. The native compiler rejects structs (including their methods) explicitly.
