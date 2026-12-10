@@ -27,7 +27,7 @@ def init_project(path,name=None):
     (root/"luma.toml").write_text(f'[project]\nname = "{name}"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n\n[ui]\nbackend = "tk"\n',encoding="utf-8")
     (root/"src/main.luma").write_text('''let clicks = state(0)
 function add_one()
-    clicks.set(clicks.value + 1)
+    clicks.update(clicks.value + 1)
 end
 let main_window = window({title: "My LUMA App", width: 800, height: 520, theme: "light"}, column([
     heading("Welcome to LUMA UI", {size: 28}),
