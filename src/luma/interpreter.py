@@ -1,74 +1,263 @@
-import re
+from __future__ import annotations
+import random as _random
 import time
-from .ast_nodes import *
+from typing import Callable
+from . import ast_nodes as A
 from .environment import Environment
-from .runtime import LumaFunction
+from .runtime import LumaFunction, NativeFunction, BoundMethod
 from .errors import RuntimeLumaError
 
-class _ReturnSignal(Exception):
-    def __init__(self, value): self.value = value
+class _Return(Exception):
+    def __init__(self,value): self.value=value
+class _Break(Exception): pass
+class _Continue(Exception): pass
 
 class Interpreter:
-    def __init__(self, output=print):
-        self.output = output
-        self.globals = Environment()
-        self.env = self.globals
-        self.globals.define("clock", lambda: time.time())
-
-    def run(self, program):
-        self.execute_block(program.statements, self.env)
-
-    def execute_block(self, statements, env):
-        previous = self.env
-        self.env = env
+    MAX_ITERATIONS=1_000_000
+    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>"):
+        self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
+        self.globals=Environment(); self.env=self.globals; self.loop_depth=0; self.function_depth=0
+        self._install_builtins()
+    def _install(self,name,fn,minimum,maximum=None): self.globals.define(name,NativeFunction(name,fn,minimum,maximum),True)
+    def _install_builtins(self):
+        self._install("say",self._builtin_say,0,None)
+        self._install("input",lambda prompt="":self.input_fn(str(prompt)),0,1)
+        self._install("length",self._length,1,1)
+        self._install("type",lambda x:self.type_name(x),1,1)
+        self._install("number",self._number,1,1)
+        self._install("text",lambda x:self.to_text(x),1,1)
+        self._install("random",self._random,0,2)
+        self._install("range",self._range,1,3)
+        self._install("clock",lambda:time.time(),0,0)
+    def _builtin_say(self,*args): self.output(" ".join(self.to_text(x) for x in args)); return None
+    def _length(self,x):
+        if isinstance(x,(str,list,dict)): return len(x)
+        raise TypeError(f"length() does not support {self.type_name(x)}")
+    def _number(self,x):
+        if isinstance(x,bool): return 1 if x else 0
+        try: return float(x) if isinstance(x,str) and "." in x else int(x) if isinstance(x,str) else float(x) if isinstance(x,float) else int(x)
+        except (ValueError,TypeError,OverflowError): raise ValueError(f"Cannot convert {self.to_text(x)!r} to a number")
+    def _random(self,a=None,b=None):
+        if a is None: return _random.random()
+        if b is None:
+            if not isinstance(a,int) or isinstance(a,bool): raise TypeError("random(max) requires an integer")
+            return _random.randint(0,a)
+        if not all(isinstance(v,(int,float)) and not isinstance(v,bool) for v in (a,b)): raise TypeError("random(min, max) requires numbers")
+        return _random.uniform(a,b)
+    def _range(self,*args):
+        if not all(isinstance(v,int) and not isinstance(v,bool) for v in args): raise TypeError("range() arguments must be integers")
+        vals=range(*args)
+        if len(vals)>self.MAX_ITERATIONS: raise ValueError("range() result exceeds the collection limit")
+        return list(vals)
+    @staticmethod
+    def type_name(x):
+        if x is None:return "null"
+        if isinstance(x,bool):return "boolean"
+        if isinstance(x,(int,float)):return "number"
+        if isinstance(x,str):return "string"
+        if isinstance(x,list):return "list"
+        if isinstance(x,dict):return "object"
+        if isinstance(x,LumaFunction):return "function"
+        if isinstance(x,(NativeFunction,BoundMethod)):return "native function"
+        return "unknown"
+    def to_text(self,x):
+        if x is None:return "nil"
+        if x is True:return "true"
+        if x is False:return "false"
+        if isinstance(x,dict): return "{" + ", ".join(f"{k}: {self.to_text(v)}" for k,v in x.items()) + "}"
+        if isinstance(x,list): return "[" + ", ".join(self.to_text(v) for v in x) + "]"
+        return str(x)
+    def error(self,msg,node):
+        raise RuntimeLumaError(msg,filename=self.filename,line=getattr(node,"line",1),column=getattr(node,"column",1),source=self.source)
+    def run(self,program): self.execute_block(program.statements,self.env)
+    def execute_block(self,statements,env):
+        old=self.env; self.env=env
         try:
-            for stmt in statements: self.execute(stmt)
-        finally:
-            self.env = previous
-
-    def execute(self, node):
-        if isinstance(node, Let): self.env.define(node.name, self.evaluate(node.value))
-        elif isinstance(node, Assign): self.env.assign(node.name, self.evaluate(node.value))
-        elif isinstance(node, Say): self.output(self.evaluate(node.value))
-        elif isinstance(node, If):
-            self.execute_block(node.yes if self.evaluate(node.condition) else node.no, Environment(self.env))
-        elif isinstance(node, Function): self.env.define(node.name, LumaFunction(node, self.env))
-        elif isinstance(node, Return): raise _ReturnSignal(None if node.value is None else self.evaluate(node.value))
-        elif isinstance(node, Repeat):
-            count = self.evaluate(node.count)
-            if not isinstance(count, int) or count < 0 or count > 1_000_000:
-                raise RuntimeLumaError("repeat count must be an integer from 0 to 1,000,000")
-            for _ in range(count): self.execute_block(node.body, Environment(self.env))
-        else: raise RuntimeLumaError(f"Unknown statement: {type(node).__name__}")
-
-    def evaluate(self, node):
-        if isinstance(node, Literal): return node.value
-        if isinstance(node, Variable): return self.env.get(node.name)
-        if isinstance(node, Interpolated):
-            return re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: str(self.env.get(m.group(1))), node.value)
-        if isinstance(node, Unary):
-            value = self.evaluate(node.right)
-            if node.op == "MINUS": return -value
-            return not value
-        if isinstance(node, Binary):
-            a, b = self.evaluate(node.left), self.evaluate(node.right)
-            ops = {"PLUS":lambda:a+b, "MINUS":lambda:a-b, "STAR":lambda:a*b,
-                   "SLASH":lambda:a/b, "PERCENT":lambda:a%b, "EQ":lambda:a==b,
-                   "NE":lambda:a!=b, "LT":lambda:a<b, "LE":lambda:a<=b,
-                   "GT":lambda:a>b, "GE":lambda:a>=b, "AND":lambda:bool(a and b),
-                   "OR":lambda:bool(a or b)}
-            try: return ops[node.op]()
-            except ZeroDivisionError: raise RuntimeLumaError("Division by zero")
-        if isinstance(node, Call):
-            fn = self.evaluate(node.callee)
-            args = [self.evaluate(arg) for arg in node.args]
-            if isinstance(fn, LumaFunction):
-                if len(args) != len(fn.declaration.params): raise RuntimeLumaError("Incorrect number of arguments")
-                local = Environment(fn.closure)
-                for name, value in zip(fn.declaration.params, args): local.define(name, value)
-                try: self.execute_block(fn.declaration.body, local)
-                except _ReturnSignal as signal: return signal.value
-                return None
-            if callable(fn): return fn(*args)
-            raise RuntimeLumaError("Only functions can be called")
-        raise RuntimeLumaError(f"Unknown expression: {type(node).__name__}")
+            for stmt in statements:self.execute(stmt)
+        finally:self.env=old
+    def execute(self,n):
+        try:
+            if isinstance(n,A.Let): self.env.define(n.name,self.evaluate(n.value))
+            elif isinstance(n,A.Constant): self.env.define(n.name,self.evaluate(n.value),True)
+            elif isinstance(n,A.Assign): self.assign_target(n.target,n.op,self.evaluate(n.value),n)
+            elif isinstance(n,A.Say): self.output(self.to_text(self.evaluate(n.value)))
+            elif isinstance(n,A.ExprStmt): self.evaluate(n.expression)
+            elif isinstance(n,A.If):
+                for cond,body in n.branches:
+                    if self.truthy(self.evaluate(cond)):
+                        self.execute_block(body,Environment(self.env)); break
+                else:self.execute_block(n.otherwise,Environment(self.env))
+            elif isinstance(n,A.Function): self.env.define(n.name,LumaFunction(n,self.env))
+            elif isinstance(n,A.Return):
+                if not self.function_depth:self.error("return can only be used inside a function",n)
+                raise _Return(None if n.value is None else self.evaluate(n.value))
+            elif isinstance(n,A.Repeat):
+                count=self.evaluate(n.count)
+                if not isinstance(count,int) or isinstance(count,bool) or count<0 or count>self.MAX_ITERATIONS:self.error(f"repeat count must be an integer from 0 to {self.MAX_ITERATIONS}",n)
+                self.loop_depth+=1
+                try:
+                    for _ in range(count):
+                        try:self.execute_block(n.body,Environment(self.env))
+                        except _Continue:continue
+                        except _Break:break
+                finally:self.loop_depth-=1
+            elif isinstance(n,A.While):
+                self.loop_depth+=1; steps=0
+                try:
+                    while self.truthy(self.evaluate(n.condition)):
+                        steps+=1
+                        if steps>self.MAX_ITERATIONS:self.error("while loop exceeded the safety limit of 1,000,000 iterations",n)
+                        try:self.execute_block(n.body,Environment(self.env))
+                        except _Continue:continue
+                        except _Break:break
+                finally:self.loop_depth-=1
+            elif isinstance(n,A.Break):
+                if not self.loop_depth:self.error("break can only be used inside a loop",n)
+                raise _Break()
+            elif isinstance(n,A.Continue):
+                if not self.loop_depth:self.error("continue can only be used inside a loop",n)
+                raise _Continue()
+            else:self.error(f"Unknown statement {type(n).__name__}",n)
+        except RuntimeLumaError as exc:
+            if exc.filename == "<source>" and not exc.source: self.error(exc.message,n)
+            raise
+        except (TypeError,ValueError,IndexError,KeyError,ZeroDivisionError,OverflowError) as exc:
+            self.error(str(exc),n)
+    def truthy(self,x): return bool(x)
+    def evaluate(self,n):
+        try:
+            if isinstance(n,A.Literal):return n.value
+            if isinstance(n,A.Variable):return self.env.get(n.name)
+            if isinstance(n,A.Interpolated):
+                out=""; s=n.value; i=0
+                while i<len(s):
+                    if s[i]=="{" and "}" in s[i+1:]:
+                        j=s.index("}",i+1); name=s[i+1:j].strip()
+                        if not name: self.error("Empty interpolation expression",n)
+                        parts=name.split(".")
+                        try:
+                            value=self.env.get(parts[0])
+                            for part in parts[1:]: value=self.get_property(value,part,n)
+                        except RuntimeLumaError:self.error(f"Undefined value '{name}' in string interpolation",n)
+                        out+=self.to_text(value); i=j+1
+                    else:out+=s[i];i+=1
+                return out
+            if isinstance(n,A.ListLiteral):return [self.evaluate(x) for x in n.items]
+            if isinstance(n,A.ObjectLiteral):return {k:self.evaluate(v) for k,v in n.entries}
+            if isinstance(n,A.Unary):
+                v=self.evaluate(n.right)
+                if n.op=="MINUS":
+                    self.require_number(v,n); return -v
+                return not self.truthy(v)
+            if isinstance(n,A.Binary):
+                a=self.evaluate(n.left)
+                if n.op=="AND":return self.truthy(a) and self.truthy(self.evaluate(n.right))
+                if n.op=="OR":return self.truthy(a) or self.truthy(self.evaluate(n.right))
+                b=self.evaluate(n.right)
+                if n.op=="PLUS":
+                    if type(a) is type(b) and isinstance(a,(str,list)):return a+b
+                    if self.is_number(a) and self.is_number(b):return a+b
+                    self.error("'+' requires two numbers, two strings, or two lists",n)
+                if n.op in ("MINUS","STAR","SLASH","PERCENT","POWER"):
+                    self.require_number(a,n);self.require_number(b,n)
+                    if n.op=="MINUS":return a-b
+                    if n.op=="STAR":return a*b
+                    if n.op=="SLASH":
+                        if b==0:self.error("Division by zero",n)
+                        return a/b
+                    if n.op=="PERCENT":
+                        if b==0:self.error("Division by zero",n)
+                        return a%b
+                    return a**b
+                if n.op in ("EQ","NE"):return (a==b) if n.op=="EQ" else (a!=b)
+                if n.op in ("LT","LE","GT","GE"):
+                    if not (self.is_number(a) and self.is_number(b)) and not (isinstance(a,str) and isinstance(b,str)):self.error("Comparison requires two numbers or two strings",n)
+                    return {"LT":lambda:a<b,"LE":lambda:a<=b,"GT":lambda:a>b,"GE":lambda:a>=b}[n.op]()
+            if isinstance(n,A.Get):return self.get_property(self.evaluate(n.obj),n.name,n)
+            if isinstance(n,A.Index):return self.get_index(self.evaluate(n.obj),self.evaluate(n.index),n)
+            if isinstance(n,A.Call):
+                fn=self.evaluate(n.callee); args=[self.evaluate(a) for a in n.args]
+                if isinstance(fn,LumaFunction):
+                    decl=fn.declaration; required=sum(1 for _,d in decl.params if d is None)
+                    if not required<=len(args)<=len(decl.params):self.error(f"Function '{decl.name}' expects {required}..{len(decl.params)} argument(s), got {len(args)}",n)
+                    local=Environment(fn.closure)
+                    for i,(name,default) in enumerate(decl.params):local.define(name,args[i] if i<len(args) else self.evaluate_in(default,local))
+                    self.function_depth+=1
+                    enclosing_loop_depth=self.loop_depth
+                    self.loop_depth=0
+                    try:
+                        try:self.execute_block(decl.body,local)
+                        except _Return as r:return r.value
+                        return None
+                    finally:
+                        self.loop_depth=enclosing_loop_depth
+                        self.function_depth-=1
+                if isinstance(fn,(NativeFunction,BoundMethod)):
+                    try:return fn.call(args)
+                    except Exception as exc:self.error(str(exc),n)
+                self.error(f"Value of type {self.type_name(fn)} is not callable",n)
+            self.error(f"Unknown expression {type(n).__name__}",n)
+        except RuntimeLumaError as exc:
+            if exc.filename == "<source>" and not exc.source: self.error(exc.message,n)
+            raise
+        except (TypeError,ValueError,IndexError,KeyError,ZeroDivisionError,OverflowError) as exc:self.error(str(exc),n)
+    def evaluate_in(self,node,env):
+        old=self.env;self.env=env
+        try:return self.evaluate(node)
+        finally:self.env=old
+    @staticmethod
+    def is_number(x):return isinstance(x,(int,float)) and not isinstance(x,bool)
+    def require_number(self,x,n):
+        if not self.is_number(x):self.error(f"Expected number, got {self.type_name(x)}",n)
+    def get_index(self,obj,index,n):
+        if isinstance(obj,(list,str)):
+            if not isinstance(index,int) or isinstance(index,bool):self.error("List and string indexes must be integers",n)
+            try:return obj[index]
+            except IndexError:self.error(f"Index {index} is out of range",n)
+        if isinstance(obj,dict):
+            if index not in obj:self.error(f"Object has no key {index!r}",n)
+            return obj[index]
+        self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
+    def get_property(self,obj,name,n):
+        if isinstance(obj,dict):
+            if name not in obj:self.error(f"Object has no property '{name}'",n)
+            return obj[name]
+        if name=="length" and isinstance(obj,(list,str)):return len(obj)
+        methods={
+            "add":(lambda xs,v:(xs.append(v),None)[1],1,1),"remove":(lambda xs,v:(xs.remove(v),None)[1],1,1),
+            "pop":(lambda xs:xs.pop(),0,0),"clear":(lambda xs:(xs.clear(),None)[1],0,0),
+            "upper":(lambda s:s.upper(),0,0),"lower":(lambda s:s.lower(),0,0),"trim":(lambda s:s.strip(),0,0),
+            "contains":(lambda x,v:v in x,1,1),"replace":(lambda s,a,b:s.replace(str(a),str(b)),2,2),
+            "append":(lambda xs,v:(xs.append(v),None)[1],1,1),
+        }
+        if isinstance(obj,list) and name in ("add","remove","pop","clear","contains","append"):
+            fn,lo,hi=methods[name];return BoundMethod(name,obj,fn,lo,hi)
+        if isinstance(obj,str) and name in ("upper","lower","trim","contains","replace"):
+            fn,lo,hi=methods[name];return BoundMethod(name,obj,fn,lo,hi)
+        self.error(f"Type {self.type_name(obj)} has no property or method '{name}'",n)
+    def assign_target(self,target,op,value,n):
+        old=None
+        if op!="EQUAL":old=self.read_target(target,n)
+        if op!="EQUAL":
+            base={"PLUS_EQUAL":"PLUS","MINUS_EQUAL":"MINUS","STAR_EQUAL":"STAR","SLASH_EQUAL":"SLASH","POWER_EQUAL":"POWER"}[op]
+            fake=A.Binary(n.line,n.column,A.Literal(n.line,n.column,old),base,A.Literal(n.line,n.column,value)); value=self.evaluate(fake)
+        if isinstance(target,A.Variable):self.env.assign(target.name,value);return
+        if isinstance(target,A.Get):
+            obj=self.evaluate(target.obj)
+            if not isinstance(obj,dict):self.error("Only object properties can be assigned",n)
+            obj[target.name]=value;return
+        if isinstance(target,A.Index):
+            obj=self.evaluate(target.obj);idx=self.evaluate(target.index)
+            if isinstance(obj,list):
+                if not isinstance(idx,int) or isinstance(idx,bool):self.error("List indexes must be integers",n)
+                try:obj[idx]=value
+                except IndexError:self.error(f"Index {idx} is out of range",n)
+                return
+            if isinstance(obj,dict):obj[idx]=value;return
+            self.error("This value does not support indexed assignment",n)
+        self.error("Invalid assignment target",n)
+    def read_target(self,target,n):
+        if isinstance(target,A.Variable):return self.env.get(target.name)
+        if isinstance(target,A.Get):return self.get_property(self.evaluate(target.obj),target.name,n)
+        if isinstance(target,A.Index):return self.get_index(self.evaluate(target.obj),self.evaluate(target.index),n)
+        self.error("Invalid assignment target",n)
