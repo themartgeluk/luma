@@ -29,6 +29,14 @@ class CBackend:
         "LOAD": "LUMA_OP_LOAD",
         "STORE": "LUMA_OP_STORE",
         "POP": "LUMA_OP_POP",
+        "DEFINE_LOCAL": "LUMA_OP_DEFINE_LOCAL",
+        "LOAD_LOCAL": "LUMA_OP_LOAD_LOCAL",
+        "STORE_LOCAL": "LUMA_OP_STORE_LOCAL",
+        "CALL_USER": "LUMA_OP_CALL_USER",
+        "CHECK_ARITY": "LUMA_OP_CHECK_ARITY",
+        "BIND_ARG": "LUMA_OP_BIND_ARG",
+        "ENTER_FUNCTION": "LUMA_OP_ENTER_FUNCTION",
+        "RETURN": "LUMA_OP_RETURN",
         "NEGATE": "LUMA_OP_NEGATE",
         "NOT": "LUMA_OP_NOT",
         "TO_BOOL": "LUMA_OP_TO_BOOL",
@@ -73,6 +81,10 @@ class CBackend:
         self.name_counter = 0
         self.loop_counter = 0
         self.loops: list[dict] = []
+        self.function_depth = 0
+        self.function_nodes: dict[str, object] = {}
+        self.function_entries: dict[str, int] = {}
+        self.function_calls: list[tuple[int, str]] = []
 
     def fail(self, node, message: str):
         raise CompileError(
@@ -106,10 +118,12 @@ class CBackend:
         self.scopes[-1][source_name] = internal
         return internal
 
-    def lookup(self, source_name: str, node) -> str:
-        for scope in reversed(self.scopes):
+    def lookup(self, source_name: str, node) -> tuple[str, str]:
+        for index in range(len(self.scopes) - 1, -1, -1):
+            scope = self.scopes[index]
             if source_name in scope:
-                return scope[source_name]
+                return ("local" if self.function_depth and index > 0 else "global",
+                        scope[source_name])
         self.fail(node, f"undefined variable '{source_name}'")
 
     def expression(self, node):
@@ -131,7 +145,8 @@ class CBackend:
             if name == "plugins":
                 self.emit("LOAD", node, text="plugins")
             else:
-                self.emit("LOAD", node, text=self.lookup(name, node))
+                scope, internal = self.lookup(name, node)
+                self.emit("LOAD_LOCAL" if scope == "local" else "LOAD", node, text=internal)
             return
         if node.op == "unary":
             self.expression(node.children[0])
@@ -176,10 +191,22 @@ class CBackend:
         if node.op == "call":
             if not node.children:
                 self.fail(node, "call expression has no callee")
-            self.expression(node.children[0])
-            for argument in node.children[1:]:
-                self.expression(argument)
-            self.emit("CALL", node, operand=len(node.children) - 1)
+            callee = node.children[0]
+            if callee.op == "load" and callee.args[0] in self.function_nodes:
+                function_name = callee.args[0]
+                expected = len(self.function_nodes[function_name].args[1])
+                actual = len(node.children) - 1
+                if actual != expected:
+                    self.fail(node, f"function '{function_name}' expects {expected} argument(s), got {actual}")
+                for argument in node.children[1:]:
+                    self.expression(argument)
+                call_index = self.emit("CALL_USER", node, operand=-1, number=float(actual))
+                self.function_calls.append((call_index, function_name))
+            else:
+                self.expression(callee)
+                for argument in node.children[1:]:
+                    self.expression(argument)
+                self.emit("CALL", node, operand=len(node.children) - 1)
             return
         self.fail(node, f"expression '{node.op}' is not supported by the native VM")
 
@@ -193,17 +220,19 @@ class CBackend:
         if node.op in ("define", "const"):
             name = self.define_name(node.args[0], node)
             self.expression(node.children[0])
-            self.emit("DEFINE", node, text=name)
+            self.emit("DEFINE_LOCAL" if self.function_depth else "DEFINE", node, text=name)
             return
         if node.op == "assign":
             target = node.children[0]
             if target.op != "load":
                 self.fail(node, "native VM currently supports assignment to variables only")
-            name = self.lookup(target.args[0], node)
+            scope, name = self.lookup(target.args[0], node)
+            store_op = "STORE_LOCAL" if scope == "local" else "STORE"
+            load_op = "LOAD_LOCAL" if scope == "local" else "LOAD"
             op = node.args[0]
             if op == "EQUAL":
                 self.expression(node.children[1])
-                self.emit("STORE", node, text=name)
+                self.emit(store_op, node, text=name)
                 return
             compound = {
                 "PLUS_EQUAL": "ADD", "MINUS_EQUAL": "SUBTRACT",
@@ -212,10 +241,10 @@ class CBackend:
             }.get(op)
             if not compound:
                 self.fail(node, "unsupported compound assignment")
-            self.emit("LOAD", node, text=name)
+            self.emit(load_op, node, text=name)
             self.expression(node.children[1])
             self.emit(compound, node)
-            self.emit("STORE", node, text=name)
+            self.emit(store_op, node, text=name)
             return
         if node.op == "print":
             self.expression(node.children[0])
@@ -287,6 +316,17 @@ class CBackend:
                 self.patch(jump, end)
             self.loops.pop()
             return
+        if node.op == "return":
+            if not self.function_depth:
+                self.fail(node, "return can only be used inside a function")
+            if node.children:
+                self.expression(node.children[0])
+                self.emit("RETURN", node, operand=1)
+            else:
+                self.emit("RETURN", node, operand=0)
+            return
+        if node.op == "function":
+            self.fail(node, "nested function declarations are not supported by the native VM")
         if node.op in ("break", "continue"):
             if not self.loops:
                 self.fail(node, f"{node.op} outside a loop")
@@ -308,8 +348,37 @@ class CBackend:
 
     def generate(self) -> str:
         for node in self.module.body:
-            self.statement(node)
+            if node.op == "function":
+                name, params = node.args
+                if name in self.function_nodes:
+                    self.fail(node, f"duplicate function '{name}'")
+                if any(has_default for _, has_default in params):
+                    self.fail(node, "default parameters are not supported by the native VM yet")
+                self.function_nodes[name] = node
+        for node in self.module.body:
+            if node.op != "function":
+                self.statement(node)
         self.emit("HALT")
+        for name, node in self.function_nodes.items():
+            self.function_entries[name] = len(self.instructions)
+            params = node.args[1]
+            self.function_depth += 1
+            global_scope = self.scopes[0]
+            self.scopes = [global_scope, {}]
+            self.loops = []
+            self.emit("CHECK_ARITY", node, operand=len(params))
+            for index, (parameter_name, _) in enumerate(params):
+                internal = self.define_name(parameter_name, node)
+                self.emit("BIND_ARG", node, operand=index, text=internal)
+            self.emit("ENTER_FUNCTION", node)
+            self.block(node.children[0])
+            self.emit("RETURN", node, operand=0)
+            self.scopes = [global_scope]
+            self.function_depth -= 1
+        for call_index, called_name in self.function_calls:
+            if called_name not in self.function_entries:
+                self.fail(self.module.body[0], f"undefined native function '{called_name}'")
+            self.patch(call_index, self.function_entries[called_name])
         lines = [
             "/* Generated by LUMA: bytecode executed by the native C11 VM. */",
             '#include "luma_vm.h"',
