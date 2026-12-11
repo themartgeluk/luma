@@ -2,7 +2,7 @@
 
 **Status:** blocked on Phase 17 integration gates.  
 **Branch:** `phase-18-plugin-system`, stacked on `phase-17-integration-audit`.  
-**Scope of this commit:** architecture/readiness assessment only. No plugin loader, permissions, native ABI, or marketplace execution is claimed.
+**Current scope:** readiness gates plus strict plugin-manifest validation in LPM and the registry Worker. No plugin loader, permission enforcement, native ABI, or marketplace execution is claimed.
 
 ## Verified baseline
 
@@ -22,7 +22,7 @@ The Phase 17 audit documents these blockers:
 5. The interpreter and imported package source execute with the host process's permissions. There is no enforced sandbox.
 6. The Cloudflare registry Worker is not deployed, and its publish route does not inspect every tar member server-side. It is not ready for unrestricted public plugin publishing.
 
-## Why implementation is gated
+## Phase 18 implementation completed so far\n\n- LPM now rejects incomplete plugin manifests, unknown fields, invalid kinds/API versions, unsafe entry-point paths, malformed LUMA version constraints, invalid/duplicate permission and capability identifiers, and oversized identifier lists.\n- Publishing checks that the declared plugin entry-point file exists in the package.\n- Installing checks that the plugin entry-point is actually present in the downloaded archive and enforces the declared LUMA version requirement.\n- The Cloudflare Worker independently validates plugin metadata so direct API clients cannot bypass the LPM-side schema checks.\n- Added regression tests for invalid manifests and missing plugin entry points, plus a manifest reference document.\n\nThese checks validate metadata and package structure only. They do not execute plugins or enforce runtime permissions.\n\n## Why implementation is gated
 
 A plugin loader would need to call into stable interpreter/runtime interfaces, but those interfaces are not yet unified across the branch lines. A native plugin ABI built now would either expose unstable internals or invent a second runtime contract. A manifest permission list alone cannot constrain code running in the host process.
 
