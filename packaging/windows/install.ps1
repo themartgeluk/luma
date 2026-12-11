@@ -108,6 +108,11 @@ function Verify-Package([string]$Directory) {
 if (-not (Test-Path -LiteralPath (Join-Path $PackageDir "luma-install.json"))) {
     throw "Run this script from the extracted LUMA package directory."
 }
+$destinationItem = Get-Item -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue
+if ($destinationItem -and
+    (($destinationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+    throw "Refusing to install through a symbolic link or junction: $InstallDir"
+}
 if ($InstallDir -eq $PackageDir -or
     $InstallDir.StartsWith($PackageDir + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw "Installation directory must be outside the extracted package."
