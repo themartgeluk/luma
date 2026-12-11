@@ -113,6 +113,7 @@ int main(void) {
     assert(luma_object_get(rt,plugins,"math_tools",&math_namespace));
     assert(luma_object_get(rt,math_namespace,"add",&add));
     assert(add.type==LUMA_PLUGIN_FUNCTION);
+    assert(strcmp(luma_type_name(add),"function")==0);
     LumaValue add_args[2]={luma_number(19),luma_number(23)},sum=luma_nil();
     assert(luma_call(rt,add,add_args,2,&sum));
     assert(sum.type==LUMA_NUMBER && sum.as.number==42);
