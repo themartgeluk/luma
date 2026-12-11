@@ -210,6 +210,14 @@ jobs:
           )
           $setupProcess = Start-Process -FilePath $innoInstaller.FullName -ArgumentList $setupArgs -Wait -PassThru
           Write-Host "Inno Setup process exit code: $($setupProcess.ExitCode)"
+          $installerTranscript = Join-Path $env:LOCALAPPDATA "Temp\luma-inno-installer.log"
+          if (Test-Path $installerTranscript) {
+            Write-Host "PowerShell installer transcript: $installerTranscript"
+            Get-Content $installerTranscript
+          }
+          else {
+            Write-Warning "No PowerShell installer transcript was created."
+          }
           $setupLogs = @(Get-ChildItem $env:TEMP -Filter "Setup Log *.txt" -File -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending)
           if ($setupLogs.Count -gt 0) {
