@@ -34,7 +34,11 @@ def main(argv: list[str] | None = None) -> int:
         from .game import main as game_main
         return game_main(argv[1:])
     if argv and argv[0]=="studio":
-        from .studio import main as studio_main
+        try:
+            from .studio import main as studio_main
+        except ImportError:
+            print("LUMA Studio is not included in this portable distribution. Install the optional studio extra in a Python environment.", file=sys.stderr)
+            return 1
         return studio_main(argv[1:])
     if argv and argv[0]=="web":
         from .web import main as web_main
