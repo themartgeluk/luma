@@ -14,7 +14,7 @@ for candidate in "$LINK" "$LPM_LINK"; do
   fi
   if [ -L "$candidate" ]; then
     CURRENT=$(readlink "$candidate")
-    case "$CURRENT" in "$DEST/luma"|"$DEST"/*) ;; *) echo "Refusing to replace unrelated symlink: $candidate" >&2; exit 1 ;; esac
+    case "$CURRENT" in "$DEST/luma"|"$DEST/lpm"|"$DEST"/*) ;; *) echo "Refusing to replace unrelated symlink: $candidate" >&2; exit 1 ;; esac
   fi
 done
 case "$DEST" in "$PACKAGE_DIR"|"$PACKAGE_DIR"/*) echo "Install outside the extracted package directory." >&2; exit 1 ;; esac
@@ -39,7 +39,7 @@ if ! "$DEST/luma" version; then rm -rf -- "$DEST"; [ ! -e "$BACKUP" ] || mv "$BA
 mkdir -p "$BIN_DIR"
 for candidate in "$LINK" "$LPM_LINK"; do
   if [ -L "$candidate" ]; then rm -f -- "$candidate"; fi
-  ln -s "$DEST/luma" "$candidate"
+  if [ "$candidate" = "$LPM_LINK" ]; then ln -s "$DEST/lpm" "$candidate"; else ln -s "$DEST/luma" "$candidate"; fi
 done
 mkdir -p "$DEST/share/luma";printf '%s\n' "$BIN_DIR" > "$DEST/share/luma/bin-directory.txt"
 [ ! -e "$BACKUP" ] || echo "Previous installation preserved for rollback at $BACKUP"
