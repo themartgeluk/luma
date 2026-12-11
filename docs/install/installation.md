@@ -6,7 +6,7 @@ LUMA's portable distributions bundle the Python runtime used internally by the i
 
 Download the portable archive for your operating system and CPU architecture from a successful LUMA packaging workflow artifact or an official GitHub Release when one is published. Do not use artifacts from failed or incomplete workflows.
 
-- Windows x64: ZIP with a PowerShell per-user installer.
+- Windows x64: Inno Setup EXE installer, plus a ZIP with a PowerShell per-user installer.
 - macOS Apple Silicon: TAR.GZ with a per-user shell installer.
 - Linux x86_64: TAR.GZ with a per-user shell installer.
 
