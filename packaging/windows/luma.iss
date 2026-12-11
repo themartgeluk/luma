@@ -17,7 +17,7 @@ DefaultDirName={localappdata}\Programs\LUMA
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
 Uninstallable=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=luma-{#AppVersion}-Windows-X64-setup
@@ -32,7 +32,7 @@ Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Excludes: "luma-install.json"; 
 Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Confirmed -KeepInstallDirectory"; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Confirmed -KeepInstallDirectory"; Flags: runhidden waituntilterminated; RunOnceId: "LumaRevertOwnedSettings"
 
 [Tasks]
 Name: "path"; Description: "Add LUMA to your current-user PATH"; Flags: unchecked
@@ -85,6 +85,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    Log('LUMA installer callback reached ssPostInstall.');
     Log('Starting staged LUMA installation from temporary package directory.');
     InstallLuma;
     Log('Staged LUMA installation completed successfully.');
