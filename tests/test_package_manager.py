@@ -95,6 +95,22 @@ class LPMTests(unittest.TestCase):
         with self.assertRaisesRegex(LPMError,"Plugin entry point does not exist"):
             manager.publish()
 
+    def test_install_rejects_missing_plugin_entry_point(self):
+        package=self.root/"plugin-src"
+        (package/"src").mkdir(parents=True)
+        (package/"src"/"main.luma").write_text('say "package"\n',encoding="utf-8")
+        (package/"luma.toml").write_text(
+            '[project]\nname = "plugin_demo"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n'
+            '\n[plugin]\napi-version = "1"\nkind = "ide"\nentry-point = "plugin/missing.luma"\n',
+            encoding="utf-8")
+        archive=create_archive(package)
+        Registry(self.registry_url).publish(
+            {"name":"plugin_demo","version":"1.0.0","description":"plugin fixture","dependencies":{}},
+            archive)
+        manager=self.make_project()
+        with self.assertRaisesRegex(LPMError,"missing plugin entry point"):
+            manager.install(["plugin_demo"])
+
     def test_file_registry_uri_resolves_to_native_absolute_path(self):
         registry=Registry(self.registry_url)
         self.assertEqual(registry._local_root(),self.registry_path.resolve())
