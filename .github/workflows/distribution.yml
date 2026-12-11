@@ -215,7 +215,7 @@ jobs:
           Set-Content -Path "$innoInstall\share\luma\native\runtime\luma_runtime.c" -Value "damaged"
           & "$innoInstall\luma.exe" setup --repair
           if ($LASTEXITCODE -ne 0) { throw "EXE-installed LUMA repair failed." }
-          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=path,associate
+          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$innoInstall" /TASKS=path,associate
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup upgrade failed." }
           & "$innoInstall\uninstall.ps1" -Confirmed
           Start-Sleep -Seconds 7
