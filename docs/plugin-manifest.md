@@ -53,6 +53,7 @@ This scans installed package manifests in deterministic order, verifies package 
 A trusted Python embedding application can register host functions before creating an interpreter:
 
 ```python
+from luma.cli import compile_source
 from luma.interpreter import Interpreter
 from luma.plugin_api import PluginHost
 
@@ -67,6 +68,7 @@ host.register_function(
 )
 
 source = 'plugins.editor_tools.open_panel("Inspector")'
+program = compile_source(source, "app.luma")
 interpreter = Interpreter(source=source, filename="app.luma", plugin_host=host)
 interpreter.run(program)
 ```
