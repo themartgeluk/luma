@@ -1,0 +1,282 @@
+#include "luma_vm.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    LumaRuntime *runtime;
+    LumaValue globals;
+    LumaValue *stack;
+    size_t stack_capacity;
+    size_t stack_size;
+    size_t root_base;
+    unsigned long long loop_counts[LUMA_VM_MAX_LOOP_SLOTS];
+} LumaVM;
+
+static int vm_error(LumaVM *vm, int line, const char *message) {
+    char buffer[512];
+    snprintf(buffer, sizeof(buffer), "LUMA runtime error at line %d: %s", line, message);
+    luma_runtime_set_error(vm->runtime, buffer);
+    return 70;
+}
+
+static bool push(LumaVM *vm, LumaValue value, int line) {
+    if (vm->stack_size >= vm->stack_capacity)
+        return vm_error(vm, line, "native VM stack overflow") == 0;
+    vm->stack[vm->stack_size++] = value;
+    return true;
+}
+
+static bool pop(LumaVM *vm, LumaValue *value, int line) {
+    if (!vm->stack_size) {
+        vm_error(vm, line, "native VM stack underflow");
+        return false;
+    }
+    *value = vm->stack[--vm->stack_size];
+    vm->stack[vm->stack_size] = luma_nil();
+    return true;
+}
+
+static bool peek(LumaVM *vm, size_t depth, LumaValue *value, int line) {
+    if (depth >= vm->stack_size) {
+        vm_error(vm, line, "native VM stack underflow");
+        return false;
+    }
+    *value = vm->stack[vm->stack_size - depth - 1];
+    return true;
+}
+
+static bool number_value(LumaVM *vm, LumaValue value, double *number, int line) {
+    if (value.type != LUMA_NUMBER)
+        return vm_error(vm, line, "numeric operation requires number operands") == 0;
+    *number = value.as.number;
+    return true;
+}
+
+static bool compare_values(LumaVM *vm, LumaValue left, LumaValue right,
+                           LumaOpcode opcode, bool *result, int line) {
+    int comparison = 0;
+    if (left.type == LUMA_NUMBER && right.type == LUMA_NUMBER) {
+        comparison = left.as.number < right.as.number ? -1 :
+                     left.as.number > right.as.number ? 1 : 0;
+    } else if (left.type == LUMA_STRING && right.type == LUMA_STRING) {
+        comparison = luma_string_compare(left, right);
+    } else {
+        return vm_error(vm, line, "ordered comparison requires two numbers or two strings") == 0;
+    }
+    switch (opcode) {
+        case LUMA_OP_LESS: *result = comparison < 0; break;
+        case LUMA_OP_LESS_EQUAL: *result = comparison <= 0; break;
+        case LUMA_OP_GREATER: *result = comparison > 0; break;
+        case LUMA_OP_GREATER_EQUAL: *result = comparison >= 0; break;
+        default: return vm_error(vm, line, "invalid comparison opcode") == 0;
+    }
+    return true;
+}
+
+static int execute_one(LumaVM *vm, const LumaInstruction *code,
+                       size_t count, size_t *ip) {
+    const LumaInstruction *in = &code[*ip];
+    LumaValue a, b, result;
+    double x, y;
+    bool boolean;
+    switch (in->opcode) {
+        case LUMA_OP_HALT:
+            return 1;
+        case LUMA_OP_PUSH_NIL:
+            return push(vm, luma_nil(), in->line) ? 0 : 70;
+        case LUMA_OP_PUSH_BOOL:
+            return push(vm, luma_bool(in->operand != 0), in->line) ? 0 : 70;
+        case LUMA_OP_PUSH_NUMBER:
+            return push(vm, luma_number(in->number), in->line) ? 0 : 70;
+        case LUMA_OP_PUSH_STRING:
+            result = luma_string_n(vm->runtime, in->text ? in->text : "",
+                                   in->text ? in->text_length : 0);
+            if (luma_runtime_error(vm->runtime)) return 70;
+            return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_DEFINE:
+        case LUMA_OP_STORE:
+            if (!pop(vm, &a, in->line)) return 70;
+            if (!luma_object_set(vm->runtime, vm->globals, in->text, a))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return 0;
+        case LUMA_OP_LOAD:
+            if (in->text && strcmp(in->text, "plugins") == 0)
+                return push(vm, luma_runtime_plugins(vm->runtime), in->line) ? 0 : 70;
+            if (!luma_object_get(vm->runtime, vm->globals, in->text, &a))
+                return vm_error(vm, in->line, "undefined variable in native VM");
+            return push(vm, a, in->line) ? 0 : 70;
+        case LUMA_OP_POP:
+            return pop(vm, &a, in->line) ? 0 : 70;
+        case LUMA_OP_NEGATE:
+        case LUMA_OP_NOT:
+            if (!pop(vm, &a, in->line)) return 70;
+            if (in->opcode == LUMA_OP_NOT)
+                result = luma_bool(!luma_truthy(a));
+            else {
+                if (!number_value(vm, a, &x, in->line)) return 70;
+                result = luma_number(-x);
+            }
+            return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_ADD: case LUMA_OP_SUBTRACT: case LUMA_OP_MULTIPLY:
+        case LUMA_OP_DIVIDE: case LUMA_OP_REMAINDER: case LUMA_OP_POWER:
+            if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            if (!number_value(vm, a, &x, in->line) ||
+                !number_value(vm, b, &y, in->line)) return 70;
+            if (in->opcode == LUMA_OP_DIVIDE && y == 0.0)
+                return vm_error(vm, in->line, "division by zero");
+            if (in->opcode == LUMA_OP_REMAINDER && y == 0.0)
+                return vm_error(vm, in->line, "remainder by zero");
+            switch (in->opcode) {
+                case LUMA_OP_ADD: x += y; break;
+                case LUMA_OP_SUBTRACT: x -= y; break;
+                case LUMA_OP_MULTIPLY: x *= y; break;
+                case LUMA_OP_DIVIDE: x /= y; break;
+                case LUMA_OP_REMAINDER: x = fmod(x, y); break;
+                case LUMA_OP_POWER: x = pow(x, y); break;
+                default: break;
+            }
+            if (!isfinite(x)) return vm_error(vm, in->line, "numeric result is not finite");
+            return push(vm, luma_number(x), in->line) ? 0 : 70;
+        case LUMA_OP_EQUAL: case LUMA_OP_NOT_EQUAL:
+            if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            boolean = luma_equal(a, b);
+            if (in->opcode == LUMA_OP_NOT_EQUAL) boolean = !boolean;
+            return push(vm, luma_bool(boolean), in->line) ? 0 : 70;
+        case LUMA_OP_LESS: case LUMA_OP_LESS_EQUAL:
+        case LUMA_OP_GREATER: case LUMA_OP_GREATER_EQUAL:
+            if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            if (!compare_values(vm, a, b, in->opcode, &boolean, in->line)) return 70;
+            return push(vm, luma_bool(boolean), in->line) ? 0 : 70;
+        case LUMA_OP_AND: case LUMA_OP_OR:
+            if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            boolean = in->opcode == LUMA_OP_AND
+                ? (luma_truthy(a) && luma_truthy(b))
+                : (luma_truthy(a) || luma_truthy(b));
+            return push(vm, luma_bool(boolean), in->line) ? 0 : 70;
+        case LUMA_OP_PRINT:
+            if (!pop(vm, &a, in->line)) return 70;
+            if (a.type == LUMA_STRING) printf("%s\n", luma_string_data(a));
+            else if (a.type == LUMA_NIL) puts("nil");
+            else if (a.type == LUMA_BOOL) puts(a.as.boolean ? "true" : "false");
+            else if (a.type == LUMA_NUMBER) printf("%.15g\n", a.as.number);
+            else {
+                result = luma_to_string(vm->runtime, a);
+                if (luma_runtime_error(vm->runtime)) return 70;
+                printf("%s\n", luma_string_data(result));
+            }
+            return 0;
+        case LUMA_OP_GET_PROPERTY:
+            if (!pop(vm, &a, in->line)) return 70;
+            if (!luma_object_get(vm->runtime, a, in->text, &result))
+                return vm_error(vm, in->line, "property not found in native VM");
+            return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_CALL: {
+            size_t argc = (size_t)in->operand;
+            if (argc > vm->stack_size || vm->stack_size - argc < 1)
+                return vm_error(vm, in->line, "invalid call stack layout");
+            size_t callee_index = vm->stack_size - argc - 1;
+            LumaValue callee = vm->stack[callee_index];
+            LumaValue call_result = luma_nil();
+            if (!luma_call(vm->runtime, callee, argc ? &vm->stack[callee_index + 1] : NULL,
+                           argc, &call_result))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            for (size_t i = callee_index; i < vm->stack_size; i++)
+                vm->stack[i] = luma_nil();
+            vm->stack_size = callee_index;
+            return push(vm, call_result, in->line) ? 0 : 70;
+        }
+        case LUMA_OP_JUMP:
+            if (in->operand < 0 || (size_t)in->operand >= count)
+                return vm_error(vm, in->line, "jump target is outside bytecode");
+            *ip = (size_t)in->operand;
+            return 2;
+        case LUMA_OP_JUMP_IF_FALSE:
+            if (!pop(vm, &a, in->line)) return 70;
+            if (!luma_truthy(a)) {
+                if (in->operand < 0 || (size_t)in->operand >= count)
+                    return vm_error(vm, in->line, "conditional jump target is outside bytecode");
+                *ip = (size_t)in->operand;
+                return 2;
+            }
+            return 0;
+        case LUMA_OP_LOOP_RESET:
+            if (in->operand < 0 || (unsigned)in->operand >= LUMA_VM_MAX_LOOP_SLOTS)
+                return vm_error(vm, in->line, "loop counter slot is out of range");
+            vm->loop_counts[in->operand] = 0;
+            return 0;
+        case LUMA_OP_LOOP_GUARD:
+            if (in->operand < 0 || (unsigned)in->operand >= LUMA_VM_MAX_LOOP_SLOTS)
+                return vm_error(vm, in->line, "loop counter slot is out of range");
+            if (++vm->loop_counts[in->operand] > 1000000)
+                return vm_error(vm, in->line, "loop exceeded 1000000 iterations");
+            return 0;
+        case LUMA_OP_REPEAT_INIT:
+            if (!pop(vm, &a, in->line) || !number_value(vm, a, &x, in->line)) return 70;
+            if (!isfinite(x) || x < 0 || x > 1000000 || floor(x) != x)
+                return vm_error(vm, in->line, "repeat count must be an integer from 0 to 1000000");
+            if (!luma_object_set(vm->runtime, vm->globals, in->text, luma_number(x)))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return 0;
+        case LUMA_OP_REPEAT_TEST:
+            if (!luma_object_get(vm->runtime, vm->globals, in->text, &a))
+                return vm_error(vm, in->line, "invalid repeat counter");
+            return push(vm, luma_bool(a.type == LUMA_NUMBER && a.as.number > 0), in->line) ? 0 : 70;
+        case LUMA_OP_REPEAT_DECREMENT:
+            if (!luma_object_get(vm->runtime, vm->globals, in->text, &a) ||
+                a.type != LUMA_NUMBER || a.as.number <= 0)
+                return vm_error(vm, in->line, "invalid repeat counter state");
+            return luma_object_set(vm->runtime, vm->globals, in->text,
+                                   luma_number(a.as.number - 1)) ? 0 :
+                   vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+    }
+    return vm_error(vm, in->line, "unknown native VM opcode");
+}
+
+int luma_vm_execute(LumaRuntime *runtime, const LumaInstruction *instructions,
+                    size_t instruction_count) {
+    if (!runtime || (!instructions && instruction_count)) {
+        luma_runtime_set_error(runtime, "invalid native VM execution request");
+        return 70;
+    }
+    LumaVM vm;
+    memset(&vm, 0, sizeof(vm));
+    vm.runtime = runtime;
+    vm.stack_capacity = LUMA_VM_MAX_STACK;
+    vm.stack = (LumaValue *)calloc(vm.stack_capacity, sizeof(LumaValue));
+    if (!vm.stack) {
+        luma_runtime_set_error(runtime, "out of memory allocating native VM stack");
+        return 70;
+    }
+    for (size_t i = 0; i < vm.stack_capacity; i++) vm.stack[i] = luma_nil();
+    vm.globals = luma_object(runtime);
+    if (vm.globals.type != LUMA_OBJECT || !luma_root_push(runtime, &vm.globals)) {
+        free(vm.stack);
+        luma_runtime_set_error(runtime, "unable to initialize native VM globals");
+        return 70;
+    }
+    vm.root_base = luma_root_count(runtime);
+    for (size_t i = 0; i < vm.stack_capacity; i++) {
+        if (!luma_root_push(runtime, &vm.stack[i])) {
+            luma_root_pop(runtime, luma_root_count(runtime) - vm.root_base + 1);
+            free(vm.stack);
+            luma_runtime_set_error(runtime, "unable to root native VM stack");
+            return 70;
+        }
+    }
+
+    int status = 0;
+    size_t ip = 0;
+    while (ip < instruction_count) {
+        int step = execute_one(&vm, instructions, instruction_count, &ip);
+        if (step == 1) break;
+        if (step == 70) { status = 70; break; }
+        if (step != 2) ip++;
+    }
+    if (status == 0 && luma_runtime_error(runtime)) status = 70;
+    luma_root_pop(runtime, vm.stack_capacity + 1);
+    free(vm.stack);
+    return status;
+}
