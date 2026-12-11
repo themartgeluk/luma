@@ -72,6 +72,29 @@ class LPMTests(unittest.TestCase):
         with self.assertRaises(LPMError):
             validate_manifest(decoded,package=True)
 
+    def test_plugin_manifest_rejects_incomplete_unknown_and_duplicate_fields(self):
+        base={"project":{"name":"editor_tools","version":"1.0.0","entry-point":"src/main.luma"}}
+        with self.assertRaisesRegex(LPMError,"Missing required plugin field"):
+            validate_manifest({**base,"plugin":{}},package=True)
+        valid={"api-version":"1","kind":"ide","entry-point":"plugin/main.luma"}
+        with self.assertRaisesRegex(LPMError,"Unknown plugin field"):
+            validate_manifest({**base,"plugin":{**valid,"exec":"plugin.py"}},package=True)
+        with self.assertRaisesRegex(LPMError,"must not contain duplicates"):
+            validate_manifest({**base,"plugin":{**valid,"capabilities":["editor.panel","editor.panel"]}},package=True)
+        with self.assertRaisesRegex(LPMError,"lowercase identifiers"):
+            validate_manifest({**base,"plugin":{**valid,"permissions":[""]}},package=True)
+        with self.assertRaisesRegex(LPMError,"at most 32"):
+            validate_manifest({**base,"plugin":{**valid,"capabilities":[f"capability.item{i}" for i in range(33)]}},package=True)
+
+    def test_publish_rejects_missing_plugin_entry_point(self):
+        package=self.make_package()
+        manifest=package/"luma.toml"
+        with manifest.open("a",encoding="utf-8") as stream:
+            stream.write('\n[plugin]\napi-version = "1"\nkind = "ide"\nentry-point = "plugin/missing.luma"\n')
+        manager=PackageManager(package,output=lambda _:None)
+        with self.assertRaisesRegex(LPMError,"Plugin entry point does not exist"):
+            manager.publish()
+
     def test_file_registry_uri_resolves_to_native_absolute_path(self):
         registry=Registry(self.registry_url)
         self.assertEqual(registry._local_root(),self.registry_path.resolve())
