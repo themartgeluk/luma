@@ -73,6 +73,8 @@ class CBackend:
         "REPEAT_DECREMENT": "LUMA_OP_REPEAT_DECREMENT",
         "HALT": "LUMA_OP_HALT",
     }
+    NATIVE_BUILTINS = {"input", "length", "type", "number", "range", "clock"}
+
     BINARY = {
         "PLUS": "ADD", "MINUS": "SUBTRACT", "STAR": "MULTIPLY",
         "SLASH": "DIVIDE", "PERCENT": "REMAINDER", "POWER": "POWER",
@@ -157,6 +159,8 @@ class CBackend:
             if name == "plugins":
                 self.emit("LOAD", node, text="plugins")
             elif name in self.function_nodes and not any(name in scope for scope in self.scopes):
+                self.emit("LOAD", node, text=name)
+            elif name in self.NATIVE_BUILTINS and not any(name in scope for scope in self.scopes):
                 self.emit("LOAD", node, text=name)
             else:
                 scope, internal = self.lookup(name, node)
