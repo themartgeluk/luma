@@ -70,10 +70,9 @@ jobs:
           node-version: "20"
       - name: Build VS Code extension
         shell: bash
+        working-directory: editors/vscode
         run: |
-          npm install --prefix editors/vscode --omit=dev --no-audit --no-fund
-          mkdir -p dist
-          cd editors/vscode
+          npm install --omit=dev --no-audit --no-fund
           npx --yes @vscode/vsce package --no-dependencies --out "$GITHUB_WORKSPACE/dist/luma-language-support.vsix"
       - name: Build portable LUMA distribution
         run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
