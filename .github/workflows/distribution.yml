@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: luma-distribution-\${{ github.ref }}
+  group: luma-distribution-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   package:
-    name: Package and install-test (\${{ matrix.os }})
+    name: Package and install-test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -31,7 +31,7 @@ jobs:
           - os: macos-14
             archive: tar.gz
             expected_arch: arm64
-    runs-on: \${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -52,11 +52,11 @@ jobs:
         run: |
           actual="$(uname -m)"
           echo "Runner architecture: $actual"
-          if [ "\${{ matrix.expected_arch }}" = "arm64" ] && [ "$actual" != "arm64" ]; then
+          if [ "${{ matrix.expected_arch }}" = "arm64" ] && [ "$actual" != "arm64" ]; then
             echo "Expected Apple Silicon runner, got $actual" >&2
             exit 1
           fi
-          if [ "\${{ matrix.expected_arch }}" = "x86_64" ] && [ "$actual" != "x86_64" ]; then
+          if [ "${{ matrix.expected_arch }}" = "x86_64" ] && [ "$actual" != "x86_64" ]; then
             echo "Expected x86_64 runner, got $actual" >&2
             exit 1
           fi
@@ -156,7 +156,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="luma-\${{ github.ref_name }}-\${{ runner.os }}-\${{ runner.arch }}.tar.gz"
+          ARCHIVE="luma-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}.tar.gz"
           tar -czf "dist/$ARCHIVE" -C dist/package luma
           python - "$ARCHIVE" <<'PY'
           import hashlib, pathlib, sys
@@ -168,13 +168,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $archive = "luma-\${{ github.ref_name }}-\${{ runner.os }}-\${{ runner.arch }}.zip"
+          $archive = "luma-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}.zip"
           Compress-Archive -Path "dist\package\luma" -DestinationPath "dist\$archive"
           $hash = (Get-FileHash "dist\$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "dist\$archive.sha256" -Value "$hash  $archive"
       - uses: actions/upload-artifact@v4
         with:
-          name: luma-\${{ runner.os }}-\${{ runner.arch }}
+          name: luma-${{ runner.os }}-${{ runner.arch }}
           path: |
             dist/*.tar.gz
             dist/*.tar.gz.sha256
