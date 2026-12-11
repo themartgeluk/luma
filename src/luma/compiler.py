@@ -94,7 +94,7 @@ class CBackend:
         self.function_calls: list[tuple[int, str]] = []
         self.function_value_refs: list[tuple[int, int]] = []
         self.function_descriptors: list[dict] = []
-        self.function_bindings: dict[int, str] = []
+        self.function_bindings: dict[int, str] = {}
 
     def fail(self, node, message: str):
         raise CompileError(
