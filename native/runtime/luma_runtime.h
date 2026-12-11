@@ -81,11 +81,15 @@ LumaValue luma_string(LumaRuntime *, const char *);
 LumaValue luma_string_n(LumaRuntime *, const char *, size_t);
 const char *luma_string_data(LumaValue);
 int luma_string_compare(LumaValue, LumaValue);
+size_t luma_string_length(LumaValue);
+LumaValue luma_string_concat(LumaRuntime *, LumaValue, LumaValue);
+bool luma_string_index(LumaRuntime *, LumaValue, double, LumaValue *);
 LumaValue luma_list(LumaRuntime *);
 LumaValue luma_object(LumaRuntime *);
 LumaValue luma_native(LumaNativeFn);
 
 bool luma_list_push(LumaRuntime *, LumaValue, LumaValue);
+LumaValue luma_list_concat(LumaRuntime *, LumaValue, LumaValue);
 bool luma_list_get(LumaRuntime *, LumaValue, size_t, LumaValue *);
 bool luma_list_set(LumaRuntime *, LumaValue, size_t, LumaValue);
 size_t luma_list_length(LumaValue);
