@@ -507,7 +507,7 @@ def native_runtime_dir() -> Path:
         Path(sysconfig.get_path("data")) / "share" / "luma" / "native" / "runtime",
     ]
     for candidate in candidates:
-        if (candidate / "luma_runtime.c").is_file() and (candidate / "luma_vm.c").is_file():
+        if (candidate / "luma_runtime.c").is_file() and (candidate / "luma_vm.c").is_file() and (candidate / "luma_stdlib.c").is_file():
             return candidate
     raise CompileError(
         "The LUMA native runtime sources are missing. Reinstall LUMA with native runtime "
@@ -546,6 +546,7 @@ def compile_file(source_path, output=None, mode="debug", target="native"):
         command = [
             compiler, *flags, "-I", str(runtime_dir), str(c_file),
             str(runtime_dir / "luma_vm.c"), str(runtime_dir / "luma_runtime.c"),
+            str(runtime_dir / "luma_stdlib.c"),
             "-lm", "-o", str(destination.resolve()),
         ]
         result = subprocess.run(command, capture_output=True, text=True)
