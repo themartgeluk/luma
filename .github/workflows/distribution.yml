@@ -248,6 +248,16 @@ jobs:
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
           $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
+          # The Inno bootstrap must reject junctions before it writes uninstaller files.
+          $innoJunctionTarget = Join-Path $env:RUNNER_TEMP "luma-inno-junction-target"
+          New-Item -ItemType Directory -Path $innoJunctionTarget -Force | Out-Null
+          Set-Content -Path (Join-Path $innoJunctionTarget "marker.txt") -Value "preserve Inno junction target"
+          New-Item -ItemType Junction -Path $innoInstall -Target $innoJunctionTarget | Out-Null
+          $blockedArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$innoInstall")
+          $blockedProcess = Start-Process -FilePath $innoInstaller.FullName -ArgumentList $blockedArgs -Wait -PassThru
+          if ($blockedProcess.ExitCode -eq 0) { throw "Inno Setup accepted a junction destination." }
+          if ((Get-Content (Join-Path $innoJunctionTarget "marker.txt") -Raw).Trim() -ne "preserve Inno junction target") { throw "Inno Setup modified the junction target." }
+          Remove-Item -LiteralPath $innoInstall -Force
           $setupArgs = @(
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
             "/DIR=$innoInstall", "/TASKS=path,associate", "/LOG"
