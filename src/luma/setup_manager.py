@@ -253,7 +253,7 @@ def repair() -> int:
 
 
 def _version_tuple(value: str) -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"v?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+][0-9A-Za-z.-]+)?", value)
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?", value)
     return tuple(int(part) for part in match.groups()) if match else None
 
 
