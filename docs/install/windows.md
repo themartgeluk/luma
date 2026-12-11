@@ -4,7 +4,9 @@
 
 The Phase 24 workflow targets Windows x64. The preferred download is an Inno Setup `.exe` installer; a ZIP containing the same self-contained PyInstaller folder and PowerShell scripts is also provided as a fallback. It is not an MSI.
 
-Run the EXE installer and follow its per-user setup wizard. PATH and `.luma` association are optional, unchecked tasks. The VS Code extension is offered only when the task is selected and VS Code is available.\n\nFor the ZIP fallback, extract it, then run PowerShell in the extracted directory:
+Run the EXE installer and follow its per-user setup wizard. PATH and `.luma` association are optional, unchecked tasks. The VS Code extension is offered only when the task is selected and VS Code is available.
+
+For the ZIP fallback, extract it, then run PowerShell in the extracted directory:
 
 ```powershell
 .\install.ps1
