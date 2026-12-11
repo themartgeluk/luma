@@ -71,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command_or_file",nargs="?");parser.add_argument("file",nargs="?")
     parser.add_argument("--version",action="store_true");parser.add_argument("-q","--quiet",action="store_true");parser.add_argument("-v","--verbose",action="store_true")
     args=parser.parse_args(argv)
-    if args.version or args.command_or_file=="version": print(f"LUMA {__version__} ({sys.platform}/{platform.machine()})");return 0
+    if args.version or args.command_or_file=="version":
+        from .setup_manager import version_string
+        print(version_string());return 0
     if args.command_or_file=="help" or not args.command_or_file:
         parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, setup, doctor, version");return 0
     command=args.command_or_file;filename=args.file
