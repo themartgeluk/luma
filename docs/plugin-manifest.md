@@ -38,6 +38,16 @@ Optional fields:
 
 Identifiers use lowercase segments separated by dots, underscores or hyphens. Unknown fields, duplicate identifiers, empty identifiers and unsafe relative paths are rejected. LPM also verifies that both the regular package entry point and declared plugin entry point exist when publishing or installing the package.
 
+## Current discovery workflow
+
+After installing a package that contains a valid `[plugin]` table, run:
+
+```sh
+lpm plugins
+```
+
+This scans installed package manifests in deterministic order, verifies package identity and entry-point files remain inside the installed package, and prints the plugin kind plus declared permissions/capabilities. It does not import, execute, enable, disable or remove plugin code. A listed plugin is only structurally valid metadata, not an active plugin.
+
 ## Security semantics
 
 `permissions` and `capabilities` are declarations only. They do **not** grant, restrict or prompt for access today. An installed package's LUMA source runs with the host process's permissions when imported. Do not install untrusted packages on the assumption that this metadata is a sandbox.
