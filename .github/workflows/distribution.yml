@@ -339,12 +339,28 @@ jobs:
           import hashlib, json, os
           from pathlib import Path
           root = Path("release-assets")
+          import re
+          tag = os.environ["RELEASE_TAG"]
+          if not re.fullmatch(r"v[0-9]+\\.[0-9]+\\.[0-9]+", tag):
+              raise SystemExit(f"Refusing to publish a non-stable or invalid release tag: {tag}")
+          version = tag[1:]
           packages = sorted(
               path for path in root.iterdir()
               if path.name.endswith((".zip", ".tar.gz", ".exe"))
           )
           if not packages:
               raise SystemExit("No LUMA package archives were downloaded.")
+          required_targets = {
+              f"luma-{version}-Windows-X64-setup.exe",
+              f"luma-{version}-macOS-ARM64.tar.gz",
+              f"luma-{version}-Linux-X64.tar.gz",
+          }
+          missing_targets = required_targets - {path.name for path in packages}
+          if missing_targets:
+              raise SystemExit(f"Refusing incomplete release; missing platform packages: {sorted(missing_targets)}")
+          mismatched = [path.name for path in packages if not path.name.startswith(f"luma-{version}-")]
+          if mismatched:
+              raise SystemExit(f"Release tag {tag} does not match packaged project version {version}: {mismatched}")
           assets = []
           for package in packages:
               sidecar = Path(str(package) + ".sha256")
