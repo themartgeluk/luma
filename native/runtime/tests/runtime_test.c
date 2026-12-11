@@ -27,6 +27,11 @@ static LumaValue plugin_sum(LumaRuntime *rt,const LumaValue *args,size_t count) 
     return luma_number(total);
 }
 
+static unsigned fuzz_next(unsigned *state) {
+    *state = *state * 1664525u + 1013904223u;
+    return *state;
+}
+
 static bool sample_plugin_init(const LumaPluginAPI *api) {
     if (!api || api->api_version!=LUMA_PLUGIN_API_VERSION ||
         api->struct_size<(uint32_t)sizeof(LumaPluginAPI) || !api->runtime) return false;
@@ -186,6 +191,27 @@ int main(void) {
     };
     assert(luma_vm_verify(valid_branch,7,verify_message,
                           sizeof(verify_message))==0);
+
+    /* Deterministic malformed-bytecode smoke fuzz: verifier must fail closed,
+       never crash, and never read outside these bounded instruction arrays. */
+    unsigned fuzz_state = 0x4c554d41u;
+    static const char fuzz_text[] = "fuzz";
+    for (size_t sample = 0; sample < 2000; sample++) {
+        LumaInstruction fuzz_code[12];
+        size_t fuzz_count = 1u + (fuzz_next(&fuzz_state) % 12u);
+        for (size_t j = 0; j < fuzz_count; j++) {
+            unsigned r = fuzz_next(&fuzz_state);
+            fuzz_code[j].opcode = (LumaOpcode)(r % ((unsigned)LUMA_OP_MAKE_FUNCTION + 1u));
+            fuzz_code[j].operand = (int)(fuzz_next(&fuzz_state) % (fuzz_count + 4u)) - 2;
+            fuzz_code[j].number = (double)(fuzz_next(&fuzz_state) % 8u);
+            fuzz_code[j].text = fuzz_text;
+            fuzz_code[j].text_length = (size_t)(fuzz_next(&fuzz_state) % 5u);
+            fuzz_code[j].line = (int)(fuzz_next(&fuzz_state) % 100u);
+        }
+        fuzz_code[fuzz_count - 1].opcode = LUMA_OP_HALT;
+        (void)luma_vm_verify(fuzz_code, fuzz_count, verify_message,
+                             sizeof(verify_message));
+    }
 
     const LumaInstruction invalid_function_prologue[] = {
         {LUMA_OP_MAKE_FUNCTION,1,1.0,NULL,0,1},
