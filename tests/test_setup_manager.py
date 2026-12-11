@@ -24,7 +24,10 @@ class SetupManagerTests(unittest.TestCase):
             outside = root.parent / (root.name + "-outside")
             outside.mkdir()
             try:
-                (root / "link").symlink_to(outside, target_is_directory=True)
+                try:
+                    (root / "link").symlink_to(outside, target_is_directory=True)
+                except (OSError, NotImplementedError):
+                    self.skipTest("directory symlinks are unavailable on this runner")
                 with self.assertRaises(ValueError):
                     setup_manager._inside(root, "link/secret.txt")
             finally:
