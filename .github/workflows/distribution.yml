@@ -145,8 +145,8 @@ jobs:
         run: |
           set -euo pipefail
           PKG="$GITHUB_WORKSPACE/dist/package/luma"
-          INSTALL="$RUNNER_TEMP/luma-installed"
-          BIN="$RUNNER_TEMP/luma-bin"
+          INSTALL="$RUNNER_TEMP/luma installed with spaces"
+          BIN="$RUNNER_TEMP/luma bin"
           export LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$BIN"
           printf 'keep unrelated data\n' > "$RUNNER_TEMP/do-not-delete.txt"
           sh "$PKG/install.sh" --help >/dev/null
