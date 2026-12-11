@@ -233,9 +233,13 @@ LumaValue luma_object(LumaRuntime *rt) {
 }
 
 LumaValue luma_function_new(LumaRuntime *rt,size_t entry,size_t arity,LumaValue closure) {
+    if (!rt || closure.type!=LUMA_OBJECT || !closure.as.object || closure.as.object->kind!=OBJ_MAP) {
+        luma_runtime_set_error(rt,"function closure must be a lexical environment object");
+        return luma_nil();
+    }
     size_t roots=luma_root_count(rt);
     if (!luma_root_push(rt,&closure)) return luma_nil();
-    LumaObject *obj=allocate_object(rt,OBJ_FUNCTION,sizeof(size_t)*2+sizeof(LumaValue));
+    LumaObject *obj=allocate_object(rt,OBJ_FUNCTION,0);
     if (!obj) { luma_root_pop(rt,luma_root_count(rt)-roots); return luma_nil(); }
     obj->as.function.entry=entry; obj->as.function.arity=arity; obj->as.function.closure=closure;
     luma_root_pop(rt,luma_root_count(rt)-roots);
