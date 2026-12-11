@@ -259,6 +259,46 @@ int main(void) {
     luma_root_pop(rt,1);
     luma_runtime_collect(rt);
     assert(luma_runtime_object_count(rt)==2);
+
+    /* VM execution must restore every frame/stack root after both success
+       and an error raised while a nested function frame is active. */
+    const LumaInstruction failing_nested_call[] = {
+        {LUMA_OP_MAKE_FUNCTION,6,0.0,NULL,0,1},
+        {LUMA_OP_DEFINE,0,0.0,"fail",4,1},
+        {LUMA_OP_LOAD,0,0.0,"fail",4,1},
+        {LUMA_OP_CALL,0,0.0,NULL,0,1},
+        {LUMA_OP_POP,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1},
+        {LUMA_OP_CHECK_ARITY,0,0.0,NULL,0,2},
+        {LUMA_OP_ENTER_FUNCTION,0,0.0,NULL,0,2},
+        {LUMA_OP_PUSH_NUMBER,0,1.0,NULL,0,2},
+        {LUMA_OP_PUSH_NUMBER,0,0.0,NULL,0,2},
+        {LUMA_OP_DIVIDE,0,0.0,NULL,0,2},
+        {LUMA_OP_RETURN,1,0.0,NULL,0,2}
+    };
+    size_t root_baseline = luma_root_count(rt);
+    assert(luma_vm_execute(rt,failing_nested_call,
+                           sizeof(failing_nested_call)/sizeof(failing_nested_call[0]))==70);
+    assert(strstr(luma_runtime_error(rt),"division by zero")!=NULL);
+    assert(luma_root_count(rt)==root_baseline);
+    luma_runtime_clear_error(rt);
+
+    const LumaInstruction succeeding_nested_call[] = {
+        {LUMA_OP_MAKE_FUNCTION,6,0.0,NULL,0,1},
+        {LUMA_OP_DEFINE,0,0.0,"answer",6,1},
+        {LUMA_OP_LOAD,0,0.0,"answer",6,1},
+        {LUMA_OP_CALL,0,0.0,NULL,0,1},
+        {LUMA_OP_POP,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1},
+        {LUMA_OP_CHECK_ARITY,0,0.0,NULL,0,2},
+        {LUMA_OP_ENTER_FUNCTION,0,0.0,NULL,0,2},
+        {LUMA_OP_PUSH_NUMBER,0,42.0,NULL,0,2},
+        {LUMA_OP_RETURN,1,0.0,NULL,0,2}
+    };
+    assert(luma_vm_execute(rt,succeeding_nested_call,
+                           sizeof(succeeding_nested_call)/sizeof(succeeding_nested_call[0]))==0);
+    assert(luma_root_count(rt)==root_baseline);
+    luma_runtime_clear_error(rt);
     luma_runtime_free(rt);
     puts("native runtime tests passed");
     return 0;
