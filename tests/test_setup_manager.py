@@ -115,6 +115,14 @@ class SetupManagerTests(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertEqual(executable.read_bytes(), b"known-good executable")
 
+    def test_release_version_comparison_and_platform_asset_mapping(self):
+        self.assertEqual(setup_manager._version_tuple("v1.2.3"), (1, 2, 3))
+        self.assertEqual(setup_manager._version_tuple("1.2.4-rc.1"), (1, 2, 4))
+        self.assertIsNone(setup_manager._version_tuple("nightly"))
+        with patch.object(setup_manager.platform, "system", return_value="Linux"), \\
+             patch.object(setup_manager.platform, "machine", return_value="x86_64"):
+            self.assertEqual(setup_manager._release_asset_name(), "Linux-X64.tar.gz")
+
     def test_invalid_manifest_is_not_treated_as_empty_install(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
