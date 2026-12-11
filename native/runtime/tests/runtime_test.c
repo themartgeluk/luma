@@ -42,6 +42,18 @@ static bool sample_plugin_init(const LumaPluginAPI *api) {
 
 int main(void) {
     LumaRuntime *rt=luma_runtime_new(); assert(rt);
+
+    /* Hostile lengths must fail before size arithmetic or source reads. */
+    LumaValue oversized = luma_string_n(rt, "x", SIZE_MAX-1);
+    assert(oversized.type == LUMA_NIL);
+    assert(strstr(luma_runtime_error(rt), "too large") != NULL);
+    luma_runtime_clear_error(rt);
+    LumaValue dummy = luma_nil(), ignored = luma_nil();
+    size_t oversized_count = SIZE_MAX / sizeof(LumaValue) + 1;
+    assert(!luma_call(rt, luma_native(collect_and_return), &dummy,
+                      oversized_count, &ignored));
+    assert(strstr(luma_runtime_error(rt), "too many arguments") != NULL);
+    luma_runtime_clear_error(rt);
     LumaValue text=luma_string(rt,"hello");
     assert(strcmp(luma_type_name(text),"string")==0);
     LumaValue list=luma_list(rt);
@@ -80,7 +92,17 @@ int main(void) {
     LumaValue numeric_text = luma_string(rt, "42.5");
     assert(luma_root_push(rt, &numeric_text));
     assert(luma_call(rt, builtin, &numeric_text, 1, &builtin_result));
+    assert(luma_string_byte_length(numeric_text) == 4);
     assert(builtin_result.type == LUMA_NUMBER && builtin_result.as.number == 42.5);
+    luma_root_pop(rt, 1);
+
+    LumaValue embedded_nul = luma_string_n(rt, "42\\0junk", 7);
+    assert(embedded_nul.type == LUMA_STRING);
+    assert(luma_string_byte_length(embedded_nul) == 7);
+    assert(luma_root_push(rt, &embedded_nul));
+    assert(!luma_call(rt, builtin, &embedded_nul, 1, &builtin_result));
+    assert(strstr(luma_runtime_error(rt), "Cannot convert string") != NULL);
+    luma_runtime_clear_error(rt);
     luma_root_pop(rt, 1);
 
     assert(luma_object_get(rt, globals, "range", &builtin));
