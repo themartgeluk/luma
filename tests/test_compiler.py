@@ -437,7 +437,7 @@ say state.outer
         exe=self.compile_text(source)
         result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
-        self.assertEqual(result.stdout,"21\\n11\\n")
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"21\n11\n")
 
 if __name__=="__main__":unittest.main()
