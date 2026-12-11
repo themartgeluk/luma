@@ -73,6 +73,20 @@ static bool number_value(LumaVM *vm, LumaValue value, double *number, int line) 
     return true;
 }
 
+static bool list_index(LumaVM *vm, LumaValue index_value, LumaValue list,
+                         size_t *index, int line) {
+    if (index_value.type != LUMA_NUMBER || !isfinite(index_value.as.number) ||
+        floor(index_value.as.number) != index_value.as.number)
+        return vm_error(vm, line, "list indexes must be integers") == 0;
+    size_t length = luma_list_length(list);
+    double raw = index_value.as.number;
+    if (raw < 0) raw += (double)length;
+    if (raw < 0 || raw >= (double)length)
+        return vm_error(vm, line, "list index out of bounds") == 0;
+    *index = (size_t)raw;
+    return true;
+}
+
 static bool compare_values(LumaVM *vm, LumaValue left, LumaValue right,
                            LumaOpcode opcode, bool *result, int line) {
     int comparison = 0;
@@ -203,9 +217,64 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
             return 0;
         case LUMA_OP_GET_PROPERTY:
             if (!pop(vm, &a, in->line)) return 70;
-            if (!luma_object_get(vm->runtime, a, in->text, &result))
+            if (a.type == LUMA_LIST && in->text && strcmp(in->text, "length") == 0)
+                result = luma_number((double)luma_list_length(a));
+            else if (!luma_object_get(vm->runtime, a, in->text, &result))
                 return vm_error(vm, in->line, "property not found in native VM");
             return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_NEW_LIST:
+            result = luma_list(vm->runtime);
+            if (result.type != LUMA_LIST) return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_LIST_APPEND:
+            if (!peek(vm, 0, &b, in->line) || !peek(vm, 1, &a, in->line)) return 70;
+            if (a.type != LUMA_LIST || !luma_list_push(vm->runtime, a, b))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime) ? luma_runtime_error(vm->runtime) : "list append requires a list");
+            if (!pop(vm, &b, in->line)) return 70;
+            return 0;
+        case LUMA_OP_NEW_OBJECT:
+            result = luma_object(vm->runtime);
+            if (result.type != LUMA_OBJECT) return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_SET_PROPERTY:
+            if (!peek(vm, 0, &b, in->line) || !peek(vm, 1, &a, in->line)) return 70;
+            if (a.type != LUMA_OBJECT || !luma_object_set(vm->runtime, a, in->text, b))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime) ? luma_runtime_error(vm->runtime) : "property assignment requires an object");
+            if (!pop(vm, &b, in->line)) return 70;
+            return 0;
+        case LUMA_OP_GET_INDEX: {
+            if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            if (a.type == LUMA_LIST) {
+                size_t index = 0;
+                if (!list_index(vm, b, a, &index, in->line) ||
+                    !luma_list_get(vm->runtime, a, index, &result))
+                    return vm_error(vm, in->line, luma_runtime_error(vm->runtime) ? luma_runtime_error(vm->runtime) : "list index out of bounds");
+            } else if (a.type == LUMA_OBJECT && b.type == LUMA_STRING) {
+                if (!luma_object_get(vm->runtime, a, luma_string_data(b), &result))
+                    return vm_error(vm, in->line, "object key not found");
+            } else {
+                return vm_error(vm, in->line, "native indexing requires a list with an integer index or object with a string key");
+            }
+            return push(vm, result, in->line) ? 0 : 70;
+        }
+        case LUMA_OP_SET_INDEX: {
+            if (!peek(vm, 0, &result, in->line) ||
+                !peek(vm, 1, &b, in->line) ||
+                !peek(vm, 2, &a, in->line)) return 70;
+            bool ok = false;
+            if (a.type == LUMA_LIST) {
+                size_t index = 0;
+                ok = list_index(vm, b, a, &index, in->line) &&
+                     luma_list_set(vm->runtime, a, index, result);
+            } else if (a.type == LUMA_OBJECT && b.type == LUMA_STRING) {
+                ok = luma_object_set(vm->runtime, a, luma_string_data(b), result);
+            } else {
+                return vm_error(vm, in->line, "native indexed assignment requires a list/integer or object/string pair");
+            }
+            if (!ok) return vm_error(vm, in->line, luma_runtime_error(vm->runtime) ? luma_runtime_error(vm->runtime) : "indexed assignment failed");
+            if (!pop(vm, &result, in->line) || !pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            return 0;
+        }
         case LUMA_OP_CALL: {
             size_t argc = (size_t)in->operand;
             if (argc > vm->stack_size || vm->stack_size - argc < 1)
