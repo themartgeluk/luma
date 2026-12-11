@@ -31,6 +31,7 @@ class CBackend:
         "POP": "LUMA_OP_POP",
         "NEGATE": "LUMA_OP_NEGATE",
         "NOT": "LUMA_OP_NOT",
+        "TO_BOOL": "LUMA_OP_TO_BOOL",
         "ADD": "LUMA_OP_ADD",
         "SUBTRACT": "LUMA_OP_SUBTRACT",
         "MULTIPLY": "LUMA_OP_MULTIPLY",
@@ -140,9 +141,30 @@ class CBackend:
             self.emit(op, node)
             return
         if node.op == "binary":
+            source_op = node.args[0]
+            if source_op == "AND":
+                self.expression(node.children[0])
+                false_jump = self.emit("JUMP_IF_FALSE", node, operand=-1)
+                self.expression(node.children[1])
+                self.emit("TO_BOOL", node)
+                end_jump = self.emit("JUMP", node, operand=-1)
+                self.patch(false_jump, len(self.instructions))
+                self.emit("PUSH_BOOL", node, operand=0)
+                self.patch(end_jump, len(self.instructions))
+                return
+            if source_op == "OR":
+                self.expression(node.children[0])
+                right_jump = self.emit("JUMP_IF_FALSE", node, operand=-1)
+                self.emit("PUSH_BOOL", node, operand=1)
+                end_jump = self.emit("JUMP", node, operand=-1)
+                self.patch(right_jump, len(self.instructions))
+                self.expression(node.children[1])
+                self.emit("TO_BOOL", node)
+                self.patch(end_jump, len(self.instructions))
+                return
             self.expression(node.children[0])
             self.expression(node.children[1])
-            op = self.BINARY.get(node.args[0])
+            op = self.BINARY.get(source_op)
             if not op:
                 self.fail(node, "unsupported binary operator")
             self.emit(op, node)
