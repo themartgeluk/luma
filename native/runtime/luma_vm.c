@@ -173,6 +173,25 @@ static int verify_error(char *buffer, size_t size, size_t index, const char *rea
     return 70;
 }
 
+static bool verify_function_entry(const LumaInstruction *instructions,
+                                  size_t instruction_count, size_t entry_index,
+                                  size_t expected_arity) {
+    if (entry_index >= instruction_count) return false;
+    const LumaInstruction *entry = &instructions[entry_index];
+    if (entry->opcode != LUMA_OP_CHECK_ARITY ||
+        entry->operand < 0 || (size_t)entry->operand != expected_arity)
+        return false;
+    size_t cursor = entry_index + 1;
+    for (size_t argument = 0; argument < expected_arity; argument++, cursor++) {
+        if (cursor >= instruction_count ||
+            instructions[cursor].opcode != LUMA_OP_BIND_ARG ||
+            instructions[cursor].operand != (int)argument)
+            return false;
+    }
+    return cursor < instruction_count &&
+           instructions[cursor].opcode == LUMA_OP_ENTER_FUNCTION;
+}
+
 int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count,
                    char *error_buffer, size_t error_buffer_size) {
     if (error_buffer && error_buffer_size) error_buffer[0] = '\0';
@@ -181,8 +200,10 @@ int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count
     if (instruction_count > (size_t)INT_MAX)
         return verify_error(error_buffer, error_buffer_size, 0, "instruction stream is too large");
 
+    bool has_halt = false;
     for (size_t i = 0; i < instruction_count; i++) {
         const LumaInstruction *in = &instructions[i];
+        if (in->opcode == LUMA_OP_HALT) has_halt = true;
         if (!opcode_is_valid(in->opcode))
             return verify_error(error_buffer, error_buffer_size, i, "unknown opcode");
         if (in->line < 0)
@@ -204,14 +225,14 @@ int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count
             if (!isfinite(in->number) || in->number < 0 ||
                 in->number > (double)LUMA_VM_MAX_STACK || floor(in->number) != in->number)
                 return verify_error(error_buffer, error_buffer_size, i, "invalid function arity");
-            const LumaInstruction *entry = &instructions[(size_t)in->operand];
-            if (entry->opcode != LUMA_OP_CHECK_ARITY || entry->operand != (int)in->number)
-                return verify_error(error_buffer, error_buffer_size, i, "function target does not begin with matching arity check");
+            if (!verify_function_entry(instructions, instruction_count,
+                                        (size_t)in->operand, (size_t)in->number))
+                return verify_error(error_buffer, error_buffer_size, i, "function target has an invalid arity or entry prologue");
         }
         if (in->opcode == LUMA_OP_CALL_USER) {
-            const LumaInstruction *entry = &instructions[(size_t)in->operand];
-            if (entry->opcode != LUMA_OP_CHECK_ARITY)
-                return verify_error(error_buffer, error_buffer_size, i, "legacy function target does not begin with arity check");
+            if (!verify_function_entry(instructions, instruction_count,
+                                        (size_t)in->operand, (size_t)in->number))
+                return verify_error(error_buffer, error_buffer_size, i, "legacy function target has an invalid entry prologue");
         }
         if (in->opcode == LUMA_OP_CHECK_ARITY &&
             (in->operand < 0 || (unsigned)in->operand > LUMA_VM_MAX_STACK))
@@ -228,6 +249,9 @@ int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count
         if (in->opcode == LUMA_OP_RETURN && in->operand != 0 && in->operand != 1)
             return verify_error(error_buffer, error_buffer_size, i, "return operand must be zero or one");
     }
+    if (!has_halt)
+        return verify_error(error_buffer, error_buffer_size, instruction_count - 1,
+                            "instruction stream has no halt instruction");
     return 0;
 }
 
