@@ -6,10 +6,16 @@ param(
     [switch]$AddToPath,
     [switch]$AssociateLumaFiles,
     [switch]$InstallVSCodeExtension,
-    [switch]$FromInnoSetup
+    [switch]$FromInnoSetup,
+    [string]$LogPath
 )
 
 $ErrorActionPreference = "Stop"
+if ($LogPath) {
+    $logParent = Split-Path -Parent $LogPath
+    if ($logParent) { New-Item -ItemType Directory -Path $logParent -Force | Out-Null }
+    Start-Transcript -Path $LogPath -Force | Out-Null
+}
 $PackageDir = (Resolve-Path $PSScriptRoot).Path
 $InstallDir = [IO.Path]::GetFullPath($InstallDir)
 $Stage = "$InstallDir.stage-$PID"
@@ -242,3 +248,4 @@ if (Test-Path -LiteralPath $Backup) {
 }
 Write-Host "LUMA installed successfully at $InstallDir"
 Write-Host "Run: luma version"
+if ($LogPath) { Stop-Transcript | Out-Null }
