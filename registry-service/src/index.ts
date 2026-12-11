@@ -47,6 +47,7 @@ function validPluginMetadata(value: unknown): boolean {
       if (trimmed === "*") return true;
       const match = trimmed.match(/^(?:>=|<=|>|<|=|\^|~)?\s*(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
       return !!match;
+    });
     if (!validRange) return false;
   }
   for (const field of ["permissions", "capabilities"] as const) {
