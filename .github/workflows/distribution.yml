@@ -144,6 +144,11 @@ jobs:
           "$BIN/luma" setup --check
           sh install.sh --yes
           "$BIN/luma" version
+          if printf 'NO\\n' | sh "$INSTALL/uninstall.sh"; then
+            echo "Uninstaller accepted an incorrect confirmation phrase." >&2
+            exit 1
+          fi
+          test -d "$INSTALL"
           sh "$INSTALL/uninstall.sh" --confirmed
           for attempt in 1 2 3 4 5 6 7 8; do
             [ ! -e "$INSTALL" ] && break
