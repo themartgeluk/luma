@@ -112,10 +112,11 @@ Implemented in this branch:
 - Builtins currently installed: `type`, `length`, `number`, `range`, `clock`, and `input`.
 - Each callback validates its own arity and input types. Failure sets the runtime error and returns nil; `luma_call` propagates the failure and roots callback arguments.
 - `range` validates safe integral numeric arguments, rejects a zero step and caps materialized results at 1,000,000 values. The native number representation is a double, so range arguments are restricted to the exact safe-integer interval.
+- The runtime now checks size arithmetic for managed objects, list/map growth, root-stack capacity, native-call argument arrays and GC thresholds. A public byte-length accessor lets numeric conversion reject embedded-NUL strings. Regression tests cover oversized string/call requests and embedded-NUL numeric input.
 - The VM installs these builtins into its globals before executing bytecode. The compiler links the builtin source in both debug and release modes; CMake and wheel data files include the same source/header.
 - `say expression` remains a VM output instruction, not a registered callable builtin. The callable interpreter form `say(...)`, `text`, `random`, and `std.*` modules are not implemented natively yet.
 
-C and compiler tests were added for builtin registration/calls, type/length/number/range/clock, native input prompt behavior, and interpreter/native output parity for the supported sample. The corrected quality run 48808758785 passed Linux Python 3.11/3.12 and Windows Python 3.11/3.12, plus the Ubuntu ASan/UBSan and VS Code checks. macOS Python 3.11/3.12 remained queued and is not yet verified. The full-project workflow 48808758914 passed its complete test suite. These are CI results; no local execution is claimed.
+C and compiler tests were added for builtin registration/calls, type/length/number/range/clock, native input prompt behavior, and interpreter/native output parity for the supported sample. The documented `examples/native-builtins.luma` sample is also built and executed by compiler tests. The current PR quality run 48811546194 passed Linux Python 3.11/3.12 and Windows Python 3.11/3.12, including native CMake/CTest, compiler parity, formatter/linter, docs and package/plugin checks. The Ubuntu ASan/UBSan and VS Code checks also passed. macOS Python 3.11/3.12 remain queued and are not verified. The full-project push and PR workflows 48811538390 and 48811546222 passed their complete test suites. These are CI results; no local execution is claimed.
 
 ### Build and test commands
 
@@ -125,7 +126,7 @@ cmake --build build/native-runtime --config Release
 ctest --test-dir build/native-runtime -C Release --output-on-failure
 ```
 
-The CI workflow now also has an Ubuntu AddressSanitizer + UndefinedBehaviorSanitizer job and a VS Code extension JavaScript/JSON validation job. Both passed in run 48808758785.
+The CI workflow also runs LUMA formatter/linter checks, VS Code extension JavaScript/JSON validation, and an Ubuntu AddressSanitizer + UndefinedBehaviorSanitizer job. These checks passed in run 48811546194.
 
 ### Remaining Phase 23 scope
 
