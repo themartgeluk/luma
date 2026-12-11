@@ -44,6 +44,9 @@ typedef struct {
 
 /* Execute verified, compiler-emitted bytecode in an existing host runtime.
  * The caller may register trusted native plugins before execution. */
+int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count,
+                  char *error_buffer, size_t error_buffer_size);
+
 int luma_vm_execute(LumaRuntime *runtime,
                     const LumaInstruction *instructions,
                     size_t instruction_count);
