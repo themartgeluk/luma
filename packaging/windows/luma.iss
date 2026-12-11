@@ -48,9 +48,7 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    InstallDir := GetEnv('LUMA_INSTALL_DIR');
-    if InstallDir = '' then
-      InstallDir := ExpandConstant('{localappdata}\Programs\LUMA');
+    InstallDir := WizardDirValue;
     if Pos('"', InstallDir) > 0 then
       RaiseException('The LUMA installation path contains an unsupported quote character.');
 
