@@ -1,5 +1,6 @@
 #include "luma_runtime.h"
 #include "luma_vm.h"
+#include "luma_stdlib.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -58,6 +59,47 @@ int main(void) {
     assert(luma_object_get(rt,map,"message",&item) && luma_equal(item,text));
     assert(luma_truthy(list) && !luma_truthy(luma_nil()));
     assert(luma_runtime_object_count(rt)==4);
+
+    /* Native core builtins share the public LumaNativeFn calling convention. */
+    size_t builtin_root_base = luma_root_count(rt);
+    LumaValue globals = luma_object(rt), builtin = luma_nil(), builtin_result = luma_nil();
+    assert(globals.type == LUMA_OBJECT && luma_root_push(rt, &globals));
+    assert(luma_stdlib_install(rt, globals));
+    assert(luma_object_get(rt, globals, "type", &builtin));
+    LumaValue type_args[1] = {list};
+    assert(luma_call(rt, builtin, type_args, 1, &builtin_result));
+    assert(builtin_result.type == LUMA_STRING);
+    assert(strcmp(luma_string_data(builtin_result), "list") == 0);
+
+    assert(luma_object_get(rt, globals, "length", &builtin));
+    assert(luma_call(rt, builtin, type_args, 1, &builtin_result));
+    assert(builtin_result.type == LUMA_NUMBER && builtin_result.as.number == 2);
+
+    assert(luma_object_get(rt, globals, "number", &builtin));
+    LumaValue numeric_text = luma_string(rt, "42.5");
+    assert(luma_root_push(rt, &numeric_text));
+    assert(luma_call(rt, builtin, &numeric_text, 1, &builtin_result));
+    assert(builtin_result.type == LUMA_NUMBER && builtin_result.as.number == 42.5);
+    luma_root_pop(rt, 1);
+
+    assert(luma_object_get(rt, globals, "range", &builtin));
+    LumaValue range_args[3] = {luma_number(1), luma_number(6), luma_number(2)};
+    assert(luma_call(rt, builtin, range_args, 3, &builtin_result));
+    assert(builtin_result.type == LUMA_LIST && luma_root_push(rt, &builtin_result));
+    assert(luma_list_length(builtin_result) == 3);
+    assert(luma_list_get(rt, builtin_result, 2, &item));
+    assert(item.type == LUMA_NUMBER && item.as.number == 5);
+
+    assert(luma_object_get(rt, globals, "clock", &builtin));
+    assert(luma_call(rt, builtin, NULL, 0, &builtin_result));
+    assert(builtin_result.type == LUMA_NUMBER && isfinite(builtin_result.as.number));
+
+    assert(!luma_call(rt, builtin, range_args, 1, &builtin_result));
+    assert(strstr(luma_runtime_error(rt), "clock() expects 0 argument(s)") != NULL);
+    luma_runtime_clear_error(rt);
+    luma_root_pop(rt, luma_root_count(rt) - builtin_root_base);
+    luma_runtime_collect(rt);
+    assert(luma_runtime_object_count(rt) == 4);
 
     /* The native plugin ABI registers explicit host callbacks, not shared-library code. */
     assert(luma_runtime_grant_capability(rt,"math.add"));
