@@ -343,9 +343,9 @@ def uninstall() -> int:
         return 1
     try:
         if os.name == "nt":
-            subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0))
+            subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Confirmed"], creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0))
         else:
-            subprocess.Popen(["sh", str(script)], start_new_session=True)
+            subprocess.Popen(["sh", str(script), "--confirmed"], start_new_session=True)
     except OSError as exc:
         print(f"Could not start the uninstaller: {exc}", file=sys.stderr)
         return 1
