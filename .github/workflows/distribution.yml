@@ -222,7 +222,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a junction destination." }
           if ((Get-Content "$junctionTarget\marker.txt" -Raw).Trim() -ne "preserve junction target") { throw "Junction target was modified." }
           Remove-Item -LiteralPath $junction -Force
-          $install = "$env:RUNNER_TEMP\luma-installed"
+          $install = "$env:RUNNER_TEMP\luma installed with spaces"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath -AssociateLumaFiles
