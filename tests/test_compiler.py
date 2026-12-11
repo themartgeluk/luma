@@ -411,4 +411,33 @@ say is_even(12)
         self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         self.assertEqual(result.stdout,"6\n6\ntrue\n")
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_nested_closure_assignment_respects_lexical_shadowing(self):
+        source = """function make_state()
+    let value = 10
+    function make_inner()
+        let value = 20
+        function update()
+            set value += 1
+            return value
+        end
+        return update
+    end
+    let inner = make_inner()
+    set value += 1
+    return {inner: inner, outer: value}
+end
+let state = make_state()
+say state.inner()
+say state.outer
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
+        self.assertEqual(result.stdout,"21\\n11\\n")
+
 if __name__=="__main__":unittest.main()
