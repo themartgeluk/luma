@@ -96,7 +96,7 @@ int main(void) {
     assert(builtin_result.type == LUMA_NUMBER && builtin_result.as.number == 42.5);
     luma_root_pop(rt, 1);
 
-    LumaValue embedded_nul = luma_string_n(rt, "42\\0junk", 7);
+    LumaValue embedded_nul = luma_string_n(rt, "42\0junk", 7);
     assert(embedded_nul.type == LUMA_STRING);
     assert(luma_string_byte_length(embedded_nul) == 7);
     assert(luma_root_push(rt, &embedded_nul));
