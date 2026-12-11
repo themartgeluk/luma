@@ -1,7 +1,7 @@
 name: LUMA tests
 on:
   push:
-    branches: [main, phase-10-luma-studio, phase-23-native-runtime-unification, phase-24-installer-distribution]
+    branches: [main, phase-10-luma-studio, phase-23-native-runtime-unification]
   pull_request:
     branches: [main, phase-22-function-values-closures, phase-23-native-runtime-unification]
 jobs:
