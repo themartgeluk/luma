@@ -21,6 +21,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build VS Code extension
+        shell: bash
+        working-directory: editors/vscode
+        run: |
+          npm install --omit=dev --no-audit --no-fund
+          npx --yes @vscode/vsce package --no-dependencies
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          VSIX="$(find . -maxdepth 1 -type f -name '*.vsix' -print -quit)"
+          test -n "$VSIX"
+          mv "$VSIX" "$GITHUB_WORKSPACE/dist/luma-language-support.vsix"
       - uses: actions/upload-artifact@v4
         with:
           name: luma-vsix
@@ -82,19 +95,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pyinstaller
           python -m pip install -e .
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Build VS Code extension
-        shell: bash
-        working-directory: editors/vscode
-        run: |
-          npm install --omit=dev --no-audit --no-fund
-          npx --yes @vscode/vsce package --no-dependencies
-          mkdir -p "$GITHUB_WORKSPACE/dist"
-          VSIX="$(find . -maxdepth 1 -type f -name '*.vsix' -print -quit)"
-          test -n "$VSIX"
-          mv "$VSIX" "$GITHUB_WORKSPACE/dist/luma-language-support.vsix"
       - name: Build portable LUMA distribution
         run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
       - name: Install Inno Setup
