@@ -1,4 +1,5 @@
 #include "luma_runtime.h"
+#include "luma_vm.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -94,6 +95,21 @@ int main(void) {
     luma_runtime_clear_error(rt);
     assert(luma_runtime_seal_plugins(rt));
     assert(!plugin_api.register_function(rt,"late_plugin","run",plugin_add,0,2,NULL));
+    luma_runtime_clear_error(rt);
+
+    /* Compiler-style bytecode can call a host-registered native plugin. */
+    const LumaInstruction plugin_program[] = {
+        {LUMA_OP_LOAD,0,0.0,"plugins",7,1},
+        {LUMA_OP_GET_PROPERTY,0,0.0,"math_tools",10,1},
+        {LUMA_OP_GET_PROPERTY,0,0.0,"add",3,1},
+        {LUMA_OP_PUSH_NUMBER,0,19.0,NULL,0,1},
+        {LUMA_OP_PUSH_NUMBER,0,23.0,NULL,0,1},
+        {LUMA_OP_CALL,2,0.0,NULL,0,1},
+        {LUMA_OP_PRINT,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_execute(rt,plugin_program,
+                           sizeof(plugin_program)/sizeof(plugin_program[0]))==0);
     luma_runtime_clear_error(rt);
 
     /* Native-call arguments must remain GC roots for the full callback. */
