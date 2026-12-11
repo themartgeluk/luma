@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, sys, subprocess, platform
+import argparse, sys, subprocess
 from pathlib import Path
 from . import __version__
 from .lexer import lex
@@ -21,6 +21,12 @@ def _entry_point():
 
 def main(argv: list[str] | None = None) -> int:
     if argv is None: argv=sys.argv[1:]
+    if Path(sys.argv[0]).stem.lower() == "lpm":
+        from .package_manager import main as package_main
+        return package_main(argv)
+    if argv and argv[0]=="package":
+        from .package_manager import main as package_main
+        return package_main(argv[1:])
     if argv and argv[0]=="setup":
         from .setup_manager import main as setup_main
         return setup_main(argv[1:])
@@ -75,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         from .setup_manager import version_string
         print(version_string());return 0
     if args.command_or_file=="help" or not args.command_or_file:
-        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, setup, doctor, version");return 0
+        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, package (lpm), setup, doctor, version");return 0
     command=args.command_or_file;filename=args.file
     if command not in ("run","check","test"):command="run";filename=args.command_or_file
     if command=="test":return subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-v" if args.verbose else "-q"]).returncode
