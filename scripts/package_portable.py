@@ -100,6 +100,7 @@ def main() -> int:
         target = docs_target / name
         backup = recovery / "docs" / name
         shutil.copy2(source, target)
+        backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, backup)
         entries.append({
             "path": target.relative_to(package).as_posix(),
