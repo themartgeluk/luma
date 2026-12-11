@@ -135,7 +135,7 @@ int main(void) {
         {LUMA_OP_HALT,0,0.0,NULL,0,1}
     };
     assert(luma_vm_verify(invalid_function,2,verify_message,sizeof(verify_message))!=0);
-    assert(strstr(verify_message,"matching arity check")!=NULL);
+    assert(strstr(verify_message,"invalid arity or entry prologue")!=NULL);
 
     const LumaInstruction invalid_text[] = {
         {LUMA_OP_LOAD,0,0.0,NULL,0,1},
