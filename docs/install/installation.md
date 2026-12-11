@@ -14,7 +14,7 @@ These are portable archive installers, not MSI, PKG, DEB or RPM packages. The in
 
 ## Install
 
-Extract the archive, open a terminal in the extracted directory, then run install.ps1 on Windows or ./install.sh on macOS/Linux. The default destination is per-user and does not require administrator privileges.
+Extract the archive, open a terminal in the extracted directory, then run install.ps1 on Windows or sh install.sh on macOS/Linux. The default destination is per-user and does not require administrator privileges.
 
 After installation, open a new terminal and run:
 
