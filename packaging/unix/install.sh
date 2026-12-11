@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 PACKAGE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-DEST=\${LUMA_INSTALL_DIR:-"$HOME/.local/opt/luma"}
-BIN_DIR=\${LUMA_BIN_DIR:-"$HOME/.local/bin"}
+DEST=${LUMA_INSTALL_DIR:-"$HOME/.local/opt/luma"}
+BIN_DIR=${LUMA_BIN_DIR:-"$HOME/.local/bin"}
 case "$DEST" in /*) ;; *) DEST="$(pwd)/$DEST" ;; esac
 case "$BIN_DIR" in /*) ;; *) BIN_DIR="$(pwd)/$BIN_DIR" ;; esac
 LINK="$BIN_DIR/luma"
@@ -18,7 +18,7 @@ case "$DEST" in "$PACKAGE_DIR"|"$PACKAGE_DIR"/*) echo "Install outside the extra
 if [ -e "$DEST" ]; then
  [ -f "$DEST/luma-install.json" ] && grep -q '"product": "LUMA"' "$DEST/luma-install.json" || { echo "Refusing to overwrite unmanaged directory: $DEST" >&2; exit 1; }
 fi
-if [ "\${1:-}" != "--yes" ]; then
+if [ "${1:-}" != "--yes" ]; then
  printf 'Install or upgrade LUMA into %s? [y/N] ' "$DEST"; read answer
  case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled."; exit 1 ;; esac
 fi
@@ -39,7 +39,7 @@ ln -s "$DEST/luma" "$LINK"
 mkdir -p "$DEST/share/luma";printf '%s\n' "$BIN_DIR" > "$DEST/share/luma/bin-directory.txt"
 [ ! -e "$BACKUP" ] || echo "Previous installation preserved for rollback at $BACKUP"
 echo "LUMA installed at $DEST";echo "Executable link: $LINK"
-case ":\${PATH:-}:" in *":$BIN_DIR:"*) echo "PATH already contains $BIN_DIR." ;; *) echo "Add to your shell profile: export PATH=\"$BIN_DIR:\$PATH\"" ;; esac
+case ":${PATH:-}:" in *":$BIN_DIR:"*) echo "PATH already contains $BIN_DIR." ;; *) echo "Add to your shell profile: export PATH=\"$BIN_DIR:\$PATH\"" ;; esac
 if [ -n "$(find "$DEST/share/luma/vscode" -maxdepth 1 -name '*.vsix' -print -quit 2>/dev/null || true)" ] && command -v code >/dev/null 2>&1; then
  printf 'Install the bundled LUMA VS Code extension? [y/N] ';read answer
  case "$answer" in y|Y|yes|YES) code --install-extension "$DEST"/share/luma/vscode/*.vsix ;; esac
