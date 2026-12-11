@@ -40,7 +40,7 @@ class CompilerTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_native_plugin_call_through_vm(self):
-        source='say plugins.math_tools.add(19, 23)\n'
+        source='function calculate(value)\n    return plugins.math_tools.add(value, 23)\nend\nsay calculate(19)\n'
         exe=self.compile_text(source)
         generated=exe.parent/".luma"/(exe.name+".c")
         runtime=Path(__file__).resolve().parents[1]/"native"/"runtime"
