@@ -1,0 +1,203 @@
+name: LUMA portable distributions
+
+on:
+  push:
+    branches: [phase-24-installer-distribution]
+    tags: ["v*"]
+  pull_request:
+    branches: [phase-23-native-runtime-unification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luma-distribution-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package and install-test (\${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archive: tar.gz
+            expected_arch: x86_64
+          - os: windows-2022
+            archive: zip
+            expected_arch: AMD64
+          - os: macos-14
+            archive: tar.gz
+            expected_arch: arm64
+    runs-on: \${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install native compiler (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential
+      - name: Install native compiler (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+      - name: Verify runner architecture
+        shell: bash
+        run: |
+          actual="$(uname -m)"
+          echo "Runner architecture: $actual"
+          if [ "\${{ matrix.expected_arch }}" = "arm64" ] && [ "$actual" != "arm64" ]; then
+            echo "Expected Apple Silicon runner, got $actual" >&2
+            exit 1
+          fi
+          if [ "\${{ matrix.expected_arch }}" = "x86_64" ] && [ "$actual" != "x86_64" ]; then
+            echo "Expected x86_64 runner, got $actual" >&2
+            exit 1
+          fi
+      - name: Install Python build tools and project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller
+          python -m pip install -e .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build VS Code extension
+        shell: bash
+        run: |
+          npm install --prefix editors/vscode --omit=dev --no-audit --no-fund
+          mkdir -p dist
+          cd editors/vscode
+          npx --yes @vscode/vsce package --no-dependencies --out "$GITHUB_WORKSPACE/dist/luma-language-support.vsix"
+      - name: Build portable LUMA distribution
+        run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
+      - name: Run setup manager unit tests
+        run: python -m unittest discover -s tests -p test_setup_manager.py -v
+      - name: Test portable executable and native compiler (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXE="$GITHUB_WORKSPACE/dist/package/luma/luma"
+          printf 'say "portable hello"\n' > "$RUNNER_TEMP/hello.luma"
+          test "$("$EXE" "$RUNNER_TEMP/hello.luma")" = "portable hello"
+          "$EXE" setup --check
+          "$EXE" build examples/native-builtins.luma --release -o "$RUNNER_TEMP/native-builtins"
+          test "$("$RUNNER_TEMP/native-builtins")" = "$(printf 'list\n3\n3\n42\n5')"
+      - name: Test portable executable and native compiler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "$env:GITHUB_WORKSPACE\dist\package\luma\luma.exe"
+          Set-Content -Path "$env:RUNNER_TEMP\hello.luma" -Value 'say "portable hello"' -Encoding utf8
+          $output = & $exe "$env:RUNNER_TEMP\hello.luma"
+          if ($output -ne "portable hello") { throw "Portable interpreter smoke test failed." }
+          & $exe setup --check
+          & $exe build examples/native-builtins.luma --release -o "$env:RUNNER_TEMP\native-builtins.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Native build failed." }
+          $nativeOutput = & "$env:RUNNER_TEMP\native-builtins.exe"
+          $expected = @("list","3","3","42","5")
+          if (($nativeOutput -join "|") -ne ($expected -join "|")) { throw "Native executable output mismatch: $nativeOutput" }
+      - name: Test isolated install, upgrade, repair and uninstall (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="$GITHUB_WORKSPACE/dist/package/luma"
+          INSTALL="$RUNNER_TEMP/luma-installed"
+          BIN="$RUNNER_TEMP/luma-bin"
+          export LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$BIN"
+          printf 'keep unrelated data\n' > "$RUNNER_TEMP/do-not-delete.txt"
+          cd "$PKG"
+          ./install.sh --yes
+          "$BIN/luma" version
+          "$BIN/luma" setup --check
+          printf 'damaged\n' > "$INSTALL/share/luma/native/runtime/luma_runtime.c"
+          "$BIN/luma" setup --repair
+          "$BIN/luma" setup --check
+          ./install.sh --yes
+          "$BIN/luma" version
+          sh "$INSTALL/uninstall.sh"
+          for attempt in 1 2 3 4 5 6 7 8; do
+            [ ! -e "$INSTALL" ] && break
+            sleep 1
+          done
+          test ! -e "$INSTALL"
+          test ! -e "$BIN/luma"
+          test "$(cat "$RUNNER_TEMP/do-not-delete.txt")" = "keep unrelated data"
+      - name: Test isolated install, upgrade, repair and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $package = "$env:GITHUB_WORKSPACE\dist\package\luma"
+          $install = "$env:RUNNER_TEMP\luma-installed"
+          $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
+          Set-Content -Path $unrelated -Value "keep unrelated data"
+          & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
+          if ($LASTEXITCODE -ne 0) { throw "Fresh install failed." }
+          & "$install\luma.exe" setup --check
+          Set-Content -Path "$install\share\luma\native\runtime\luma_runtime.c" -Value "damaged"
+          & "$install\luma.exe" setup --repair
+          if ($LASTEXITCODE -ne 0) { throw "Repair failed." }
+          & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
+          if ($LASTEXITCODE -ne 0) { throw "Upgrade failed." }
+          & "$install\uninstall.ps1"
+          Start-Sleep -Seconds 7
+          if (Test-Path $install) { throw "Uninstall did not remove the managed installation." }
+          if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
+      - name: Create archive and SHA-256 checksum (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="luma-\${{ github.ref_name }}-\${{ runner.os }}-\${{ runner.arch }}.tar.gz"
+          tar -czf "dist/$ARCHIVE" -C dist/package luma
+          python - "$ARCHIVE" <<'PY'
+          import hashlib, pathlib, sys
+          path = pathlib.Path("dist") / sys.argv[1]
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          (pathlib.Path("dist") / (path.name + ".sha256")).write_text(f"{digest}  {path.name}\n", encoding="utf-8")
+          PY
+      - name: Create archive and SHA-256 checksum (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = "luma-\${{ github.ref_name }}-\${{ runner.os }}-\${{ runner.arch }}.zip"
+          Compress-Archive -Path "dist\package\luma" -DestinationPath "dist\$archive"
+          $hash = (Get-FileHash "dist\$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "dist\$archive.sha256" -Value "$hash  $archive"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luma-\${{ runner.os }}-\${{ runner.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish verified GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: luma-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
