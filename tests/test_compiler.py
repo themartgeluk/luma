@@ -251,11 +251,15 @@ say greeting.length
 say combined[2]
 say combined.length
 """
-        program=parse(lex(source),source)
+        tokens=lex(source)
+        string_tokens=[token.value for token in tokens if token.kind=="STRING"]
+        self.assertEqual(string_tokens[:2],["héllo"," world"])
+        program=parse(tokens,source)
         interpreted=[]
         Interpreter(source=source,output=interpreted.append).run(program)
+        self.assertEqual(interpreted,["héllo world","é","d","11","3","4"])
         exe=self.compile_text(source)
-        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         self.assertEqual(result.stdout,"héllo world\né\nd\n11\n3\n4\n")
