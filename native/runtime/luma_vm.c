@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 
 typedef struct {
     size_t return_ip;
@@ -147,6 +148,83 @@ static bool compare_values(LumaVM *vm, LumaValue left, LumaValue right,
         default: return vm_error(vm, line, "invalid comparison opcode") == 0;
     }
     return true;
+}
+
+
+static bool opcode_requires_text(LumaOpcode opcode) {
+    switch (opcode) {
+        case LUMA_OP_PUSH_STRING:
+        case LUMA_OP_DEFINE: case LUMA_OP_LOAD: case LUMA_OP_STORE:
+        case LUMA_OP_DEFINE_LOCAL: case LUMA_OP_LOAD_LOCAL: case LUMA_OP_STORE_LOCAL:
+        case LUMA_OP_BIND_ARG: case LUMA_OP_GET_PROPERTY: case LUMA_OP_SET_PROPERTY:
+        case LUMA_OP_REPEAT_INIT: case LUMA_OP_REPEAT_TEST:
+        case LUMA_OP_REPEAT_DECREMENT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool opcode_is_valid(LumaOpcode opcode) {
+    return opcode >= LUMA_OP_HALT && opcode <= LUMA_OP_MAKE_FUNCTION;
+}
+
+static int verify_error(char *buffer, size_t size, size_t index, const char *reason) {
+    if (buffer && size) snprintf(buffer, size, "bytecode instruction %zu: %s", index, reason);
+    return 70;
+}
+
+int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count,
+                   char *error_buffer, size_t error_buffer_size) {
+    if (error_buffer && error_buffer_size) error_buffer[0] = '\\0';
+    if (!instructions || instruction_count == 0)
+        return verify_error(error_buffer, error_buffer_size, 0, "empty or missing instruction stream");
+    if (instruction_count > (size_t)INT_MAX)
+        return verify_error(error_buffer, error_buffer_size, 0, "instruction stream is too large");
+
+    for (size_t i = 0; i < instruction_count; i++) {
+        const LumaInstruction *in = &instructions[i];
+        if (!opcode_is_valid(in->opcode))
+            return verify_error(error_buffer, error_buffer_size, i, "unknown opcode");
+        if (in->line < 0)
+            return verify_error(error_buffer, error_buffer_size, i, "negative source line");
+        if (opcode_requires_text(in->opcode) && (!in->text || !in->text[0]))
+            return verify_error(error_buffer, error_buffer_size, i, "required text operand is missing");
+        if (in->opcode == LUMA_OP_PUSH_STRING && !in->text && in->text_length)
+            return verify_error(error_buffer, error_buffer_size, i, "string data is missing");
+        if ((in->opcode == LUMA_OP_JUMP || in->opcode == LUMA_OP_JUMP_IF_FALSE ||
+             in->opcode == LUMA_OP_MAKE_FUNCTION || in->opcode == LUMA_OP_CALL_USER) &&
+            (in->operand < 0 || (size_t)in->operand >= instruction_count))
+            return verify_error(error_buffer, error_buffer_size, i, "control-flow or function target is outside bytecode");
+        if ((in->opcode == LUMA_OP_CALL || in->opcode == LUMA_OP_CALL_USER) &&
+            (in->opcode == LUMA_OP_CALL ? in->operand < 0 || (unsigned)in->operand > LUMA_VM_MAX_STACK :
+             !isfinite(in->number) || in->number < 0 || in->number > (double)LUMA_VM_MAX_STACK ||
+             floor(in->number) != in->number))
+            return verify_error(error_buffer, error_buffer_size, i, "invalid call argument count");
+        if (in->opcode == LUMA_OP_MAKE_FUNCTION) {
+            if (!isfinite(in->number) || in->number < 0 ||
+                in->number > (double)LUMA_VM_MAX_STACK || floor(in->number) != in->number)
+                return verify_error(error_buffer, error_buffer_size, i, "invalid function arity");
+            const LumaInstruction *entry = &instructions[(size_t)in->operand];
+            if (entry->opcode != LUMA_OP_CHECK_ARITY || entry->operand != (int)in->number)
+                return verify_error(error_buffer, error_buffer_size, i, "function target does not begin with matching arity check");
+        }
+        if (in->opcode == LUMA_OP_CALL_USER) {
+            const LumaInstruction *entry = &instructions[(size_t)in->operand];
+            if (entry->opcode != LUMA_OP_CHECK_ARITY)
+                return verify_error(error_buffer, error_buffer_size, i, "legacy function target does not begin with arity check");
+        }
+        if (in->opcode == LUMA_OP_CHECK_ARITY && in->operand < 0)
+            return verify_error(error_buffer, error_buffer_size, i, "negative function arity check");
+        if (in->opcode == LUMA_OP_BIND_ARG && in->operand < 0)
+            return verify_error(error_buffer, error_buffer_size, i, "negative argument binding index");
+        if ((in->opcode == LUMA_OP_LOOP_RESET || in->opcode == LUMA_OP_LOOP_GUARD) &&
+            (in->operand < 0 || (unsigned)in->operand >= LUMA_VM_MAX_LOOP_SLOTS))
+            return verify_error(error_buffer, error_buffer_size, i, "loop counter slot is out of range");
+        if (in->opcode == LUMA_OP_RETURN && in->operand != 0 && in->operand != 1)
+            return verify_error(error_buffer, error_buffer_size, i, "return operand must be zero or one");
+    }
+    return 0;
 }
 
 static int execute_one(LumaVM *vm, const LumaInstruction *code,
@@ -494,11 +572,18 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
 
 int luma_vm_execute(LumaRuntime *runtime, const LumaInstruction *instructions,
                     size_t instruction_count) {
-    if (!runtime || (!instructions && instruction_count)) {
+    if (!runtime) return 70;
+    luma_runtime_clear_error(runtime);
+    if (!instructions || instruction_count == 0) {
         luma_runtime_set_error(runtime, "invalid native VM execution request");
         return 70;
     }
-    luma_runtime_clear_error(runtime);
+    char verification_error[256];
+    if (luma_vm_verify(instructions, instruction_count,
+                       verification_error, sizeof(verification_error)) != 0) {
+        luma_runtime_set_error(runtime, verification_error);
+        return 70;
+    }
     LumaVM vm;
     memset(&vm, 0, sizeof(vm));
     vm.runtime = runtime;
