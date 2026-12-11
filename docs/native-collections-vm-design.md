@@ -1,6 +1,6 @@
 # Native collection execution design
 
-Status: Phase 20 implementation in progress on `phase-20-native-collections`. The native VM/compiler now emit and execute list/object construction, property access, indexed reads, and indexed writes. Cross-platform validation is pending.
+Status: Phase 21 implementation in progress on `phase-20-native-collections`. The native VM/compiler execute list/object construction, property access, indexed reads/writes, string/list concatenation, Unicode-aware string indexing, and string/list length.n `phase-20-native-collections`. The native VM/compiler now emit and execute list/object construction, property access, indexed reads, and indexed writes. Cross-platform validation is pending.
 
 ## Supported native collection operations
 
@@ -9,6 +9,10 @@ Status: Phase 20 implementation in progress on `phase-20-native-collections`. Th
 - List reads and writes with integer indexes.
 - Python-compatible negative list indexes.
 - List `.length`.
+- String `.length` measured in Unicode code points.
+- String indexing with positive and negative integer indexes.
+- String concatenation with `+`.
+- List concatenation with `+`, producing a new list.
 - Object property reads/writes using dot syntax.
 - Object reads/writes using string-key index syntax.
 - Collections stored in globals and function-local variables.
@@ -37,6 +41,7 @@ The generated standalone executable must demonstrate:
 2. nested collection construction;
 3. positive and negative list indexing;
 4. list element mutation;
+5. string/list concatenation and Unicode-aware string indexing;
 5. object dot-property and string-key access;
 6. object property and key mutation;
 7. per-call isolation for local collections;
