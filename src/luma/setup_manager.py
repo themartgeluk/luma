@@ -292,10 +292,14 @@ def uninstall() -> int:
     if input("Type UNINSTALL LUMA to continue: ").strip() != "UNINSTALL LUMA":
         print("Uninstall cancelled.")
         return 1
-    if os.name == "nt":
-        subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0))
-    else:
-        subprocess.Popen(["sh", str(script)], start_new_session=True)
+    try:
+        if os.name == "nt":
+            subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0))
+        else:
+            subprocess.Popen(["sh", str(script)], start_new_session=True)
+    except OSError as exc:
+        print(f"Could not start the uninstaller: {exc}", file=sys.stderr)
+        return 1
     print("Uninstaller started. It will remove only this managed LUMA installation.")
     return 0
 
