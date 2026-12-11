@@ -2,9 +2,9 @@ name: LUMA cross-platform quality
 
 on:
   push:
-    branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib]
+    branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures]
   pull_request:
-    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections]
+    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib]
   workflow_dispatch:
 
 permissions:
@@ -68,4 +68,3 @@ jobs:
         run: python scripts/check_docs.py
       - name: Build and test native C11 runtime
         run: cmake -S native/runtime -B build/native-runtime && cmake --build build/native-runtime --config Release && ctest --test-dir build/native-runtime -C Release --output-on-failure
-
