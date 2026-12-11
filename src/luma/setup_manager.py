@@ -219,7 +219,12 @@ def repair() -> int:
             if not source.is_file() or _digest(source) != expected:
                 raise ValueError("bundled recovery copy is missing or failed its checksum")
             target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(target.name + ".luma-repair-tmp")
+            temporary_relative = relative + ".luma-repair-tmp"
+            temporary = _inside(root, temporary_relative)
+            if temporary.exists():
+                if not temporary.is_file():
+                    raise ValueError("repair temporary path is not a regular file")
+                temporary.unlink()
             shutil.copyfile(source, temporary)
             if _digest(temporary) != expected:
                 temporary.unlink(missing_ok=True)
