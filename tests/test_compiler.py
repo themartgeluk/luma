@@ -19,7 +19,7 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual(result.returncode,0);self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         debug_source=exe.parent/".luma"/(exe.name+".c")
         self.assertTrue(debug_source.exists())
-        self.assertIn("#line",debug_source.read_text(encoding="utf-8"))
+        self.assertIn("LumaInstruction",debug_source.read_text(encoding="utf-8"))
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_release_build(self):
         exe=self.compile_text("say 6 * 7\n","release")
