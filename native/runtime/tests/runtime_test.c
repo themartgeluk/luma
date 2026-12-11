@@ -108,6 +108,42 @@ int main(void) {
         {LUMA_OP_PRINT,0,0.0,NULL,0,1},
         {LUMA_OP_HALT,0,0.0,NULL,0,1}
     };
+    char verify_message[256];
+    assert(luma_vm_verify(plugin_program,
+                          sizeof(plugin_program)/sizeof(plugin_program[0]),
+                          verify_message,sizeof(verify_message))==0);
+
+    const LumaInstruction invalid_opcode[] = {
+        {(LumaOpcode)999,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(invalid_opcode,2,verify_message,sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"unknown opcode")!=NULL);
+    assert(luma_vm_execute(rt,invalid_opcode,2)==70);
+    assert(strstr(luma_runtime_error(rt),"unknown opcode")!=NULL);
+    luma_runtime_clear_error(rt);
+
+    const LumaInstruction invalid_jump[] = {
+        {LUMA_OP_JUMP,99,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(invalid_jump,2,verify_message,sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"target is outside bytecode")!=NULL);
+
+    const LumaInstruction invalid_function[] = {
+        {LUMA_OP_MAKE_FUNCTION,1,1.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(invalid_function,2,verify_message,sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"matching arity check")!=NULL);
+
+    const LumaInstruction invalid_text[] = {
+        {LUMA_OP_LOAD,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(invalid_text,2,verify_message,sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"text operand is missing")!=NULL);
+
     assert(luma_vm_execute(rt,plugin_program,
                            sizeof(plugin_program)/sizeof(plugin_program[0]))==0);
     luma_runtime_clear_error(rt);
