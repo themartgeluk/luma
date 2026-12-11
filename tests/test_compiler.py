@@ -62,7 +62,7 @@ int main(void) {
         !luma_runtime_seal_plugins(rt)) return 71;
     int status=luma_program_run(rt);
     const char *error=luma_runtime_error(rt);
-    if (error) fprintf(stderr,"%s\n",error);
+    if (error) fprintf(stderr,"%s\\n",error);
     luma_runtime_free(rt);
     return status;
 }
