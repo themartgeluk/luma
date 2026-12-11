@@ -317,4 +317,30 @@ say apply(transform, 14)
         self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         self.assertEqual(result.stdout,"42\n")
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_function_values_work_inside_collections(self):
+        source = """function triple(value)
+    return value * 3
+end
+let callbacks = [triple]
+let operations = {transform: triple}
+say callbacks[0](7)
+say operations.transform(14)
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
+        self.assertEqual(result.stdout,"21\\n42\\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_non_callable_function_value_fails_at_runtime(self):
+        exe=self.compile_text("let value = 42\\nsay value()\\n")
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,70)
+        self.assertTrue(result.stderr.strip())
+
 if __name__=="__main__":unittest.main()
