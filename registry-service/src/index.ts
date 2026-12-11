@@ -50,7 +50,7 @@ function validPluginMetadata(value: unknown): boolean {
     });
     if (!validRange) return false;
   }
-  for (const field of ["permissions", "capabilities"] as const) {
+  for (const field of ["permissions", "capabilities"]) {
     const values = plugin[field];
     if (values === undefined) continue;
     if (!Array.isArray(values) || values.length > 32) return false;
