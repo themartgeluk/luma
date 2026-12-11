@@ -61,7 +61,7 @@ The callback receives the runtime, a rooted argument array, and the argument cou
 
 The host grants capabilities before plugin initialization. A registration that names a capability is rejected unless it has been granted. The runtime checks the grant again on every call, so revoking a capability prevents subsequent calls to functions registered against it.
 
-Capability names follow the lowercase dotted/hyphenated identifier format. Plugins cannot grant capabilities to themselves. A callback runs in the host process and has whatever OS/process access the embedding application gives it; a capability check is an API gate, not an OS sandbox.
+Capability names follow the lowercase dotted/hyphenated identifier format. The `LumaPluginAPI` descriptor does not include a capability-grant operation. However, native callbacks are trusted in-process C code: they receive the runtime pointer and can call other public runtime or operating-system APIs. Capability checks gate calls made through `luma_call`; they are cooperative host policy, not a security boundary against malicious native code or an OS sandbox. Only register C callbacks supplied by a trusted embedding host.
 
 ## Sealing
 
