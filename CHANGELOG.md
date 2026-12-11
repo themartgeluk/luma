@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Phase 23 native runtime integration
+
+- Selected the Phase 22 ABI v2 runtime/VM chain as the authoritative native execution implementation; documented the separate, unmerged Phase 13 ABI v1 branch and migration boundary.
+- Added a public native builtin registration interface and native implementations for `type`, `length`, `number`, `range`, `clock`, and `input`.
+- Installed native core builtins into standalone VM globals and included their C sources in CMake, compiler links and Python package data.
+- Added C runtime and interpreter/native compiler parity coverage for the supported builtin subset.
+- Native module imports and the interpreter's `std.*` modules remain unsupported by the standalone compiler.
+
+
 ## 1.2.0 — LUMA AI and machine learning foundation
 
 - Added `std.ai` with an OpenAI-compatible chat/embeddings client, conversation history, JSON responses, SSE streaming callbacks and image input.
