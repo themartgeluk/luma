@@ -111,6 +111,41 @@ class LPMTests(unittest.TestCase):
         with self.assertRaisesRegex(LPMError,"missing plugin entry point"):
             manager.install(["plugin_demo"])
 
+    def test_plugin_discovery_lists_installed_plugins_without_execution(self):
+        manager=self.make_project()
+        plugin_dir=manager.store/"editor_tools"/"1.0.0"
+        (plugin_dir/"plugin").mkdir(parents=True)
+        (plugin_dir/"src").mkdir()
+        (plugin_dir/"src"/"main.luma").write_text('say "PACKAGE ENTRY EXECUTED"\\n',encoding="utf-8")
+        (plugin_dir/"plugin"/"main.luma").write_text('say "PLUGIN ENTRY EXECUTED"\\n',encoding="utf-8")
+        (plugin_dir/"luma.toml").write_text(
+            '[project]\\nname = "editor_tools"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n'
+            '\\n[plugin]\\napi-version = "1"\\nkind = "ide"\\nentry-point = "plugin/main.luma"\\n'
+            'permissions = ["workspace.read"]\\ncapabilities = ["editor.panel"]\\n',
+            encoding="utf-8")
+        output=[]
+        manager.output=output.append
+        found=manager.plugins()
+        self.assertEqual(len(found),1)
+        self.assertEqual(found[0]["name"],"editor_tools")
+        self.assertEqual(found[0]["kind"],"ide")
+        self.assertEqual(found[0]["status"],"validated; not loaded")
+        self.assertTrue(any("Installed LUMA plugins" in line for line in output))
+        self.assertFalse(any("EXECUTED" in line for line in output))
+
+    def test_plugin_discovery_reports_missing_entry_point(self):
+        manager=self.make_project()
+        plugin_dir=manager.store/"broken_plugin"/"1.0.0"
+        plugin_dir.mkdir(parents=True)
+        (plugin_dir/"luma.toml").write_text(
+            '[project]\\nname = "broken_plugin"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n'
+            '\\n[plugin]\\napi-version = "1"\\nkind = "tooling"\\nentry-point = "plugin/missing.luma"\\n',
+            encoding="utf-8")
+        output=[]
+        manager.output=output.append
+        self.assertEqual(manager.plugins(),[])
+        self.assertTrue(any("invalid plugin package" in line for line in output))
+
     def test_file_registry_uri_resolves_to_native_absolute_path(self):
         registry=Registry(self.registry_url)
         self.assertEqual(registry._local_root(),self.registry_path.resolve())
