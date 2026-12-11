@@ -117,7 +117,7 @@ class SetupManagerTests(unittest.TestCase):
 
     def test_release_version_comparison_and_platform_asset_mapping(self):
         self.assertEqual(setup_manager._version_tuple("v1.2.3"), (1, 2, 3))
-        self.assertEqual(setup_manager._version_tuple("1.2.4-rc.1"), (1, 2, 4))
+        self.assertIsNone(setup_manager._version_tuple("1.2.4-rc.1"))
         self.assertIsNone(setup_manager._version_tuple("nightly"))
         with (
             patch.object(setup_manager.platform, "system", return_value="Linux"),
