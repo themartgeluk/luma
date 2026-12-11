@@ -77,7 +77,7 @@ The LUMA namespace is `plugins.<plugin_id>.<function>`. Plugin and function iden
 
 Capabilities are explicit host grants. A registration that names a capability is rejected unless the host granted it when constructing `PluginHost`. Functions without a capability are treated as host-provided pure/public functions; the host remains responsible for ensuring that claim is true.
 
-This API is an embedding boundary for trusted Python callbacks, **not** a sandbox for third-party code. It does not read manifests, load plugin packages, or execute a plugin's `.luma` entry point. The embedding application must choose and register trusted callbacks explicitly.
+This API is currently available to the Python interpreter only; the compiler-generated native runtime does not yet expose the same host contract. This API is an embedding boundary for trusted Python callbacks, **not** a sandbox for third-party code. It does not read manifests, load plugin packages, or execute a plugin's `.luma` entry point. The embedding application must choose and register trusted callbacks explicitly.
 
 ## Security semantics
 
