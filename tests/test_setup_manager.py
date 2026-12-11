@@ -101,6 +101,35 @@ class SetupManagerTests(unittest.TestCase):
             self.assertEqual(damaged.read_text(encoding="utf-8"), "corrupt")
             self.assertIn("failed its checksum", errors.getvalue())
 
+    def test_repair_restores_damaged_executable_from_recovery_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, recovery = self._portable_fixture(root)
+            executable = root / "luma"
+            executable_backup = recovery.parent.parent / "bin" / "luma"
+            executable_backup.parent.mkdir(parents=True)
+            executable_backup.write_bytes(b"known-good executable")
+            executable.write_bytes(b"damaged executable")
+            manifest_path = root / setup_manager.MANIFEST_NAME
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            data["executable"] = {
+                "path": "luma",
+                "sha256": hashlib.sha256(b"known-good executable").hexdigest(),
+            }
+            data["files"].append({
+                "path": "luma",
+                "sha256": hashlib.sha256(b"known-good executable").hexdigest(),
+                "recovery": executable_backup.relative_to(root).as_posix(),
+            })
+            manifest_path.write_text(json.dumps(data), encoding="utf-8")
+            with patch.object(setup_manager, "installation_root", return_value=root), \\
+                 patch.object(setup_manager, "_runtime_directory", return_value=runtime), \\
+                 patch.object(setup_manager.shutil, "which", return_value=None), \\
+                 contextlib.redirect_stdout(io.StringIO()):
+                status = setup_manager.repair()
+            self.assertEqual(status, 0)
+            self.assertEqual(executable.read_bytes(), b"known-good executable")
+
     def test_invalid_manifest_is_not_treated_as_empty_install(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
