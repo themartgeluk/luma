@@ -152,7 +152,8 @@ finally {
 }
 
 $previousState = $null
-$previousStatePath = Join-Path $InstallDir "share\luma\windows-install-state.json"
+$previousStateRoot = if (Test-Path -LiteralPath $Backup) { $Backup } else { $InstallDir }
+$previousStatePath = Join-Path $previousStateRoot "share\luma\windows-install-state.json"
 if (Test-Path -LiteralPath $previousStatePath) {
     try { $previousState = Get-Content -LiteralPath $previousStatePath -Raw | ConvertFrom-Json } catch { $previousState = $null }
 }
