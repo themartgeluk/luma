@@ -121,6 +121,356 @@ if (Test-Path -LiteralPath $InstallDir) {
             throw "Directory is not owned by LUMA."
         }
         $hadManagedInstall = $true
+        if ($FromInnoSetup) {
+            $innoUninstallerFiles = @(Get-ChildItem -LiteralPath $InstallDir -File -Force | Where-Object {
+                $_.Name -match '^unins\d{3}\.(exe|dat|msg)
+
+if (-not (Confirm-Install "Install or upgrade LUMA into $InstallDir?")) {
+    Write-Host "Cancelled."
+    exit 1
+}
+if (Test-Path -LiteralPath $Stage) {
+    throw "Staging directory already exists: $Stage"
+}
+
+New-Item -ItemType Directory -Path (Split-Path -Parent $InstallDir) -Force | Out-Null
+try {
+    New-Item -ItemType Directory -Path $Stage | Out-Null
+    Copy-Item -Path (Join-Path $PackageDir "*") -Destination $Stage -Recurse -Force
+    Verify-Package $Stage
+
+    & (Join-Path $Stage "luma.exe") setup --check
+    if ($LASTEXITCODE -ne 0) {
+        throw "Staged LUMA health check failed."
+    }
+
+    if (Test-Path -LiteralPath $InstallDir) {
+        Move-Item -LiteralPath $InstallDir -Destination $Backup
+    }
+    try {
+        Move-Item -LiteralPath $Stage -Destination $InstallDir
+        foreach ($uninstallerFile in $innoUninstallerFiles) {
+            Copy-Item -LiteralPath (Join-Path $Backup $uninstallerFile.Name) -Destination (Join-Path $InstallDir $uninstallerFile.Name) -Force
+        }
+        & (Join-Path $InstallDir "luma.exe") version
+        if ($LASTEXITCODE -ne 0) {
+            throw "Installed LUMA did not start."
+        }
+    }
+    catch {
+        if (Test-Path -LiteralPath $InstallDir) {
+            Remove-Item -LiteralPath $InstallDir -Recurse -Force
+        }
+        if (Test-Path -LiteralPath $Backup) {
+            Move-Item -LiteralPath $Backup -Destination $InstallDir
+        }
+        throw
+    }
+}
+finally {
+    if (Test-Path -LiteralPath $Stage) {
+        Remove-Item -LiteralPath $Stage -Recurse -Force
+    }
+}
+
+$previousState = $null
+$previousStateRoot = if (Test-Path -LiteralPath $Backup) { $Backup } else { $InstallDir }
+$previousStatePath = Join-Path $previousStateRoot "share\luma\windows-install-state.json"
+if (Test-Path -LiteralPath $previousStatePath) {
+    try { $previousState = Get-Content -LiteralPath $previousStatePath -Raw | ConvertFrom-Json } catch { $previousState = $null }
+}
+
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$parts = @($userPath -split ";" | Where-Object { $_ })
+$pathAdded = [bool]($previousState -and $previousState.pathAdded)
+$already = $parts | Where-Object {
+    [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
+}
+
+if ($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
+    if (-not $already) {
+        [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
+        $pathAdded = $true
+        Write-Host "Added LUMA to per-user PATH. Open a new terminal."
+    }
+}
+
+$associationOwned = [bool]($previousState -and $previousState.associationOwned)
+if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?")) {
+    $classes = "HKCU:\Software\Classes"
+    $extension = Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
+    $existingProgId = if ($extension) { [string]$extension.GetValue("") } else { "" }
+
+    if ($existingProgId -and $existingProgId -ne "LUMA.SourceFile") {
+        Write-Warning ".luma is already associated with '$existingProgId'. LUMA left that existing association unchanged."
+    }
+    else {
+        New-Item -Path "$classes\.luma" -Force | Out-Null
+        Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
+        New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
+        Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
+        $associationOwned = $true
+    }
+    if ($existingProgId -eq "LUMA.SourceFile") { $associationOwned = $true }
+}
+
+$stateDir = Join-Path $InstallDir "share\luma"
+New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+@{ schema = 1; pathAdded = $pathAdded; associationOwned = $associationOwned } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stateDir "windows-install-state.json") -Encoding UTF8
+
+$vsix = Get-ChildItem -LiteralPath (Join-Path $InstallDir "share\luma\vscode") -Filter "*.vsix" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($vsix -and (Get-Command code -ErrorAction SilentlyContinue) -and
+    ($InstallVSCodeExtension -or (Confirm-Action "Install the bundled LUMA VS Code extension?"))) {
+    & code --install-extension $vsix.FullName
+}
+elseif ($InstallVSCodeExtension) {
+    Write-Warning "VS Code CLI or bundled extension was not found; skipped extension installation."
+}
+
+if (Test-Path -LiteralPath $Backup) {
+    if ($FromInnoSetup -and -not $hadManagedInstall) {
+        Remove-Item -LiteralPath $Backup -Recurse -Force
+    }
+    else {
+        Write-Host "Previous installation preserved for rollback at $Backup"
+    }
+}
+Write-Host "LUMA installed successfully at $InstallDir"
+Write-Host "Run: luma version"
+
+        } | Where-Object { -not $_ })
+        $unexpectedEntries = @($existingEntries | Where-Object {
+            $_.PSIsContainer -or $_.Name -notmatch '^unins\d{3}\.(exe|dat|msg)
+
+if (-not (Confirm-Install "Install or upgrade LUMA into $InstallDir?")) {
+    Write-Host "Cancelled."
+    exit 1
+}
+if (Test-Path -LiteralPath $Stage) {
+    throw "Staging directory already exists: $Stage"
+}
+
+New-Item -ItemType Directory -Path (Split-Path -Parent $InstallDir) -Force | Out-Null
+try {
+    New-Item -ItemType Directory -Path $Stage | Out-Null
+    Copy-Item -Path (Join-Path $PackageDir "*") -Destination $Stage -Recurse -Force
+    Verify-Package $Stage
+
+    & (Join-Path $Stage "luma.exe") setup --check
+    if ($LASTEXITCODE -ne 0) {
+        throw "Staged LUMA health check failed."
+    }
+
+    if (Test-Path -LiteralPath $InstallDir) {
+        Move-Item -LiteralPath $InstallDir -Destination $Backup
+    }
+    try {
+        Move-Item -LiteralPath $Stage -Destination $InstallDir
+        & (Join-Path $InstallDir "luma.exe") version
+        if ($LASTEXITCODE -ne 0) {
+            throw "Installed LUMA did not start."
+        }
+    }
+    catch {
+        if (Test-Path -LiteralPath $InstallDir) {
+            Remove-Item -LiteralPath $InstallDir -Recurse -Force
+        }
+        if (Test-Path -LiteralPath $Backup) {
+            Move-Item -LiteralPath $Backup -Destination $InstallDir
+        }
+        throw
+    }
+}
+finally {
+    if (Test-Path -LiteralPath $Stage) {
+        Remove-Item -LiteralPath $Stage -Recurse -Force
+    }
+}
+
+$previousState = $null
+$previousStateRoot = if (Test-Path -LiteralPath $Backup) { $Backup } else { $InstallDir }
+$previousStatePath = Join-Path $previousStateRoot "share\luma\windows-install-state.json"
+if (Test-Path -LiteralPath $previousStatePath) {
+    try { $previousState = Get-Content -LiteralPath $previousStatePath -Raw | ConvertFrom-Json } catch { $previousState = $null }
+}
+
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$parts = @($userPath -split ";" | Where-Object { $_ })
+$pathAdded = [bool]($previousState -and $previousState.pathAdded)
+$already = $parts | Where-Object {
+    [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
+}
+
+if ($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
+    if (-not $already) {
+        [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
+        $pathAdded = $true
+        Write-Host "Added LUMA to per-user PATH. Open a new terminal."
+    }
+}
+
+$associationOwned = [bool]($previousState -and $previousState.associationOwned)
+if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?")) {
+    $classes = "HKCU:\Software\Classes"
+    $extension = Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
+    $existingProgId = if ($extension) { [string]$extension.GetValue("") } else { "" }
+
+    if ($existingProgId -and $existingProgId -ne "LUMA.SourceFile") {
+        Write-Warning ".luma is already associated with '$existingProgId'. LUMA left that existing association unchanged."
+    }
+    else {
+        New-Item -Path "$classes\.luma" -Force | Out-Null
+        Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
+        New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
+        Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
+        $associationOwned = $true
+    }
+    if ($existingProgId -eq "LUMA.SourceFile") { $associationOwned = $true }
+}
+
+$stateDir = Join-Path $InstallDir "share\luma"
+New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+@{ schema = 1; pathAdded = $pathAdded; associationOwned = $associationOwned } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stateDir "windows-install-state.json") -Encoding UTF8
+
+$vsix = Get-ChildItem -LiteralPath (Join-Path $InstallDir "share\luma\vscode") -Filter "*.vsix" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($vsix -and (Get-Command code -ErrorAction SilentlyContinue) -and
+    ($InstallVSCodeExtension -or (Confirm-Action "Install the bundled LUMA VS Code extension?"))) {
+    & code --install-extension $vsix.FullName
+}
+elseif ($InstallVSCodeExtension) {
+    Write-Warning "VS Code CLI or bundled extension was not found; skipped extension installation."
+}
+
+if (Test-Path -LiteralPath $Backup) {
+    Write-Host "Previous installation preserved for rollback at $Backup"
+}
+Write-Host "LUMA installed successfully at $InstallDir"
+Write-Host "Run: luma version"
+
+        })
+        if ($unexpectedEntries.Count -gt 0) {
+            throw "Refusing to overwrite a non-empty unmanaged directory created at the Inno Setup destination: $InstallDir"
+        }
+        $innoUninstallerFiles = @($existingEntries | Where-Object { -not $_.PSIsContainer })
+    }
+    else {
+        if ((Get-Content -LiteralPath $oldManifest -Raw | ConvertFrom-Json).product -ne "LUMA") {
+            throw "Directory is not owned by LUMA."
+        }
+        $hadManagedInstall = $true
+    }
+}
+
+if (-not (Confirm-Install "Install or upgrade LUMA into $InstallDir?")) {
+    Write-Host "Cancelled."
+    exit 1
+}
+if (Test-Path -LiteralPath $Stage) {
+    throw "Staging directory already exists: $Stage"
+}
+
+New-Item -ItemType Directory -Path (Split-Path -Parent $InstallDir) -Force | Out-Null
+try {
+    New-Item -ItemType Directory -Path $Stage | Out-Null
+    Copy-Item -Path (Join-Path $PackageDir "*") -Destination $Stage -Recurse -Force
+    Verify-Package $Stage
+
+    & (Join-Path $Stage "luma.exe") setup --check
+    if ($LASTEXITCODE -ne 0) {
+        throw "Staged LUMA health check failed."
+    }
+
+    if (Test-Path -LiteralPath $InstallDir) {
+        Move-Item -LiteralPath $InstallDir -Destination $Backup
+    }
+    try {
+        Move-Item -LiteralPath $Stage -Destination $InstallDir
+        & (Join-Path $InstallDir "luma.exe") version
+        if ($LASTEXITCODE -ne 0) {
+            throw "Installed LUMA did not start."
+        }
+    }
+    catch {
+        if (Test-Path -LiteralPath $InstallDir) {
+            Remove-Item -LiteralPath $InstallDir -Recurse -Force
+        }
+        if (Test-Path -LiteralPath $Backup) {
+            Move-Item -LiteralPath $Backup -Destination $InstallDir
+        }
+        throw
+    }
+}
+finally {
+    if (Test-Path -LiteralPath $Stage) {
+        Remove-Item -LiteralPath $Stage -Recurse -Force
+    }
+}
+
+$previousState = $null
+$previousStateRoot = if (Test-Path -LiteralPath $Backup) { $Backup } else { $InstallDir }
+$previousStatePath = Join-Path $previousStateRoot "share\luma\windows-install-state.json"
+if (Test-Path -LiteralPath $previousStatePath) {
+    try { $previousState = Get-Content -LiteralPath $previousStatePath -Raw | ConvertFrom-Json } catch { $previousState = $null }
+}
+
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$parts = @($userPath -split ";" | Where-Object { $_ })
+$pathAdded = [bool]($previousState -and $previousState.pathAdded)
+$already = $parts | Where-Object {
+    [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
+}
+
+if ($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
+    if (-not $already) {
+        [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
+        $pathAdded = $true
+        Write-Host "Added LUMA to per-user PATH. Open a new terminal."
+    }
+}
+
+$associationOwned = [bool]($previousState -and $previousState.associationOwned)
+if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?")) {
+    $classes = "HKCU:\Software\Classes"
+    $extension = Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
+    $existingProgId = if ($extension) { [string]$extension.GetValue("") } else { "" }
+
+    if ($existingProgId -and $existingProgId -ne "LUMA.SourceFile") {
+        Write-Warning ".luma is already associated with '$existingProgId'. LUMA left that existing association unchanged."
+    }
+    else {
+        New-Item -Path "$classes\.luma" -Force | Out-Null
+        Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
+        New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
+        Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
+        $associationOwned = $true
+    }
+    if ($existingProgId -eq "LUMA.SourceFile") { $associationOwned = $true }
+}
+
+$stateDir = Join-Path $InstallDir "share\luma"
+New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+@{ schema = 1; pathAdded = $pathAdded; associationOwned = $associationOwned } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stateDir "windows-install-state.json") -Encoding UTF8
+
+$vsix = Get-ChildItem -LiteralPath (Join-Path $InstallDir "share\luma\vscode") -Filter "*.vsix" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($vsix -and (Get-Command code -ErrorAction SilentlyContinue) -and
+    ($InstallVSCodeExtension -or (Confirm-Action "Install the bundled LUMA VS Code extension?"))) {
+    & code --install-extension $vsix.FullName
+}
+elseif ($InstallVSCodeExtension) {
+    Write-Warning "VS Code CLI or bundled extension was not found; skipped extension installation."
+}
+
+if (Test-Path -LiteralPath $Backup) {
+    Write-Host "Previous installation preserved for rollback at $Backup"
+}
+Write-Host "LUMA installed successfully at $InstallDir"
+Write-Host "Run: luma version"
+
+            })
+        }
     }
 }
 
