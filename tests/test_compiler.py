@@ -278,16 +278,43 @@ say combined.length
         with self.assertRaisesRegex(CompileError,"default parameters"):
             compile_file(source,source.parent/"out")
 
-    def test_native_function_arity_is_checked_at_compile_time(self):
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_function_arity_is_checked_at_runtime(self):
         source=Path(tempfile.mkdtemp())/"main.luma"
         source.write_text("function add(a, b)\n    return a + b\nend\nsay add(1)\n",encoding="utf-8")
-        with self.assertRaisesRegex(CompileError,"expects 2 argument"):
-            compile_file(source,source.parent/"out")
+        exe=compile_file(source,source.parent/"out")
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("argument count",result.stderr)
 
     def test_native_return_outside_function_fails_closed(self):
         source=Path(tempfile.mkdtemp())/"main.luma"
         source.write_text("return 42\n",encoding="utf-8")
         with self.assertRaisesRegex(CompileError,"return can only"):
             compile_file(source,source.parent/"out")
+
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_function_values_can_be_assigned_passed_and_returned(self):
+        source = """function triple(value)
+    return value * 3
+end
+function apply(operation, value)
+    return operation(value)
+end
+function get_transform()
+    return triple
+end
+let transform = get_transform()
+say apply(transform, 14)
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"42\n")
 
 if __name__=="__main__":unittest.main()
