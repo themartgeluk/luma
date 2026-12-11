@@ -99,7 +99,7 @@ def main() -> int:
         })
 
     vscode = ROOT / "editors" / "vscode"
-    shutil.copytree(vscode, extension_target, dirs_exist_ok=True)
+    shutil.copytree(vscode, extension_target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules", ".git", ".DS_Store"))
     if args.vsix:
         vsix = Path(args.vsix).resolve()
         if not vsix.is_file() or vsix.suffix.lower() != ".vsix":
@@ -127,6 +127,7 @@ def main() -> int:
         "platform": platform.system().lower(),
         "architecture": platform.machine().lower(),
         "build_commit": os.environ.get("GITHUB_SHA", "local"),
+        "executable": {"path": executable.name, "sha256": sha256(executable)},
         "files": entries,
     }
     (package / "luma-install.json").write_text(
