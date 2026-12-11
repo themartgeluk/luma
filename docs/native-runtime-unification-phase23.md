@@ -95,3 +95,38 @@ Phase 22 is not yet a fully validated predecessor. Its PR body reports the verif
 - Plugin callbacks execute in the host process; capability checks are cooperative host policy, not an OS sandbox.
 - The VM verifier performs structural opcode/operand/stack-flow checks; it is not a value-type verifier.
 - Full Linux/Windows/macOS validation is not yet established for the latest Phase 22 verifier commits.
+
+## Phase 23 implementation snapshot
+
+### Stage A — architecture and ABI audit
+
+Completed. The branch records the branch graph, ABI v1/v2 comparison, ownership boundaries, the ABI migration policy and the Phase 22 readiness blocker. No Phase 13 commits were overwritten or merged.
+
+### Stage B — native core builtin layer
+
+Implemented in this branch:
+
+- `native/runtime/luma_stdlib.h/.c` expose `luma_stdlib_install(runtime, globals)` and register core builtins as ordinary native function values.
+- Builtins currently installed: `type`, `length`, `number`, `range`, `clock`, and `input`.
+- Each callback validates its own arity and input types. Failure sets the runtime error and returns nil; `luma_call` propagates the failure and roots callback arguments.
+- `range` validates safe integral numeric arguments, rejects a zero step and caps materialized results at 1,000,000 values. The native number representation is a double, so range arguments are restricted to the exact safe-integer interval.
+- The VM installs these builtins into its globals before executing bytecode. The compiler links the builtin source in both debug and release modes; CMake and wheel data files include the same source/header.
+- `say expression` remains a VM output instruction, not a registered callable builtin. The callable interpreter form `say(...)`, `text`, `random`, and `std.*` modules are not implemented natively yet.
+
+C and compiler tests were added for builtin registration/calls, type/length/number/range/clock, native input prompt behavior, and interpreter/native output parity for the supported sample. The test results are pending the current GitHub Actions run; no local execution is claimed.
+
+### Build and test commands
+
+```bash
+cmake -S native/runtime -B build/native-runtime
+cmake --build build/native-runtime --config Release
+ctest --test-dir build/native-runtime -C Release --output-on-failure
+```
+
+The CI workflow now also has an Ubuntu AddressSanitizer + UndefinedBehaviorSanitizer job and a VS Code extension JavaScript/JSON validation job. Those checks must complete before they are reported as passing.
+
+### Remaining Phase 23 scope
+
+- Expand the builtin set only where exact interpreter semantics can be preserved; collection/string formatting, object key enumeration and collection mutation APIs still need a deliberate public design.
+- Native module imports are not implemented. The current native compiler rejects imports; no module initialization order or module cache is claimed for native executables.
+- Full native runtime memory audit, sanitizer results, and Linux/Windows/macOS CI verification remain pending.
