@@ -18,7 +18,9 @@ function Verify-Package([string]$Directory){
   if(-not(Test-Path -LiteralPath $recovery -PathType Leaf)){throw "Recovery copy missing: $($item.recovery)"}
   if((Get-FileHash -LiteralPath $recovery -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash){throw "Recovery checksum mismatch: $($item.recovery)"}
  }
- if(-not(Test-Path -LiteralPath (Join-Path $Directory "luma.exe") -PathType Leaf)){throw "LUMA executable is missing."}
+ $exe=Join-Path $Directory "luma.exe"
+ if(-not(Test-Path -LiteralPath $exe -PathType Leaf)){throw "LUMA executable is missing."}
+ if($manifest.executable -and (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$manifest.executable.sha256).ToLowerInvariant()){throw "LUMA executable checksum mismatch."}
 }
 if(-not(Test-Path -LiteralPath (Join-Path $PackageDir "luma-install.json"))){throw "Run this script from the extracted LUMA package directory."}
 if($InstallDir -eq $PackageDir -or $InstallDir.StartsWith($PackageDir+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw "Installation directory must be outside the extracted package."}
@@ -47,7 +49,7 @@ try{
   if(Test-Path -LiteralPath $Backup){Move-Item -LiteralPath $Backup -Destination $InstallDir}
   throw
  }
- if(Test-Path -LiteralPath $Backup){Remove-Item -LiteralPath $Backup -Recurse -Force}
+
 }finally{if(Test-Path -LiteralPath $Stage){Remove-Item -LiteralPath $Stage -Recurse -Force}}
 $userPath=[Environment]::GetEnvironmentVariable("Path","User")
 $parts=@($userPath -split ";"|Where-Object{$_})
@@ -63,5 +65,6 @@ if($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?")){
 }
 $vsix=Get-ChildItem -LiteralPath (Join-Path $InstallDir "share\luma\vscode") -Filter "*.vsix" -ErrorAction SilentlyContinue|Select-Object -First 1
 if($vsix -and (Get-Command code -ErrorAction SilentlyContinue) -and (Confirm-Action "Install the bundled LUMA VS Code extension?")){& code --install-extension $vsix.FullName}
+if(Test-Path -LiteralPath $Backup){Write-Host "Previous installation preserved for rollback at $Backup"}
 Write-Host "LUMA installed successfully at $InstallDir"
 Write-Host "Run: luma version"
