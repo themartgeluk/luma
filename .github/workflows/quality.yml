@@ -64,6 +64,10 @@ jobs:
         run: |
           luma --version
           lpm version
+      - name: LUMA formatter checks
+        run: luma fmt --check examples/core.luma examples/collections.luma
+      - name: LUMA linter checks
+        run: luma lint examples/core.luma examples/collections.luma
       - name: Documentation link checks
         run: python scripts/check_docs.py
       - name: Build and test native C11 runtime
