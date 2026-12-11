@@ -25,6 +25,21 @@ class PluginPermissionError(PluginHostError):
     """Raised when a registration requests a capability the host did not grant."""
 
 
+class PluginNamespace:
+    """Read-only namespace exposed to LUMA code."""
+
+    __slots__ = ("__values",)
+
+    def __init__(self, values: dict[str, Any]) -> None:
+        self.__values = dict(values)
+
+    def luma_property(self, name: str) -> Any:
+        try:
+            return self.__values[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
 class PluginHost:
     """Collect trusted host functions and expose them under the LUMA `plugins` namespace.
 
@@ -79,9 +94,12 @@ class PluginHost:
         self._plugins.setdefault(plugin_id, {})[name] = native
         return native
 
-    def namespaces(self) -> dict[str, dict[str, NativeFunction]]:
-        """Return a detached namespace snapshot for an Interpreter instance."""
-        return {plugin_id: dict(functions) for plugin_id, functions in self._plugins.items()}
+    def namespaces(self) -> PluginNamespace:
+        """Return a detached, read-only namespace snapshot for an Interpreter instance."""
+        return PluginNamespace({
+            plugin_id: PluginNamespace(functions)
+            for plugin_id, functions in self._plugins.items()
+        })
 
     def install(self, interpreter: Any) -> None:
         """Install the registered namespace into an Interpreter's global scope."""
