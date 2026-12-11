@@ -1,6 +1,6 @@
 # Phase 22 — Function values and closures
 
-Status: implementation planning and test-first work on `phase-22-function-values-closures`, based on Phase 21.
+Status: partial implementation on `phase-22-function-values-closures`, based on Phase 21. Native top-level function values and GC-managed closure references are implemented; nested function declarations and native lexical capture of outer locals remain unsupported and must fail closed.
 
 ## Goal
 
@@ -114,6 +114,26 @@ Call frames retain their own instruction return position, argument range, and en
 13. Exercise GC while closures remain reachable and after they become unreachable.
 14. Preserve call-depth, stack, and malformed-bytecode protections.
 15. Run the full cross-platform quality matrix.
+
+## Current implementation boundary
+
+Implemented in the current branch:
+
+- GC-managed native function values with bytecode entry, exact arity, and a captured environment reference.
+- Garbage-collector tracing from function values into their captured environment.
+- A generic native VM call path for LUMA function values and existing native/plugin callables.
+- Top-level function values can be assigned, passed as arguments, returned, and stored/retrieved in lists and objects.
+- Native runtime tests verify that a reachable function retains its environment and that both become collectible after the function reference is released.
+- Runtime function construction rejects a non-environment closure object.
+
+Still pending:
+
+- Nested function declarations and closures over outer local variables.
+- Shared mutable captures, independent closure instances, and nested mutual recursion in the native backend.
+- A native bytecode verifier and stronger validation of malformed function-entry metadata.
+- Complete CI coverage on macOS for the current phase.
+
+The Python interpreter's nested closure behavior is tested separately; it must not be mistaken for native compiler support. The native compiler currently rejects nested declarations rather than emitting incomplete code.
 
 ## Explicit non-goals
 
