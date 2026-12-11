@@ -196,7 +196,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Repair failed." }
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
           if ($LASTEXITCODE -ne 0) { throw "Upgrade failed." }
-          & "$install\uninstall.ps1"
+          & "$install\uninstall.ps1" -Confirmed
           Start-Sleep -Seconds 7
           if (Test-Path $install) { throw "Uninstall did not remove the managed installation." }
           if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$install*") { throw "Uninstaller left its PATH entry behind." }
