@@ -172,11 +172,17 @@ LumaValue luma_string_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
     if (!luma_root_push(rt,&left) || !luma_root_push(rt,&right)) {
         luma_root_pop(rt,luma_root_count(rt)-roots); return luma_nil();
     }
-    LumaValue result=luma_string_n(rt,left.as.object->as.string.data,n+m);
-    if (result.type==LUMA_STRING) {
-        memcpy(result.as.object->as.string.data+n,right.as.object->as.string.data,m);
-        result.as.object->as.string.data[n+m]='\\0';
+    char *buffer=(char *)malloc(n+m+1);
+    if (!buffer) {
+        luma_runtime_set_error(rt,"out of memory concatenating strings");
+        luma_root_pop(rt,luma_root_count(rt)-roots);
+        return luma_nil();
     }
+    memcpy(buffer,left.as.object->as.string.data,n);
+    memcpy(buffer+n,right.as.object->as.string.data,m);
+    buffer[n+m]='\\0';
+    LumaValue result=luma_string_n(rt,buffer,n+m);
+    free(buffer);
     luma_root_pop(rt,luma_root_count(rt)-roots); return result;
 }
 bool luma_string_index(LumaRuntime *rt,LumaValue value,double raw,LumaValue *out) {
@@ -197,7 +203,10 @@ bool luma_string_index(LumaRuntime *rt,LumaValue value,double raw,LumaValue *out
     }
     if (seen==wanted+1 && end==0) end=bytes;
     if (end<start) { luma_runtime_set_error(rt,"invalid UTF-8 string index"); return false; }
+    size_t roots=luma_root_count(rt);
+    if (!luma_root_push(rt,&value)) return false;
     *out=luma_string_n(rt,(const char *)data+start,end-start);
+    luma_root_pop(rt,luma_root_count(rt)-roots);
     return out->type==LUMA_STRING;
 }
 int luma_string_compare(LumaValue left, LumaValue right) {
