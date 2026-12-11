@@ -130,13 +130,15 @@ Implemented in the current branch:
 - Native runtime tests verify that reachable function values retain their environment through collection and that unreachable function/environment objects are collectible.
 - Runtime function construction validates that the captured value is a lexical environment.
 - A public native bytecode verification API rejects unknown opcodes, missing operands, invalid jumps, out-of-range loop slots, malformed function entries/prologues, invalid arities, and streams without a halt before execution begins.
-- Native runtime tests cover malformed opcode, jump, function-entry, function-prologue, and text operands, plus valid empty-string bytecode.
+- A control-flow worklist checks reachable stack effects, rejects operand underflow, enforces the VM stack limit, and rejects control-flow merges with inconsistent stack depths. It analyzes the main body and declared function bodies independently; it is not a value-type verifier or a proof over arbitrary dynamic call behavior.
+- Native runtime tests cover malformed opcode, jump, function-entry, function-prologue, and text operands; reachable underflow; inconsistent branch merges; and a valid balanced branch with an empty-string literal.
 
 Still pending:
 
-- Extend verification with control-flow stack-depth analysis and fuzzed malformed bytecode.
+- Add fuzz/property-based malformed-bytecode testing and strengthen verifier coverage for unusual function/control-flow layouts.
 - Broader native/interpreter parity for advanced function semantics, including default and named arguments, which remain unsupported by the native backend.
 - Complete CI coverage on macOS for the current phase.
+- Run CI against the new stack-flow verifier before treating it as validated.
 
 The Python interpreter's nested closure behavior is tested separately as a language reference; the native compiler now implements the tested nested-closure subset rather than merely documenting it.
 
