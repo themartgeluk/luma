@@ -1,5 +1,13 @@
 #!/bin/sh
 set -eu
+if [ "${1:-}" != "--confirmed" ]; then
+  printf 'Type UNINSTALL LUMA to remove this application directory: '
+  IFS= read -r answer
+  if [ "$answer" != "UNINSTALL LUMA" ]; then
+    echo "Uninstall cancelled."
+    exit 1
+  fi
+fi
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 BIN_DIR="$HOME/.local/bin"
 [ ! -f "$ROOT/share/luma/bin-directory.txt" ] || BIN_DIR=$(cat "$ROOT/share/luma/bin-directory.txt")
