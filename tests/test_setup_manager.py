@@ -107,10 +107,12 @@ class SetupManagerTests(unittest.TestCase):
                 "recovery": executable_backup.relative_to(root).as_posix(),
             })
             manifest_path.write_text(json.dumps(data), encoding="utf-8")
-            with patch.object(setup_manager, "installation_root", return_value=root), \\
-                 patch.object(setup_manager, "_runtime_directory", return_value=runtime), \\
-                 patch.object(setup_manager.shutil, "which", return_value=None), \\
-                 contextlib.redirect_stdout(io.StringIO()):
+            with (
+                patch.object(setup_manager, "installation_root", return_value=root),
+                patch.object(setup_manager, "_runtime_directory", return_value=runtime),
+                patch.object(setup_manager.shutil, "which", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 status = setup_manager.repair()
             self.assertEqual(status, 0)
             self.assertEqual(executable.read_bytes(), b"known-good executable")
