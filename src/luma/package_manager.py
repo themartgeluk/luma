@@ -604,14 +604,16 @@ class PackageManager:
                         raise LPMError("Installed package directory does not match manifest identity")
                     package_entry=safe_relative(data.get("project",{}).get("entry-point","src/main.luma"))
                     package_entry_path=version_dir/Path(*package_entry.parts)
-                    if package_entry_path.is_symlink() or not package_entry_path.is_file():
+                    if (package_entry_path.is_symlink() or not package_entry_path.is_file() or
+                            not package_entry_path.resolve().is_relative_to(version_dir.resolve())):
                         raise LPMError(f"Package entry point is missing or unsafe: {package_entry}")
                     plugin=data.get("plugin")
                     if not plugin:
                         continue
                     entry=safe_relative(plugin["entry-point"])
                     entry_path=version_dir/Path(*entry.parts)
-                    if entry_path.is_symlink() or not entry_path.is_file():
+                    if (entry_path.is_symlink() or not entry_path.is_file() or
+                            not entry_path.resolve().is_relative_to(version_dir.resolve())):
                         raise LPMError(f"Plugin entry point is missing or unsafe: {entry}")
                     found.append({
                         "name":name,
