@@ -166,6 +166,9 @@ jobs:
           if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$install*") { throw "Uninstaller left its PATH entry behind." }
           if (Test-Path "$classes\.luma") { throw "Uninstaller left the LUMA file association behind." }
           if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
+      - name: Create archive and SHA-256 checksum (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
         run: |
           set -euo pipefail
           ARCHIVE="luma-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}.tar.gz"
