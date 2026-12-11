@@ -310,14 +310,19 @@ def update_check() -> int:
     expected = _release_asset_name()
     if expected is None:
         print(f"No Phase 24 package target is configured for {platform.system()} {platform.machine()}.")
-    elif not any(name.endswith(expected) for name in assets):
-        print(f"The latest release does not contain a compatible package ({expected}).")
     else:
-        package_name = next(name for name in assets if name.endswith(expected))
-        if package_name + ".sha256" not in assets:
-            print(f"Compatible package found, but its SHA-256 sidecar is missing: {package_name}")
+        compatible_packages = [
+            name for name in assets
+            if name.endswith(expected) and not name.endswith(".sha256")
+        ]
+        if not compatible_packages:
+            print(f"The latest release does not contain a compatible package ({expected}).")
         else:
-            print(f"Compatible package and SHA-256 sidecar found: {package_name}")
+            package_name = compatible_packages[0]
+            if package_name + ".sha256" not in assets:
+                print(f"Compatible package found, but its SHA-256 sidecar is missing: {package_name}")
+            else:
+                print(f"Compatible package and SHA-256 sidecar found: {package_name}")
     print("Automatic installation is disabled until signed release metadata and signature verification exist.")
     print("Download only from the official GitHub Releases page and verify its published SHA-256 checksums.")
     return 0
