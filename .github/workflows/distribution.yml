@@ -80,6 +80,18 @@ jobs:
           mv "$VSIX" "$GITHUB_WORKSPACE/dist/luma-language-support.vsix"
       - name: Build portable LUMA distribution
         run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows EXE installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $manifest = Get-Content "dist\package\luma\luma-install.json" -Raw | ConvertFrom-Json
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not installed." }
+          & $iscc "/DAppVersion=$($manifest.version)" "/DSourceDir=$((Resolve-Path 'dist\package\luma').Path)" "/DOutputDir=$((Resolve-Path 'dist').Path)" "packaging\windows\luma.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
       - name: Run setup manager unit tests
         run: python -m unittest discover -s tests -p test_setup_manager.py -v
       - name: Test portable executable and native compiler (Unix)
