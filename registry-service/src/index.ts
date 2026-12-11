@@ -25,6 +25,39 @@ function error(message: string, status: number): Response { return json({ error:
 function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max;
 }
+function validPluginMetadata(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== "object" || Array.isArray(value)) return false;
+  const plugin = value as Record<string, unknown>;
+  const allowed = new Set(["api-version", "kind", "entry-point", "requires-luma", "permissions", "capabilities"]);
+  const required = ["api-version", "kind", "entry-point"];
+  if (Object.keys(plugin).some(key => !allowed.has(key))) return false;
+  if (required.some(key => !(key in plugin))) return false;
+  if (plugin["api-version"] !== "1") return false;
+  if (!["runtime", "compiler", "ide", "tooling", "native"].includes(String(plugin.kind))) return false;
+  if (typeof plugin["entry-point"] !== "string") return false;
+  const entry = plugin["entry-point"];
+  if (!entry || entry.startsWith("/") || entry.includes("\\\\") ||
+      entry.split("/").some(part => !part || part === "." || part === "..") ||
+      entry.split("/")[0].includes(":")) return false;
+  if (plugin["requires-luma"] !== undefined) {
+    if (typeof plugin["requires-luma"] !== "string" || !plugin["requires-luma"].trim()) return false;
+    const validRange = plugin["requires-luma"].split(",").every(term => {
+      const match = term.trim().match(/^(?:>=|<=|>|<|=|\\^|~)?\\s*(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/);
+      return !!match;
+    });
+    if (!validRange) return false;
+  }
+  for (const field of ["permissions", "capabilities"] as const) {
+    const values = plugin[field];
+    if (values === undefined) continue;
+    if (!Array.isArray(values) || values.length > 32) return false;
+    if (!values.every(item => typeof item === "string" &&
+      item.length <= 80 && /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(item))) return false;
+    if (new Set(values).size !== values.length) return false;
+  }
+  return true;
+}
 function decodeBase64(value: string): Uint8Array | null {
   try {
     const binary = atob(value);
@@ -144,6 +177,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!meta || !NAME.test(meta.name || "") || !VERSION.test(meta.version || "")) return error("Invalid package name or semantic version", 400);
     if (!validText(meta.description, 500)) return error("Package description is required (max 500 characters)", 400);
     if (!CATEGORIES.has(meta.category || "utilities")) return error("Unknown package category", 400);
+    if (!validPluginMetadata(meta.plugin)) return error("Invalid plugin metadata", 400);
     if (!meta.dependencies || typeof meta.dependencies !== "object" || Array.isArray(meta.dependencies)) return error("Dependencies must be an object", 400);
     for (const [dep, range] of Object.entries(meta.dependencies)) {
       if (!NAME.test(dep) || typeof range !== "string" || range.length > 100) return error("Invalid dependency declaration", 400);
