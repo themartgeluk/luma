@@ -149,6 +149,15 @@ jobs:
           BIN="$RUNNER_TEMP/luma-bin"
           export LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$BIN"
           printf 'keep unrelated data\n' > "$RUNNER_TEMP/do-not-delete.txt"
+          sh "$PKG/install.sh" --help >/dev/null
+          if sh "$PKG/install.sh" --unknown-option >/dev/null 2>&1; then
+            echo "Unix installer accepted an unknown option." >&2
+            exit 1
+          fi
+          if sh "$PKG/install.sh" --yes unexpected >/dev/null 2>&1; then
+            echo "Unix installer accepted unexpected trailing arguments." >&2
+            exit 1
+          fi
           # Refuse unmanaged directories and destination symlinks without touching their targets.
           UNMANAGED="$RUNNER_TEMP/luma-unmanaged"
           mkdir -p "$UNMANAGED"
