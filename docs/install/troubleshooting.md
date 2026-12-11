@@ -16,7 +16,7 @@ The check reports the executable, platform, bundled native runtime sources, mana
 
 ## A managed file is missing or damaged
 
-Run luma setup --repair. Repair restores only manifest-listed runtime/documentation files from their local recovery copies after checking their SHA-256 hashes. It does not replace the executable, bundled Python libraries, user configuration or project files. If the executable or Python bundle is damaged, reinstall from the original verified archive.
+Run `luma setup --repair`. Repair restores manifest-listed files from their local recovery copies after checking their SHA-256 hashes. This includes the LUMA executable, bundled native runtime sources, documentation, LPM launcher and optional VS Code VSIX when those files are present in the package manifest. It does not restore untracked PyInstaller support files or the private Python runtime libraries, and it never changes user configuration or project files. If a bundled Python component is damaged, reinstall from the original verified archive.
 
 ## luma build says no C compiler was found
 
