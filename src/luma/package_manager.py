@@ -223,7 +223,7 @@ class Registry:
         except (urllib.error.URLError,TimeoutError) as exc: raise LPMError(f"Cannot reach registry: {exc}")
 
     def _write_local(self, relative: str, data: bytes):
-        path=safe_relative(relative);base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
+        path=safe_relative(relative);base=self._local_root()
         target=(base/Path(*path.parts)).resolve()
         try:target.relative_to(base)
         except ValueError:raise LPMError("Registry path escapes its root")
@@ -248,7 +248,7 @@ class Registry:
 
     def search(self, query: str) -> list[dict[str,Any]]:
         if self.local:
-            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/"index"
+            base=self._local_root()/"index"
             if not base.exists(): return []
             result=[]
             for path in sorted(base.glob("*.json")):
@@ -303,7 +303,7 @@ class Registry:
             index["repository"]=metadata.get("repository")
             index["documentation"]=metadata.get("documentation")
             index["plugin"]=metadata.get("plugin")
-            target=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/index_path
+            target=self._local_root()/index_path
             target.parent.mkdir(parents=True,exist_ok=True)
             temp=target.with_suffix(".tmp")
             temp.write_text(json.dumps(index,indent=2),encoding="utf-8");temp.replace(target)
