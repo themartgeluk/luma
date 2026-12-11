@@ -245,6 +245,9 @@ def repair() -> int:
             temporary = Path(temporary_name)
             try:
                 shutil.copyfile(source, temporary)
+                # Preserve executable bits and other file metadata when a
+                # repaired launcher or executable replaces the damaged file.
+                shutil.copystat(source, temporary)
                 if _digest(temporary) != expected:
                     raise ValueError("repaired copy failed checksum verification")
                 os.replace(temporary, target)
