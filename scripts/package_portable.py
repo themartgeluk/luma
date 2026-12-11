@@ -36,19 +36,6 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def copy_managed(source: Path, target: Path, recovery: Path, entries: list[dict]) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    recovery.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
-    shutil.copy2(source, recovery)
-    entries.append({
-        "path": target.relative_to(target.parents[len(target.parts) - len(target.parts)]).as_posix()
-        if False else target.as_posix(),
-        "sha256": sha256(target),
-        "recovery": recovery.as_posix(),
-    })
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", default=str(ROOT / "dist" / "portable"))
@@ -66,7 +53,8 @@ def main() -> int:
             "--onedir", "--console", "--name", "luma",
             "--distpath", str(output), "--workpath", str(work / "work"),
             "--specpath", str(work), "--paths", str(ROOT / "src"),
-            "--collect-submodules", "luma", str(entry),
+            "--collect-submodules", "luma", "--exclude-module", "luma.studio",
+            "--exclude-module", "luma.studio_launcher", str(entry),
         ]
         subprocess.run(command, cwd=ROOT, check=True)
     finally:
