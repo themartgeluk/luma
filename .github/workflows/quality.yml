@@ -69,6 +69,19 @@ jobs:
       - name: Build and test native C11 runtime
         run: cmake -S native/runtime -B build/native-runtime && cmake --build build/native-runtime --config Release && ctest --test-dir build/native-runtime -C Release --output-on-failure
 
+  editor-checks:
+    name: VS Code extension checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate extension JavaScript
+        run: node --check editors/vscode/extension.js
+      - name: Validate extension and grammar JSON
+        run: node -e "const fs=require('fs'); JSON.parse(fs.readFileSync('editors/vscode/package.json','utf8')); JSON.parse(fs.readFileSync('editors/vscode/syntaxes/luma.tmLanguage.json','utf8'));"
+
   native-sanitizers:
     name: Native runtime sanitizers (Ubuntu)
     runs-on: ubuntu-24.04
