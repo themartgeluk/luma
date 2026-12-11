@@ -76,7 +76,7 @@ def _digest(path: Path) -> str:
 
 
 def _manifest(root: Path) -> dict | None:
-    path = root / MANIFEST_NAME
+    path = _inside(root, MANIFEST_NAME)
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
