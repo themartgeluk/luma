@@ -2,11 +2,11 @@ name: LUMA registry service checks
 
 on:
   push:
-    branches: [phase-16-package-ecosystem]
+    branches: [phase-16-package-ecosystem, phase-18-plugin-system]
     paths:
       - "registry-service/**"
   pull_request:
-    branches: [main, phase-15-reliability-quality]
+    branches: [main, phase-15-reliability-quality, phase-17-integration-audit]
     paths:
       - "registry-service/**"
   workflow_dispatch:
