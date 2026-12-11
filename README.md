@@ -218,13 +218,14 @@ LUMA includes a C11 native compiler and standalone runtime. It lowers the shared
 
 ```bash
 luma build examples/hello.luma
+luma build examples/native-builtins.luma
 luma build examples/hello.luma --release
 luma build examples/hello.luma --debug
 luma run hello
 luma clean
 ```
 
-The native backend supports scalar values, arithmetic and control flow, list/object literals and mutation, named functions, recursion, function values and lexical closures. Its current core builtins are `type`, `length`, `number`, `range`, `clock` and `input`; the `say expression` statement is supported. Imports and `std.*` modules, `text`, `random`, callable `say(...)`, default/named parameters and other unsupported constructs remain interpreter-only and are rejected or reported rather than silently approximated. See [compiler architecture](docs/compiler/architecture.md), [native backend](docs/compiler/native-backend.md), and [runtime unification audit](docs/native-runtime-unification-phase23.md).
+The native backend supports scalar values, arithmetic and control flow, list/object literals and mutation, named functions, recursion, function values and lexical closures. [The native builtin example](examples/native-builtins.luma) demonstrates `type`, `length`, `number` and `range`. Its current core builtins are `type`, `length`, `number`, `range`, `clock` and `input`; the `say expression` statement is supported. Imports and `std.*` modules, `text`, `random`, callable `say(...)`, default/named parameters and other unsupported constructs remain interpreter-only and are rejected or reported rather than silently approximated. See [compiler architecture](docs/compiler/architecture.md), [native backend](docs/compiler/native-backend.md), and [runtime unification audit](docs/native-runtime-unification-phase23.md).
 
 ## Project status
 
