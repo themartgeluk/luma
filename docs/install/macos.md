@@ -9,7 +9,7 @@ The Phase 24 packaging workflow targets Apple Silicon using the macOS 14 runner.
 Extract the TAR.GZ archive and run:
 
 ```sh
-./install.sh
+sh install.sh
 ```
 
 The default install directory is ~/.local/opt/luma. The installer creates a symlink at ~/.local/bin/luma. It does not edit shell startup files; if ~/.local/bin is not already on PATH, add:
