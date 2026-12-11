@@ -230,7 +230,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="luma-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}.tar.gz"
+          VERSION="$(python -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          ARCHIVE="luma-$VERSION-${{ runner.os }}-${{ runner.arch }}.tar.gz"
           tar -czf "dist/$ARCHIVE" -C dist/package luma
           python - "$ARCHIVE" <<'PY'
           import hashlib, pathlib, sys
@@ -242,7 +243,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $archive = "luma-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}.zip"
+          $manifest = Get-Content "dist\package\luma\luma-install.json" -Raw | ConvertFrom-Json
+          $archive = "luma-$($manifest.version)-${{ runner.os }}-${{ runner.arch }}.zip"
           Compress-Archive -Path "dist\package\luma" -DestinationPath "dist\$archive"
           $hash = (Get-FileHash "dist\$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "dist\$archive.sha256" -Value "$hash  $archive"
