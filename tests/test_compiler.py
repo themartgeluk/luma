@@ -62,7 +62,7 @@ int main(void) {
         !luma_runtime_seal_plugins(rt)) return 71;
     int status=luma_program_run(rt);
     const char *error=luma_runtime_error(rt);
-    if (error) fprintf(stderr,"%s\\n",error);
+    if (error) fprintf(stderr,"%s\n",error);
     luma_runtime_free(rt);
     return status;
 }
@@ -333,12 +333,12 @@ say operations.transform(14)
         exe=self.compile_text(source)
         result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
-        self.assertEqual(result.stdout,"21\\n42\\n")
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"21\n42\n")
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_native_non_callable_function_value_fails_at_runtime(self):
-        exe=self.compile_text("let value = 42\\nsay value()\\n")
+        exe=self.compile_text("let value = 42\nsay value()\n")
         result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,70)
         self.assertTrue(result.stderr.strip())
