@@ -5,6 +5,15 @@ DEST=\${LUMA_INSTALL_DIR:-"$HOME/.local/opt/luma"}
 BIN_DIR=\${LUMA_BIN_DIR:-"$HOME/.local/bin"}
 case "$DEST" in /*) ;; *) DEST="$(pwd)/$DEST" ;; esac
 case "$BIN_DIR" in /*) ;; *) BIN_DIR="$(pwd)/$BIN_DIR" ;; esac
+LINK="$BIN_DIR/luma"
+if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then
+  echo "Refusing to replace unrelated file: $LINK" >&2
+  exit 1
+fi
+if [ -L "$LINK" ]; then
+  CURRENT=$(readlink "$LINK")
+  case "$CURRENT" in "$DEST/luma"|"$DEST"/*) ;; *) echo "Refusing to replace unrelated symlink: $LINK" >&2; exit 1 ;; esac
+fi
 case "$DEST" in "$PACKAGE_DIR"|"$PACKAGE_DIR"/*) echo "Install outside the extracted package directory." >&2; exit 1 ;; esac
 if [ -e "$DEST" ]; then
  [ -f "$DEST/luma-install.json" ] && grep -q '"product": "LUMA"' "$DEST/luma-install.json" || { echo "Refusing to overwrite unmanaged directory: $DEST" >&2; exit 1; }
@@ -24,12 +33,8 @@ if [ -e "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
 if ! mv "$STAGE" "$DEST"; then [ ! -e "$BACKUP" ] || mv "$BACKUP" "$DEST"; echo "Activation failed." >&2; exit 1; fi
 if ! "$DEST/luma" version; then rm -rf -- "$DEST"; [ ! -e "$BACKUP" ] || mv "$BACKUP" "$DEST"; echo "New install failed; previous version restored." >&2; exit 1; fi
 [ ! -e "$BACKUP" ] || rm -rf -- "$BACKUP"
-mkdir -p "$BIN_DIR";LINK="$BIN_DIR/luma"
-if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then echo "Refusing to replace unrelated file: $LINK" >&2; exit 1; fi
-if [ -L "$LINK" ]; then
- CURRENT=$(readlink "$LINK")
- case "$CURRENT" in "$DEST/luma"|"$DEST"/*) rm -f -- "$LINK" ;; *) echo "Refusing to replace unrelated symlink: $LINK" >&2; exit 1 ;; esac
-fi
+mkdir -p "$BIN_DIR"
+if [ -L "$LINK" ]; then rm -f -- "$LINK"; fi
 ln -s "$DEST/luma" "$LINK"
 mkdir -p "$DEST/share/luma";printf '%s\n' "$BIN_DIR" > "$DEST/share/luma/bin-directory.txt"
 echo "LUMA installed at $DEST";echo "Executable link: $LINK"
