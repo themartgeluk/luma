@@ -144,6 +144,24 @@ int main(void) {
     assert(luma_vm_verify(invalid_text,2,verify_message,sizeof(verify_message))!=0);
     assert(strstr(verify_message,"text operand is missing")!=NULL);
 
+    const LumaInstruction valid_empty_string[] = {
+        {LUMA_OP_PUSH_STRING,0,0.0,"",0,1},
+        {LUMA_OP_POP,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(valid_empty_string,3,verify_message,sizeof(verify_message))==0);
+
+    const LumaInstruction invalid_function_prologue[] = {
+        {LUMA_OP_MAKE_FUNCTION,1,1.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1},
+        {LUMA_OP_CHECK_ARITY,1,0.0,NULL,0,2},
+        {LUMA_OP_ENTER_FUNCTION,0,0.0,NULL,0,2},
+        {LUMA_OP_RETURN,0,0.0,NULL,0,2}
+    };
+    assert(luma_vm_verify(invalid_function_prologue,5,verify_message,
+                          sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"entry prologue")!=NULL);
+
     assert(luma_vm_execute(rt,plugin_program,
                            sizeof(plugin_program)/sizeof(plugin_program[0]))==0);
     luma_runtime_clear_error(rt);
