@@ -109,7 +109,20 @@ if (Test-Path -LiteralPath $InstallDir) {
         # before the post-install callback runs. Accept only those known files.
         $existingEntries = @(Get-ChildItem -LiteralPath $InstallDir -Force)
         $unexpectedEntries = @($existingEntries | Where-Object {
-            -not $_.PSIsContainer -and $_.Name -match '^unins\d{3}\.(exe|dat|msg)
+            $_.PSIsContainer -or $_.Name -notmatch '^unins\d{3}\.(exe|dat|msg)$'
+        })
+        if ($unexpectedEntries.Count -gt 0) {
+            throw "Refusing to overwrite a non-empty unmanaged directory created at the Inno Setup destination: $InstallDir"
+        }
+        $innoUninstallerFiles = @($existingEntries | Where-Object { -not $_.PSIsContainer })
+    }
+    else {
+        if ((Get-Content -LiteralPath $oldManifest -Raw | ConvertFrom-Json).product -ne "LUMA") {
+            throw "Directory is not owned by LUMA."
+        }
+        $hadManagedInstall = $true
+    }
+}
 
 if (-not (Confirm-Install "Install or upgrade LUMA into $InstallDir?")) {
     Write-Host "Cancelled."
