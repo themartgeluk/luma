@@ -440,4 +440,22 @@ say state.outer
         self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         self.assertEqual(result.stdout,"21\n11\n")
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_core_builtins_match_interpreter(self):
+        source = """let values = range(1, 7, 2)
+say type(values)
+say length(values)
+say values[1]
+say number("42")
+say length("héllo")
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(value)+"\\n" for value in interpreted))
+        self.assertEqual(result.stdout,"list\\n3\\n3\\n42\\n5\\n")
+
 if __name__=="__main__":unittest.main()
