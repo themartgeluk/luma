@@ -18,7 +18,7 @@ static LumaValue plugin_add(LumaRuntime *rt,const LumaValue *args,size_t count) 
 
 static bool sample_plugin_init(const LumaPluginAPI *api) {
     if (!api || api->api_version!=LUMA_PLUGIN_API_VERSION ||
-        api->struct_size<sizeof(LumaPluginAPI) || !api->runtime) return false;
+        api->struct_size<(uint32_t)sizeof(LumaPluginAPI) || !api->runtime) return false;
     return api->register_function(api->runtime,"math_tools","add",plugin_add,2,2,"math.add");
 }
 
@@ -74,7 +74,10 @@ int main(void) {
     assert(!luma_object_set(rt,plugins,"other",luma_object(rt)));
     assert(strstr(luma_runtime_error(rt),"read-only")!=NULL);
     luma_runtime_clear_error(rt);
-    assert(!luma_runtime_seal_plugins(rt) == false);
+    assert(!luma_object_set(rt,math_namespace,"replace",luma_nil()));
+    assert(strstr(luma_runtime_error(rt),"read-only")!=NULL);
+    luma_runtime_clear_error(rt);
+    assert(luma_runtime_seal_plugins(rt));
     assert(!plugin_api.register_function(rt,"late_plugin","run",plugin_add,0,2,NULL));
     luma_runtime_clear_error(rt);
 
