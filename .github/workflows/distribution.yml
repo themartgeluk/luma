@@ -205,8 +205,7 @@ jobs:
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
           $innoInstall = "$env:RUNNER_TEMP\luma-inno-installed"
-          $env:LUMA_INSTALL_DIR = $innoInstall
-          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=path,associate
+          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$innoInstall" /TASKS=path,associate
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
           if (-not (Test-Path "$innoInstall\luma.exe")) { throw "Inno Setup did not install LUMA." }
           $env:PATH = "$innoInstall;$env:PATH"
@@ -224,7 +223,6 @@ jobs:
           if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$innoInstall*") { throw "EXE uninstaller left PATH behind." }
           if (Test-Path "$classes\.luma") { throw "EXE uninstaller left the file association behind." }
           Get-ChildItem "$innoInstall.backup-*" -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
-          Remove-Item Env:LUMA_INSTALL_DIR -ErrorAction SilentlyContinue
       - name: Create archive and SHA-256 checksum (Unix)
         if: runner.os != 'Windows'
         shell: bash
