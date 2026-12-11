@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -83,6 +84,18 @@ def _manifest(root: Path) -> dict | None:
         raise ValueError("unsupported or invalid LUMA installation manifest")
     if not isinstance(data.get("files"), list):
         raise ValueError("installation manifest has no file list")
+    for item in data["files"]:
+        if not isinstance(item, dict):
+            raise ValueError("installation manifest file entries must be objects")
+        if not isinstance(item.get("path"), str) or not isinstance(item.get("sha256"), str):
+            raise ValueError("installation manifest file entries require path and sha256 strings")
+        if not re.fullmatch(r"[0-9a-f]{64}", item["sha256"]):
+            raise ValueError("installation manifest contains an invalid SHA-256 digest")
+        if "recovery" in item and not isinstance(item["recovery"], str):
+            raise ValueError("installation recovery paths must be strings")
+        _safe_relative(item["path"])
+        if item.get("recovery"):
+            _safe_relative(item["recovery"])
     return data
 
 
