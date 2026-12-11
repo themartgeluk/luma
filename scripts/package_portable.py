@@ -137,7 +137,7 @@ def main() -> int:
     )
     (package / "INSTALL.txt").write_text(
         "LUMA portable distribution\n\n"
-        "Run install.ps1 on Windows or ./install.sh on macOS/Linux.\n"
+        "Run install.ps1 on Windows or sh install.sh on macOS/Linux.\n"
         "The installer uses a per-user location by default and does not require administrator rights.\n"
         "See share/luma/docs for platform-specific installation, update and removal guidance.\n",
         encoding="utf-8",
