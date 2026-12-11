@@ -6,9 +6,12 @@ $remaining=@($userPath -split ";"|Where-Object{$_ -and ([IO.Path]::GetFullPath($
 $classes="HKCU:\Software\Classes";$openCommand="$classes\LUMA.SourceFile\shell\open\command"
 if(Test-Path -LiteralPath $openCommand){
  $registered=(Get-Item -LiteralPath $openCommand).GetValue("")
- if($registered -and $registered.Contains($Root,[StringComparison]::OrdinalIgnoreCase)){
-  Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath "$classes\LUMA.SourceFile" -Recurse -Force -ErrorAction SilentlyContinue
+ if($registered -and $registered.IndexOf($Root,[StringComparison]::OrdinalIgnoreCase) -ge 0){
+  $extensionKey=Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
+  if($extensionKey -and $extensionKey.GetValue("") -eq "LUMA.SourceFile"){
+   Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force -ErrorAction SilentlyContinue
+   Remove-Item -LiteralPath "$classes\LUMA.SourceFile" -Recurse -Force -ErrorAction SilentlyContinue
+  }
  }
 }
 $escaped=$Root.Replace("'","''")
