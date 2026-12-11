@@ -79,6 +79,8 @@ LumaValue luma_bool(bool);
 LumaValue luma_number(double);
 LumaValue luma_string(LumaRuntime *, const char *);
 LumaValue luma_string_n(LumaRuntime *, const char *, size_t);
+const char *luma_string_data(LumaValue);
+int luma_string_compare(LumaValue, LumaValue);
 LumaValue luma_list(LumaRuntime *);
 LumaValue luma_object(LumaRuntime *);
 LumaValue luma_native(LumaNativeFn);
