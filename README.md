@@ -227,7 +227,7 @@ The native backend supports scalar values, arithmetic and control flow, list/obj
 
 ## Project status
 
-LUMA is an experimental language. The interpreter supports the documented language runtime; LUMA Web, LPM, developer tooling, the scalar native compiler and the first Tk desktop UI backend are separate features with their own documented compatibility boundaries. Read the relevant guides for platform and feature support rather than assuming every backend supports every language feature.
+LUMA is an experimental language. The interpreter supports the documented language runtime; LUMA Web, LPM, developer tooling, the native compiler and the first Tk desktop UI backend are separate features with their own documented compatibility boundaries. Read the relevant guides for platform and feature support rather than assuming every backend supports every language feature.
 
 ## License
 
