@@ -1,6 +1,6 @@
 # Phase 22 — Function values and closures
 
-Status: native function values and nested lexical closures are implemented on `phase-22-function-values-closures`, based on Phase 21. Linux and Windows CI pass on Python 3.11 and 3.12. macOS jobs were cancelled in the latest run and remain unverified.
+Status: native function values, nested lexical closures, and an initial structural bytecode verifier are implemented on `phase-22-function-values-closures`, based on Phase 21. The last completed full run passed Linux and Windows on Python 3.11 and 3.12; macOS jobs were cancelled. The verifier changes are newer than that run and still require CI validation.
 
 ## Goal
 
@@ -129,10 +129,12 @@ Implemented in the current branch:
 - Native regression tests cover returned counters, independent closure instances, shared mutable captures, nested mutual recursion, functions in collections, non-callable errors, and interpreter parity.
 - Native runtime tests verify that reachable function values retain their environment through collection and that unreachable function/environment objects are collectible.
 - Runtime function construction validates that the captured value is a lexical environment.
+- A public native bytecode verification API rejects unknown opcodes, missing operands, invalid jumps, out-of-range loop slots, malformed function entries/prologues, invalid arities, and streams without a halt before execution begins.
+- Native runtime tests cover malformed opcode, jump, function-entry, function-prologue, and text operands, plus valid empty-string bytecode.
 
 Still pending:
 
-- Native bytecode verification and stronger validation of malformed function-entry metadata.
+- Extend verification with control-flow stack-depth analysis and fuzzed malformed bytecode.
 - Broader native/interpreter parity for advanced function semantics, including default and named arguments, which remain unsupported by the native backend.
 - Complete CI coverage on macOS for the current phase.
 
