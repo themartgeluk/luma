@@ -20,7 +20,8 @@ After installation, open a new terminal and run:
 
 ```sh
 luma version
-luma setup --check\nlpm --help
+luma setup --check
+lpm --help
 ```
 
 Create hello.luma:
