@@ -115,13 +115,13 @@ jobs:
           export LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$BIN"
           printf 'keep unrelated data\n' > "$RUNNER_TEMP/do-not-delete.txt"
           cd "$PKG"
-          ./install.sh --yes
+          sh install.sh --yes
           "$BIN/luma" version
           "$BIN/luma" setup --check
           printf 'damaged\n' > "$INSTALL/share/luma/native/runtime/luma_runtime.c"
           "$BIN/luma" setup --repair
           "$BIN/luma" setup --check
-          ./install.sh --yes
+          sh install.sh --yes
           "$BIN/luma" version
           sh "$INSTALL/uninstall.sh"
           for attempt in 1 2 3 4 5 6 7 8; do
