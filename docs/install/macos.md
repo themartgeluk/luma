@@ -2,7 +2,7 @@
 
 ## Supported build
 
-The Phase 24 packaging workflow targets Apple Silicon using the macOS 14 runner. An Intel x86_64 package is not currently produced. Do not run the ARM64 executable through Rosetta and assume it is a supported native Intel distribution.
+The Phase 24 packaging workflow targets Apple Silicon using the macOS 15 runner. An Intel x86_64 package is not currently produced. Do not run the ARM64 executable through Rosetta and assume it is a supported native Intel distribution.
 
 ## Install
 
