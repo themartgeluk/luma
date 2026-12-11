@@ -8,7 +8,7 @@ LUMA is an experimental general-purpose programming language with readable, Engl
 
 ## Portable installation
 
-LUMA's Phase 24 distribution workflow builds self-contained CLI archives for Windows x64, macOS Apple Silicon and Linux x86_64. The portable CLI bundles its Python runtime, so end users do not need to install Python to run .luma programs. These are ZIP/TAR.GZ packages with per-user installer scripts, not MSI/PKG/DEB/RPM packages. Platform coverage remains provisional until each package and isolated installer test passes.
+LUMA's Phase 24 distribution workflow builds self-contained CLI archives for Windows x64 (Inno Setup EXE installer and ZIP fallback), macOS Apple Silicon and Linux x86_64. The portable CLI bundles its Python runtime, so end users do not need to install Python to run .luma programs. macOS/Linux are TAR.GZ archives; Windows also has a per-user EXE installer. No MSI/PKG/DEB/RPM packages are claimed. Platform coverage remains provisional until each package and isolated installer test passes.
 
 See the [installation guide](docs/install/installation.md), [supported platforms](docs/install/supported-platforms.md), [updating](docs/install/updating.md), and [uninstalling](docs/install/uninstalling.md). No stable public release is implied by a branch build; use only artifacts from a successful packaging workflow or a future official GitHub Release.
 
