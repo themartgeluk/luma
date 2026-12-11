@@ -21,6 +21,18 @@ $InstallDir = [IO.Path]::GetFullPath($InstallDir)
 $Stage = "$InstallDir.stage-$PID"
 $Backup = "$InstallDir.backup-$PID"
 
+function Get-Sha256([string]$Path) {
+    $algorithm = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace("-", "").ToLowerInvariant()
+    }
+    finally {
+        $stream.Dispose()
+        $algorithm.Dispose()
+    }
+}
+
 function Confirm-Action([string]$Message) {
     if ($NoPrompt) { return $false }
     if ($Yes) { return $true }
@@ -70,14 +82,14 @@ function Verify-Package([string]$Directory) {
         if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
             throw "Package file missing: $($item.path)"
         }
-        $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+        $hash = (Get-Sha256 $target)
         if ($hash -ne ([string]$item.sha256).ToLowerInvariant()) {
             throw "Checksum mismatch: $($item.path)"
         }
         if (-not (Test-Path -LiteralPath $recovery -PathType Leaf)) {
             throw "Recovery copy missing: $($item.recovery)"
         }
-        if ((Get-FileHash -LiteralPath $recovery -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
+        if ((Get-Sha256 $recovery) -ne $hash) {
             throw "Recovery checksum mismatch: $($item.recovery)"
         }
     }
@@ -87,7 +99,7 @@ function Verify-Package([string]$Directory) {
         throw "LUMA executable is missing."
     }
     if ($manifest.executable -and
-        (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+        (Get-Sha256 $exe) -ne
         ([string]$manifest.executable.sha256).ToLowerInvariant()) {
         throw "LUMA executable checksum mismatch."
     }
