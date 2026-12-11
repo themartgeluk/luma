@@ -1,0 +1,6 @@
+let values = range(1, 7, 2)
+say type(values)
+say length(values)
+say values[1]
+say number("42")
+say length("héllo")
