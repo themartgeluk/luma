@@ -241,6 +241,7 @@ int luma_vm_execute(LumaRuntime *runtime, const LumaInstruction *instructions,
         luma_runtime_set_error(runtime, "invalid native VM execution request");
         return 70;
     }
+    luma_runtime_clear_error(runtime);
     LumaVM vm;
     memset(&vm, 0, sizeof(vm));
     vm.runtime = runtime;
