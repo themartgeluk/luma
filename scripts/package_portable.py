@@ -109,7 +109,7 @@ def main() -> int:
         })
 
     vscode = ROOT / "editors" / "vscode"
-    shutil.copytree(vscode, extension_target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules", ".git", ".DS_Store"))
+    shutil.copytree(vscode, extension_target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules", ".git", ".DS_Store", "package-lock.json"))
     if args.vsix:
         vsix = Path(args.vsix).resolve()
         if not vsix.is_file() or vsix.suffix.lower() != ".vsix":
