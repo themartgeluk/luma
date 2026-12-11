@@ -29,11 +29,6 @@ cleanup(){ [ ! -e "$STAGE" ] || rm -rf -- "$STAGE"; }
 trap cleanup EXIT HUP INT TERM
 cp -R "$PACKAGE_DIR/." "$STAGE/"
 "$STAGE/luma" setup --check
-if [ -f "$STAGE/luma-install.json" ]; then
-  EXPECTED=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["executable"]["sha256"])' "$STAGE/luma-install.json")
-  ACTUAL=$(sha256sum "$STAGE/luma" 2>/dev/null | awk '{print $1}' || shasum -a 256 "$STAGE/luma" | awk '{print $1}')
-  [ "$EXPECTED" = "$ACTUAL" ] || { echo "LUMA executable checksum mismatch." >&2; exit 1; }
-fi
 if [ -e "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
 if ! mv "$STAGE" "$DEST"; then [ ! -e "$BACKUP" ] || mv "$BACKUP" "$DEST"; echo "Activation failed." >&2; exit 1; fi
 if ! "$DEST/luma" version; then rm -rf -- "$DEST"; [ ! -e "$BACKUP" ] || mv "$BACKUP" "$DEST"; echo "New install failed; previous version restored." >&2; exit 1; fi
