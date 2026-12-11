@@ -358,7 +358,8 @@ bool luma_object_freeze(LumaRuntime *rt,LumaValue object) {
 
 bool luma_root_push(LumaRuntime *rt,LumaValue *slot) {
     if (!rt || !slot || !reserve((void **)&rt->roots,&rt->root_capacity,rt->root_count+1,sizeof(LumaValue *))) {
-        if (rt) luma_runtime_set_error(rt,"out of memory growing root stack"); return false;
+        if (rt) luma_runtime_set_error(rt,"out of memory growing root stack");
+        return false;
     }
     rt->roots[rt->root_count++]=slot; return true;
 }
