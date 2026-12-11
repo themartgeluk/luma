@@ -69,6 +69,12 @@ class PluginHostTests(unittest.TestCase):
         with self.assertRaises(RuntimeLumaError):
             self.run_luma("say plugins.missing.run()")
 
+    def test_luma_cannot_reassign_registered_plugin_functions(self):
+        host = PluginHost()
+        host.register_function("sample", "run", lambda: "safe")
+        with self.assertRaises(RuntimeLumaError):
+            self.run_luma('set plugins.sample.run = "replaced"\\nsay plugins.sample.run()', host)
+
     def test_host_snapshot_does_not_change_after_interpreter_creation(self):
         host = PluginHost()
         host.register_function("sample", "first", lambda: "first")
