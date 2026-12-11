@@ -88,7 +88,7 @@ class SetupManagerTests(unittest.TestCase):
             ):
                 status = setup_manager.repair()
             self.assertEqual(status, 0)
-            self.assertEqual(damaged.read_text(encoding="utf-8"), "runtime source: " + damaged.name + "\\n")
+            self.assertEqual(damaged.read_text(encoding="utf-8"), "runtime source: " + damaged.name + chr(10))
             self.assertEqual(unrelated.read_text(encoding="utf-8"), "keep me")
 
     def test_repair_refuses_missing_or_untrusted_recovery_copy(self):
