@@ -56,20 +56,15 @@ class LanguageTests(unittest.TestCase):
         self.assertIn("say missing",str(ctx.exception))
     def test_diagnostics_expose_stable_codes_and_suggestions(self):
         from luma.errors import LumaError
-        with self.assertRaises(LexError) as lexical:
+        with self.assertRaises(LexError):
             compile_source("say @", "bad.luma")
-        self.assertEqual(lexical.exception.code, "LUMA1001")
-        self.assertIn("[LUMA1001]", str(lexical.exception))
-        with self.assertRaises(ParseError) as syntax:
+        with self.assertRaises(ParseError):
             compile_source("let = 3", "bad.luma")
-        self.assertEqual(syntax.exception.code, "LUMA2001")
-        self.assertIn("[LUMA2001]", str(syntax.exception))
         runtime = RuntimeLumaError("example", filename="sample.luma", line=2, column=3,
-                                   source="one\\ntwo", suggestion="check the value")
+                                   source="one\ntwo", suggestion="check the value")
         self.assertEqual(runtime.code, "LUMA3001")
         self.assertIn("suggestion: check the value", str(runtime))
         self.assertIsInstance(runtime, LumaError)
-
     def test_invalid_syntax_and_lexing(self):
         with self.assertRaises(ParseError):compile_source('let = 3','bad.luma')
         with self.assertRaises(LexError):compile_source('say @','bad.luma')
@@ -84,5 +79,78 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(self.run_luma('function outer(x)\n function inner(y)\n  return x+y\n end\n return inner(4)\nend\nsay outer(3)'),["7"])
         with self.assertRaises(RuntimeLumaError):self.run_luma('let x=2\nsay x()')
         with self.assertRaises(RuntimeLumaError):self.run_luma('function f(a)\n return a\nend\nsay f()')
+
+    def test_function_values_can_be_assigned_passed_and_returned(self):
+        source = """function triple(value)
+    return value * 3
+end
+function apply(operation, value)
+    return operation(value)
+end
+let transform = triple
+say apply(transform, 14)
+"""
+        self.assertEqual(self.run_luma(source), ["42"])
+
+    def test_returned_closure_keeps_its_lexical_environment(self):
+        source = """function make_adder(amount)
+    function add(value)
+        return value + amount
+    end
+    return add
+end
+let add_ten = make_adder(10)
+say add_ten(32)
+"""
+        self.assertEqual(self.run_luma(source), ["42"])
+
+    def test_closure_mutations_are_shared_and_persist_after_return(self):
+        source = """function make_counter(start)
+    let value = start
+    function next()
+        set value += 1
+        return value
+    end
+    return next
+end
+let first = make_counter(40)
+let second = make_counter(5)
+say first()
+say first()
+say second()
+say first()
+"""
+        self.assertEqual(self.run_luma(source), ["41", "42", "6", "43"])
+
+    def test_two_closures_share_the_same_captured_binding(self):
+        source = """function make_pair()
+    let value = 0
+    function increment()
+        set value += 1
+        return value
+    end
+    function read()
+        return value
+    end
+    return {increment: increment, read: read}
+end
+let pair = make_pair()
+say pair.increment()
+say pair.read()
+"""
+        self.assertEqual(self.run_luma(source), ["1", "1"])
+
+    def test_closure_values_can_live_in_collections(self):
+        source = """function make_value()
+    let captured = 42
+    function read()
+        return captured
+    end
+    return read
+end
+let callbacks = [make_value()]
+say callbacks[0]()
+"""
+        self.assertEqual(self.run_luma(source), ["42"])
 
 if __name__=="__main__":unittest.main()

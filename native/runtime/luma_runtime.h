@@ -22,7 +22,7 @@ typedef LumaValue (*LumaNativeFn)(LumaRuntime *, const LumaValue *, size_t);
 
 typedef enum {
     LUMA_NIL, LUMA_BOOL, LUMA_NUMBER, LUMA_STRING,
-    LUMA_LIST, LUMA_OBJECT, LUMA_NATIVE, LUMA_PLUGIN_FUNCTION
+    LUMA_LIST, LUMA_OBJECT, LUMA_NATIVE, LUMA_PLUGIN_FUNCTION, LUMA_FUNCTION
 } LumaType;
 
 struct LumaValue {
@@ -87,6 +87,8 @@ bool luma_string_index(LumaRuntime *, LumaValue, double, LumaValue *);
 LumaValue luma_list(LumaRuntime *);
 LumaValue luma_object(LumaRuntime *);
 LumaValue luma_native(LumaNativeFn);
+LumaValue luma_function_new(LumaRuntime *, size_t entry, size_t arity, LumaValue closure);
+bool luma_function_info(LumaValue, size_t *entry, size_t *arity, LumaValue *closure);
 
 bool luma_list_push(LumaRuntime *, LumaValue, LumaValue);
 LumaValue luma_list_concat(LumaRuntime *, LumaValue, LumaValue);

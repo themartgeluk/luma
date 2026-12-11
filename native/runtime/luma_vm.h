@@ -29,7 +29,8 @@ typedef enum {
     LUMA_OP_LOOP_RESET, LUMA_OP_LOOP_GUARD,
     LUMA_OP_REPEAT_INIT, LUMA_OP_REPEAT_TEST, LUMA_OP_REPEAT_DECREMENT,
     LUMA_OP_NEW_LIST, LUMA_OP_LIST_APPEND, LUMA_OP_NEW_OBJECT,
-    LUMA_OP_SET_PROPERTY, LUMA_OP_GET_INDEX, LUMA_OP_SET_INDEX
+    LUMA_OP_SET_PROPERTY, LUMA_OP_GET_INDEX, LUMA_OP_SET_INDEX,
+    LUMA_OP_MAKE_FUNCTION
 } LumaOpcode;
 
 typedef struct {
@@ -43,6 +44,9 @@ typedef struct {
 
 /* Execute verified, compiler-emitted bytecode in an existing host runtime.
  * The caller may register trusted native plugins before execution. */
+int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count,
+                  char *error_buffer, size_t error_buffer_size);
+
 int luma_vm_execute(LumaRuntime *runtime,
                     const LumaInstruction *instructions,
                     size_t instruction_count);

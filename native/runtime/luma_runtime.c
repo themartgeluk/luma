@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { OBJ_STRING, OBJ_LIST, OBJ_MAP } ObjectKind;
+typedef enum { OBJ_STRING, OBJ_LIST, OBJ_MAP, OBJ_FUNCTION } ObjectKind;
 
 struct LumaPluginFunction {
     char *plugin_id;
@@ -34,6 +34,7 @@ struct LumaObject {
         struct { char *data; size_t length; } string;
         struct { LumaValue *items; size_t length, capacity; } list;
         struct { MapEntry *entries; size_t length, capacity; } map;
+        struct { size_t entry, arity; LumaValue closure; } function;
     } as;
 };
 
@@ -180,7 +181,7 @@ LumaValue luma_string_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
     }
     memcpy(buffer,left.as.object->as.string.data,n);
     memcpy(buffer+n,right.as.object->as.string.data,m);
-    buffer[n+m]='\\0';
+    buffer[n+m]='\0';
     LumaValue result=luma_string_n(rt,buffer,n+m);
     free(buffer);
     luma_root_pop(rt,luma_root_count(rt)-roots); return result;
@@ -229,6 +230,27 @@ LumaValue luma_list(LumaRuntime *rt) {
 LumaValue luma_object(LumaRuntime *rt) {
     LumaObject *obj=allocate_object(rt,OBJ_MAP,0);
     return obj ? (LumaValue){.type=LUMA_OBJECT,.as.object=obj} : luma_nil();
+}
+
+LumaValue luma_function_new(LumaRuntime *rt,size_t entry,size_t arity,LumaValue closure) {
+    if (!rt || closure.type!=LUMA_OBJECT || !closure.as.object || closure.as.object->kind!=OBJ_MAP) {
+        luma_runtime_set_error(rt,"function closure must be a lexical environment object");
+        return luma_nil();
+    }
+    size_t roots=luma_root_count(rt);
+    if (!luma_root_push(rt,&closure)) return luma_nil();
+    LumaObject *obj=allocate_object(rt,OBJ_FUNCTION,0);
+    if (!obj) { luma_root_pop(rt,luma_root_count(rt)-roots); return luma_nil(); }
+    obj->as.function.entry=entry; obj->as.function.arity=arity; obj->as.function.closure=closure;
+    luma_root_pop(rt,luma_root_count(rt)-roots);
+    return (LumaValue){.type=LUMA_FUNCTION,.as.object=obj};
+}
+bool luma_function_info(LumaValue value,size_t *entry,size_t *arity,LumaValue *closure) {
+    if (value.type!=LUMA_FUNCTION || !value.as.object || value.as.object->kind!=OBJ_FUNCTION) return false;
+    if (entry) *entry=value.as.object->as.function.entry;
+    if (arity) *arity=value.as.object->as.function.arity;
+    if (closure) *closure=value.as.object->as.function.closure;
+    return true;
 }
 
 static bool valid_object(LumaRuntime *rt, LumaValue value, ObjectKind kind) {
@@ -336,7 +358,8 @@ bool luma_object_freeze(LumaRuntime *rt,LumaValue object) {
 
 bool luma_root_push(LumaRuntime *rt,LumaValue *slot) {
     if (!rt || !slot || !reserve((void **)&rt->roots,&rt->root_capacity,rt->root_count+1,sizeof(LumaValue *))) {
-        if (rt) luma_runtime_set_error(rt,"out of memory growing root stack"); return false;
+        if (rt) luma_runtime_set_error(rt,"out of memory growing root stack");
+        return false;
     }
     rt->roots[rt->root_count++]=slot; return true;
 }
@@ -354,9 +377,10 @@ static void mark_object(LumaObject *o) {
     if (o->kind==OBJ_LIST) for(size_t i=0;i<o->as.list.length;i++) mark_value(o->as.list.items[i]);
     if (o->kind==OBJ_MAP) for(size_t i=0;i<o->as.map.capacity;i++)
         if(o->as.map.entries[i].occupied) mark_value(o->as.map.entries[i].value);
+    if (o->kind==OBJ_FUNCTION) mark_value(o->as.function.closure);
 }
 static void mark_value(LumaValue v) {
-    if (v.type==LUMA_STRING || v.type==LUMA_LIST || v.type==LUMA_OBJECT) mark_object(v.as.object);
+    if (v.type==LUMA_STRING || v.type==LUMA_LIST || v.type==LUMA_OBJECT || v.type==LUMA_FUNCTION) mark_object(v.as.object);
 }
 void luma_runtime_collect(LumaRuntime *rt) {
     if (!rt) return;
@@ -570,13 +594,13 @@ bool luma_equal(LumaValue a,LumaValue b) {
                 a.as.object->as.string.length==b.as.object->as.string.length &&
                 memcmp(a.as.object->as.string.data,b.as.object->as.string.data,a.as.object->as.string.length)==0;
         case LUMA_PLUGIN_FUNCTION:return a.as.plugin_function==b.as.plugin_function;
-        case LUMA_OBJECT:case LUMA_LIST:return a.as.object==b.as.object;
+        case LUMA_OBJECT:case LUMA_LIST:case LUMA_FUNCTION:return a.as.object==b.as.object;
         case LUMA_NATIVE:return a.as.native==b.as.native;
     }
     return false;
 }
 const char *luma_type_name(LumaValue v) {
-    static const char *names[]={"null","boolean","number","string","list","object","function","plugin function"};
+    static const char *names[]={"null","boolean","number","string","list","object","function","plugin function","function"};
     return (unsigned)v.type<sizeof(names)/sizeof(names[0]) ? names[v.type] : "unknown";
 }
 LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
@@ -591,6 +615,7 @@ LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
         case LUMA_OBJECT:return luma_string(rt,"{object}");
         case LUMA_NATIVE:return luma_string(rt,"<function>");
         case LUMA_PLUGIN_FUNCTION:return luma_string(rt,"<plugin function>");
+        case LUMA_FUNCTION:return luma_string(rt,"<function>");
     }
     return luma_string(rt,"<unknown>");
 }

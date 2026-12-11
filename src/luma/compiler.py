@@ -31,6 +31,7 @@ class CBackend:
         "SET_PROPERTY": "LUMA_OP_SET_PROPERTY",
         "GET_INDEX": "LUMA_OP_GET_INDEX",
         "SET_INDEX": "LUMA_OP_SET_INDEX",
+        "MAKE_FUNCTION": "LUMA_OP_MAKE_FUNCTION",
         "DEFINE": "LUMA_OP_DEFINE",
         "LOAD": "LUMA_OP_LOAD",
         "STORE": "LUMA_OP_STORE",
@@ -91,6 +92,9 @@ class CBackend:
         self.function_nodes: dict[str, object] = {}
         self.function_entries: dict[str, int] = {}
         self.function_calls: list[tuple[int, str]] = []
+        self.function_value_refs: list[tuple[int, int]] = []
+        self.function_descriptors: list[dict] = []
+        self.function_bindings: dict[int, str] = {}
 
     def fail(self, node, message: str):
         raise CompileError(
@@ -152,6 +156,8 @@ class CBackend:
             name = node.args[0]
             if name == "plugins":
                 self.emit("LOAD", node, text="plugins")
+            elif name in self.function_nodes and not any(name in scope for scope in self.scopes):
+                self.emit("LOAD", node, text=name)
             else:
                 scope, internal = self.lookup(name, node)
                 self.emit("LOAD_LOCAL" if scope == "local" else "LOAD", node, text=internal)
@@ -216,28 +222,20 @@ class CBackend:
         if node.op == "call":
             if not node.children:
                 self.fail(node, "call expression has no callee")
-            callee = node.children[0]
-            if (callee.op == "load" and callee.args[0] in self.function_nodes
-                    and not any(callee.args[0] in scope for scope in self.scopes)):
-                function_name = callee.args[0]
-                expected = len(self.function_nodes[function_name].args[1])
-                actual = len(node.children) - 1
-                if actual != expected:
-                    self.fail(node, f"function '{function_name}' expects {expected} argument(s), got {actual}")
-                for argument in node.children[1:]:
-                    self.expression(argument)
-                call_index = self.emit("CALL_USER", node, operand=-1, number=float(actual))
-                self.function_calls.append((call_index, function_name))
-            else:
-                self.expression(callee)
-                for argument in node.children[1:]:
-                    self.expression(argument)
-                self.emit("CALL", node, operand=len(node.children) - 1)
+            self.expression(node.children[0])
+            for argument in node.children[1:]:
+                self.expression(argument)
+            self.emit("CALL", node, operand=len(node.children) - 1)
             return
         self.fail(node, f"expression '{node.op}' is not supported by the native VM")
 
     def block(self, node):
         self.scopes.append({})
+        if self.function_depth:
+            for child in node.children:
+                if child.op == "function":
+                    name, _ = child.args
+                    self.function_bindings[id(child)] = self.define_name(name, child)
         for child in node.children:
             self.statement(child)
         self.scopes.pop()
@@ -368,7 +366,31 @@ class CBackend:
                 self.emit("RETURN", node, operand=0)
             return
         if node.op == "function":
-            self.fail(node, "nested function declarations are not supported by the native VM")
+            name, params = node.args
+            if self.function_depth:
+                internal = self.function_bindings.get(id(node))
+                if internal is None:
+                    self.fail(node, "nested function declaration has no lexical binding")
+                ref = self.emit("MAKE_FUNCTION", node, operand=-1, number=float(len(params)))
+                descriptor_index = len(self.function_descriptors)
+                self.function_value_refs.append((ref, descriptor_index))
+                self.function_descriptors.append({
+                    "name": name, "node": node,
+                    "lexical_scopes": [dict(scope) for scope in self.scopes],
+                })
+                self.emit("DEFINE_LOCAL", node, text=internal)
+            else:
+                if name in self.scopes[0]:
+                    self.fail(node, f"'{name}' conflicts with an existing global binding")
+                ref = self.emit("MAKE_FUNCTION", node, operand=-1, number=float(len(params)))
+                descriptor_index = len(self.function_descriptors)
+                self.function_value_refs.append((ref, descriptor_index))
+                self.function_descriptors.append({
+                    "name": name, "node": node,
+                    "lexical_scopes": [dict(self.scopes[0])],
+                })
+                self.emit("DEFINE", node, text=name)
+            return
         if node.op in ("break", "continue"):
             if not self.loops:
                 self.fail(node, f"{node.op} outside a loop")
@@ -398,16 +420,20 @@ class CBackend:
                     self.fail(node, "default parameters are not supported by the native VM yet")
                 self.function_nodes[name] = node
         for node in self.module.body:
-            if node.op != "function":
-                self.statement(node)
+            self.statement(node)
         self.emit("HALT")
-        for name, node in self.function_nodes.items():
-            self.function_entries[name] = len(self.instructions)
+        descriptor_index = 0
+        while descriptor_index < len(self.function_descriptors):
+            descriptor = self.function_descriptors[descriptor_index]
+            node = descriptor["node"]
             params = node.args[1]
-            self.function_depth += 1
-            global_scope = self.scopes[0]
-            self.scopes = [global_scope, {}]
+            if any(has_default for _, has_default in params):
+                self.fail(node, "default parameters are not supported by the native VM yet")
+            descriptor["entry"] = len(self.instructions)
+            previous_scopes, previous_loops = self.scopes, self.loops
+            self.scopes = [dict(scope) for scope in descriptor["lexical_scopes"]] + [{}]
             self.loops = []
+            self.function_depth += 1
             self.emit("CHECK_ARITY", node, operand=len(params))
             for index, (parameter_name, _) in enumerate(params):
                 internal = self.define_name(parameter_name, node)
@@ -415,12 +441,17 @@ class CBackend:
             self.emit("ENTER_FUNCTION", node)
             self.block(node.children[0])
             self.emit("RETURN", node, operand=0)
-            self.scopes = [global_scope]
             self.function_depth -= 1
+            self.scopes, self.loops = previous_scopes, previous_loops
+            descriptor_index += 1
         for call_index, called_name in self.function_calls:
             if called_name not in self.function_entries:
                 self.fail(self.module.body[0], f"undefined native function '{called_name}'")
             self.patch(call_index, self.function_entries[called_name])
+        for instruction_index, target_index in self.function_value_refs:
+            if target_index >= len(self.function_descriptors):
+                self.fail(self.module.body[0], "invalid function descriptor reference")
+            self.patch(instruction_index, self.function_descriptors[target_index]["entry"])
         lines = [
             "/* Generated by LUMA: bytecode executed by the native C11 VM. */",
             '#include "luma_vm.h"',
