@@ -15,8 +15,8 @@ Phase 17 is still an open draft. Its latest cross-platform run (Actions run 4875
 
 The Phase 17 audit documents these blockers:
 
-1. The C11 runtime is a standalone library and is not linked into compiler-generated executables.
-2. The compiler-generated native path supports a limited scalar subset. It does not expose a shared runtime host API for plugin registration.
+1. The native compiler now emits VM bytecode and links the C11 runtime/VM into generated executables.
+2. The native language profile remains narrower than the Python interpreter, but generated code can access host-registered plugins through property access and native calls.
 3. Phase 14's advanced features are not part of the Phase 15/16/17 branch chain. Phase 14 itself documents that its native backend rejects most advanced constructs.
 4. Phase 16's LPM plugin metadata is package validation/indexing. Phase 18 now adds a host-side API for explicitly registered trusted callbacks, but not a loader for installed plugin packages.
 5. The interpreter and imported package source execute with the host process's permissions. There is no enforced sandbox.
@@ -39,7 +39,12 @@ The Phase 17 audit documents these blockers:
 - Added explicit host capability grants/revocation, registration of C callbacks under `plugins.<plugin_id>.<function>`, duplicate/identifier validation, call-time arity checks, and call-time capability revalidation.
 - Added plugin namespace sealing and read-only object behavior after initialization; late registration and namespace mutation are rejected.
 - Added C tests for plugin initialization, lookup, invocation, arity rejection, missing grants, capability revocation, duplicate registrations, sealing and GC retention.
-- Added a cross-platform CMake/CTest step to the quality workflow and documented the C ABI in `docs/native-plugin-api.md`.
+- Added a C11 stack VM with a bounded value stack, GC-rooted VM state, arithmetic/comparison/logical instructions, control flow, property access and host-native function calls.
+- Reworked the C compiler backend to emit VM bytecode, export `luma_program_run(LumaRuntime *)`, and build generated executables with the native runtime and VM instead of embedding scalar logic directly in C.
+- Added short-circuit logical semantics, native plugin-call dispatch, and compiler regression tests comparing native output with the interpreter.
+- Added an embedding integration test that compiles a LUMA program, registers a C plugin in a host harness, and executes `plugins.math_tools.add(...)` through the VM.
+- Included native runtime/VM source files in distribution data files so installed compiler packages can build native executables.
+- Added a cross-platform CMake/CTest step to the quality workflow and documented the C ABI/VM in `docs/native-plugin-api.md`.
 - Added `tests/test_plugins.py` for registration, invocation, arity, capability denial/grant, invalid identifiers, duplicate registration, read-only namespaces, and snapshot behavior.
 - Updated `docs/plugin-manifest.md` with the host API contract and an embedding example.
 
@@ -47,7 +52,7 @@ The host APIs are **not sandboxes**. Python and C callbacks execute with the hos
 
 ## Remaining integration gates
 
-1. The compiler now emits VM bytecode and links the C11 runtime plus stack VM into generated executables. The generated entry point also supports embedding via `luma_program_run(LumaRuntime *)`.
+1. The native VM currently supports the scalar/control-flow subset plus plugin property access and calls. User-defined LUMA functions, collections, imports/modules and the full standard library are not yet native-compatible.
 2. The Python `PluginHost` and C `LumaPluginAPI` remain separate implementations, not yet one cross-runtime contract.
 3. Dynamic library loading, package-to-native-plugin mapping, signature verification, and lifecycle management remain unimplemented.
 4. Phase 13/14 and Phase 15/16/17/18 still need a deliberate branch reconciliation. This work does not merge or discard any existing draft branch.
