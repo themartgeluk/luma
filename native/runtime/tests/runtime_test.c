@@ -261,7 +261,7 @@ int main(void) {
     assert(luma_runtime_object_count(rt)==2);
 
     /* VM execution must restore every frame/stack root after both success
-       and an error raised while a nested function frame is active. */
+       and an error raised two nested function frames deep. */
     const LumaInstruction failing_nested_call[] = {
         {LUMA_OP_MAKE_FUNCTION,6,0.0,NULL,0,1},
         {LUMA_OP_DEFINE,0,0.0,"fail",4,1},
@@ -271,10 +271,18 @@ int main(void) {
         {LUMA_OP_HALT,0,0.0,NULL,0,1},
         {LUMA_OP_CHECK_ARITY,0,0.0,NULL,0,2},
         {LUMA_OP_ENTER_FUNCTION,0,0.0,NULL,0,2},
-        {LUMA_OP_PUSH_NUMBER,0,1.0,NULL,0,2},
-        {LUMA_OP_PUSH_NUMBER,0,0.0,NULL,0,2},
-        {LUMA_OP_DIVIDE,0,0.0,NULL,0,2},
-        {LUMA_OP_RETURN,1,0.0,NULL,0,2}
+        {LUMA_OP_MAKE_FUNCTION,14,0.0,NULL,0,3},
+        {LUMA_OP_DEFINE_LOCAL,0,0.0,"inner",5,3},
+        {LUMA_OP_LOAD_LOCAL,0,0.0,"inner",5,3},
+        {LUMA_OP_CALL,0,0.0,NULL,0,3},
+        {LUMA_OP_RETURN,1,0.0,NULL,0,3},
+        {LUMA_OP_HALT,0,0.0,NULL,0,3},
+        {LUMA_OP_CHECK_ARITY,0,0.0,NULL,0,4},
+        {LUMA_OP_ENTER_FUNCTION,0,0.0,NULL,0,4},
+        {LUMA_OP_PUSH_NUMBER,0,1.0,NULL,0,4},
+        {LUMA_OP_PUSH_NUMBER,0,0.0,NULL,0,4},
+        {LUMA_OP_DIVIDE,0,0.0,NULL,0,4},
+        {LUMA_OP_RETURN,1,0.0,NULL,0,4}
     };
     size_t root_baseline = luma_root_count(rt);
     assert(luma_vm_execute(rt,failing_nested_call,
