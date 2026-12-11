@@ -59,7 +59,7 @@ begin
 
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath +
-    '" -InstallDir "' + InstallDir + '" -Yes -NoPrompt';
+    '" -InstallDir "' + InstallDir + '" -Yes -NoPrompt -FromInnoSetup';
 
   if WizardIsTaskSelected('path') then
     Params := Params + ' -AddToPath';
