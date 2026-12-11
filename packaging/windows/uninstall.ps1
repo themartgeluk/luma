@@ -38,12 +38,12 @@ if ($state -and $state.associationOwned) {
     }
 }
 
-if ($KeepInstallDirectory) {
-    Write-Host "LUMA installer-owned PATH and file association settings have been reverted."
-    exit 0
-}
-
-# The running PowerShell process cannot remove its own installation directory.
+# Inno Setup invokes this helper before it removes its own uninstaller files.
+# LUMA's staged payload is installed by install.ps1 rather than Inno's [Files]
+# section, so Inno does not know about those payload files. Always schedule a
+# detached cleanup; it waits for Inno to finish, then removes the complete tree.
+# The same path is used by direct/ZIP uninstalls because this PowerShell process
+# cannot remove its own installation directory.
 # Launch a detached cleanup process using an encoded command so paths containing
 # spaces, quotes or shell metacharacters cannot alter the cleanup command.
 $cleanup = @"
@@ -62,4 +62,4 @@ if (Test-Path -LiteralPath `$target) { exit 1 }
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanup))
 $powerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 Start-Process -FilePath $powerShell -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded"
-Write-Host "LUMA removal scheduled. Only installer-owned PATH and association changes are reverted. User configuration and project files are preserved."
+if ($KeepInstallDirectory) { Write-Host "LUMA installer-owned PATH and file association settings have been reverted; final directory cleanup is scheduled after Inno Setup exits." } else { Write-Host "LUMA removal scheduled. Only installer-owned PATH and association changes are reverted. User configuration and project files are preserved." }
