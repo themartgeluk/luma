@@ -1,6 +1,6 @@
 # Native function execution design
 
-Status: implementation plan for Phase 19. This document describes the intended contract; it does not claim that native user-defined functions are implemented yet.
+Status: Phase 19 implementation in progress. The VM call-frame opcodes, frame-local storage, compiler emission for top-level named functions, direct calls, returns, and recursion are now present on this branch. Cross-platform CI is running; the design and validation contract below remains the acceptance checklist.
 
 ## Goal
 
@@ -22,7 +22,7 @@ The first slice does not include closures, nested function declarations, functio
 
 The generated program has a main instruction region followed by function bodies. Main ends with HALT, so function bodies are not entered during top-level execution. Each function call instruction is patched to the function body's verified entry instruction after code generation.
 
-The initial implementation uses direct statically resolved calls. A function identifier is not emitted as a runtime value; it is only valid as the callee of a direct call in this phase.
+The initial implementation uses direct statically resolved calls. A function identifier is not emitted as a runtime value; it is only valid as the callee of a direct call in this phase. The compiler currently rejects default parameters, nested declarations, and function values.
 
 ### Call frames
 
