@@ -2,7 +2,7 @@
 
 **Status:** blocked on Phase 17 integration gates.  
 **Branch:** `phase-18-plugin-system`, stacked on `phase-17-integration-audit`.  
-**Current scope:** strict plugin-manifest validation, safe installed-package discovery, and the version 1 host-side registration API for trusted embedding applications. No installed-package loader, untrusted plugin sandbox, native ABI, or marketplace execution is claimed.
+**Current scope:** strict plugin-manifest validation, safe installed-package discovery, a Python host API, and a separate versioned C11 plugin host API. Neither runtime loads installed package entry points; no untrusted plugin sandbox or native marketplace execution is claimed.
 
 ## Verified baseline
 
@@ -34,7 +34,23 @@ The Phase 17 audit documents these blockers:
 - Plugin/function/capability identifiers are validated, duplicate functions are rejected, and capability-bearing registrations require an explicit host grant.
 - Plugin namespaces are read-only from LUMA code. Each Interpreter receives a detached snapshot, so later host registrations do not silently change an already-created interpreter.
 - The Interpreter accepts an explicit `plugin_host=` argument. Without one, no `plugins` namespace is installed.
+- Brought the Phase 13 C11 runtime library into this branch under `native/runtime/`, reusing the existing runtime rather than creating a parallel implementation.
+- Bumped the C runtime ABI to version 2 and introduced plugin host API version 1 with a size-versioned `LumaPluginAPI` descriptor.
+- Added explicit host capability grants/revocation, registration of C callbacks under `plugins.<plugin_id>.<function>`, duplicate/identifier validation, call-time arity checks, and call-time capability revalidation.
+- Added plugin namespace sealing and read-only object behavior after initialization; late registration and namespace mutation are rejected.
+- Added C tests for plugin initialization, lookup, invocation, arity rejection, missing grants, capability revocation, duplicate registrations, sealing and GC retention.
+- Added a cross-platform CMake/CTest step to the quality workflow and documented the C ABI in `docs/native-plugin-api.md`.
 - Added `tests/test_plugins.py` for registration, invocation, arity, capability denial/grant, invalid identifiers, duplicate registration, read-only namespaces, and snapshot behavior.
 - Updated `docs/plugin-manifest.md` with the host API contract and an embedding example.
 
-The host API is **not a sandbox**. Registered Python callbacks execute with the host process's permissions. Manifest-declared permissions/capabilities are not automatically wired to host grants. Installed plugin package entry points are still not imported or executed; an embedding application must explicitly register trusted callbacks.
+The host APIs are **not sandboxes**. Python and C callbacks execute with the host process's permissions; capability checks are API gates, not OS isolation. Manifest-declared permissions/capabilities are not automatically wired to either host API. Installed plugin package entry points are still not imported or executed; an embedding application must explicitly register trusted callbacks.
+
+## Remaining integration gates
+
+1. The C11 runtime remains a standalone library; compiler-generated executables do not yet link it.
+2. The Python `PluginHost` and C `LumaPluginAPI` are separate implementations, not yet one cross-runtime contract.
+3. There is no native VM/property-access implementation, dynamic library loader, package-to-native-plugin mapping, signature verification, or lifecycle manager.
+4. Phase 13/14 and Phase 15/16/17/18 still need a deliberate branch reconciliation. This work does not merge or discard any existing draft branch.
+5. The native API ABI was bumped from 1 to 2; downstream C embedders must rebuild against the new header.
+
+The native API is documented in [Native Plugin Host API](native-plugin-api.md). The C runtime build and tests run in the Phase 18 quality matrix.
