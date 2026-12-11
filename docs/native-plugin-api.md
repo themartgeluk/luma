@@ -72,7 +72,7 @@ After all trusted plugins initialize, the host calls `luma_runtime_seal_plugins`
 - No dynamic library loading, package-to-native-binary mapping, signature verification, or plugin discovery is implemented.
 - This API is not yet connected to the Python `PluginHost` implementation through a cross-language bridge.
 - The C11 runtime remains a standalone library and is not yet linked into compiler-generated programs.
-- There is no native VM/property-access implementation yet, so the namespace is currently exposed through the C value/object APIs and `luma_call`.
+- The C11 stack VM now implements bytecode property access and native calls, including `plugins.<plugin_id>.<function>(...)`. The generated compiler output exports `luma_program_run(LumaRuntime *)` so an embedding host can register plugins before executing compiled code.
 - This does not sandbox untrusted code. Only register callbacks supplied by a trusted embedding host.
 
 The CMake test target verifies registration, namespace lookup, calls, arity rejection, capability denial/revocation, duplicate rejection, sealing, and GC retention of the plugin namespace.
