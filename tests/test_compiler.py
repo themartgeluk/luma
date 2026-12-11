@@ -240,6 +240,26 @@ say data.items[1]
         self.assertEqual(result.returncode,70)
         self.assertIn("native indexing requires",result.stderr)
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_string_and_list_concatenation_match_interpreter(self):
+        source = """let greeting = "héllo" + " world"
+let combined = [1, 2] + [3, 4]
+say greeting
+say greeting[1]
+say greeting[-1]
+say greeting.length
+say combined[2]
+say combined.length
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
+        self.assertEqual(result.stdout,"héllo world\\né\\nd\\n11\\n3\\n4\\n")
+
     def test_native_function_unsupported_defaults_fail_closed(self):
         source=Path(tempfile.mkdtemp())/"main.luma"
         source.write_text('function greet(name = "world")\n    return name\nend\n',encoding="utf-8")
