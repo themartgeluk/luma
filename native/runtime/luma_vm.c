@@ -275,6 +275,9 @@ static bool verifier_enqueue(size_t target, size_t depth, size_t count,
  * This proves stack safety for reachable control-flow paths, not value types. */
 static int verify_stack_flow(const LumaInstruction *instructions, size_t count,
                              char *error_buffer, size_t error_buffer_size) {
+    if (count > SIZE_MAX / sizeof(int) || count > SIZE_MAX / sizeof(size_t))
+        return verify_error(error_buffer, error_buffer_size, 0,
+                            "verifier workspace size overflows");
     int *depths = (int *)malloc(count * sizeof(int));
     size_t *queue = (size_t *)malloc(count * sizeof(size_t));
     if (!depths || !queue) {
