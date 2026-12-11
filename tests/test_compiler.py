@@ -80,15 +80,15 @@ int main(void) {
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_native_input_builtin_matches_interpreter(self):
-        source = 'let answer = input("Name? ")\\nsay answer\\n'
+        source = 'let answer = input("Name? ")\nsay answer\n'
         interpreted=[]
         program=parse(lex(source),source)
         Interpreter(source=source,output=interpreted.append,input_fn=lambda prompt: "LUMA").run(program)
         exe=self.compile_text(source)
-        result=subprocess.run([str(exe)],input="LUMA\\n",capture_output=True,text=True,encoding="utf-8")
+        result=subprocess.run([str(exe)],input="LUMA\n",capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout,"Name? LUMA\\n")
-        self.assertEqual(result.stdout,"Name? "+"".join(str(value)+"\\n" for value in interpreted))
+        self.assertEqual(result.stdout,"Name? LUMA\n")
+        self.assertEqual(result.stdout,"Name? "+"".join(str(value)+"\n" for value in interpreted))
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_native_user_functions_and_local_scope(self):
@@ -467,7 +467,7 @@ say length("héllo")
         exe=self.compile_text(source)
         result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout,"".join(str(value)+"\\n" for value in interpreted))
-        self.assertEqual(result.stdout,"list\\n3\\n3\\n42\\n5\\n")
+        self.assertEqual(result.stdout,"".join(str(value)+"\n" for value in interpreted))
+        self.assertEqual(result.stdout,"list\n3\n3\n42\n5\n")
 
 if __name__=="__main__":unittest.main()
