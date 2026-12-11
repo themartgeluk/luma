@@ -61,7 +61,7 @@ class LPMTests(unittest.TestCase):
 
     def test_plugin_metadata_round_trips_without_loading_code(self):
         manifest={"project":{"name":"editor_tools","version":"1.0.0","entry-point":"src/main.luma"},
-                  "plugin":{"api-version":"1","kind":"ide","entry-point":"plugin/main.luma",
+                  "plugin":{"api-version":"1","kind":"ide","entry-point":"plugin/main.luma","requires-luma":"*",
                             "permissions":["workspace.read"],"capabilities":["color-palette"]}}
         encoded=dump_manifest(manifest)
         import tomllib
