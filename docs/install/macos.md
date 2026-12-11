@@ -12,7 +12,7 @@ Extract the TAR.GZ archive and run:
 sh install.sh
 ```
 
-The default install directory is ~/.local/opt/luma. The installer creates a symlink at ~/.local/bin/luma. It does not edit shell startup files; if ~/.local/bin is not already on PATH, add:
+The default install directory is ~/.local/opt/luma. The installer creates command symlinks at ~/.local/bin/luma and ~/.local/bin/lpm. Set `LUMA_INSTALL_DIR` and/or `LUMA_BIN_DIR` before running `sh install.sh` to choose custom locations. Use `sh install.sh --help` for options or `sh install.sh --yes` to skip the confirmation prompt. The installer does not edit shell startup files; if ~/.local/bin is not already on PATH, add:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
