@@ -43,7 +43,7 @@ The Phase 17 audit documents these blockers:
 - Added `tests/test_plugins.py` for registration, invocation, arity, capability denial/grant, invalid identifiers, duplicate registration, read-only namespaces, and snapshot behavior.
 - Updated `docs/plugin-manifest.md` with the host API contract and an embedding example.
 
-The host APIs are **not sandboxes**. Python and C callbacks execute with the host process's permissions; capability checks are API gates, not OS isolation. Manifest-declared permissions/capabilities are not automatically wired to either host API. Installed plugin package entry points are still not imported or executed; an embedding application must explicitly register trusted callbacks.
+The host APIs are **not sandboxes**. Python and C callbacks execute with the host process's permissions. C capability checks gate calls through `luma_call`, but native callbacks are trusted in-process code and can call public runtime/OS APIs; these checks are cooperative host policy, not a security boundary. Manifest-declared permissions/capabilities are not automatically wired to either host API. Installed plugin package entry points are still not imported or executed; an embedding application must explicitly register trusted callbacks.
 
 ## Remaining integration gates
 
