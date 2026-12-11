@@ -29,7 +29,7 @@ CloseApplications=no
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Excludes: "luma-install.json"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion; AfterInstall: InstallLuma
+Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Confirmed -KeepInstallDirectory"; Flags: runhidden waituntilterminated
@@ -79,4 +79,14 @@ begin
 
   if ResultCode <> 0 then
     RaiseException('LUMA installation failed. The PowerShell installer returned exit code ' + IntToStr(ResultCode) + '.');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    Log('Starting staged LUMA installation from temporary package directory.');
+    InstallLuma;
+    Log('Staged LUMA installation completed successfully.');
+  end;
 end;
