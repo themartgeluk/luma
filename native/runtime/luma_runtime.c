@@ -600,7 +600,7 @@ bool luma_equal(LumaValue a,LumaValue b) {
     return false;
 }
 const char *luma_type_name(LumaValue v) {
-    static const char *names[]={"null","boolean","number","string","list","object","function","plugin function","function"};
+    static const char *names[]={"null","boolean","number","string","list","object","function","function","function"};
     return (unsigned)v.type<sizeof(names)/sizeof(names[0]) ? names[v.type] : "unknown";
 }
 LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
