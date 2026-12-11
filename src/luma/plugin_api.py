@@ -50,7 +50,12 @@ class PluginHost:
     api_version = PLUGIN_API_VERSION
 
     def __init__(self, *, granted_capabilities: Iterable[str] = ()) -> None:
-        self.granted_capabilities = frozenset(granted_capabilities)
+        if isinstance(granted_capabilities, (str, bytes)):
+            raise PluginHostError("granted_capabilities must be an iterable of capability identifiers")
+        try:
+            self.granted_capabilities = frozenset(granted_capabilities)
+        except TypeError as exc:
+            raise PluginHostError("granted_capabilities must be an iterable of capability identifiers") from exc
         for capability in self.granted_capabilities:
             if not isinstance(capability, str) or not _CAPABILITY.fullmatch(capability):
                 raise PluginHostError(f"Invalid capability identifier: {capability!r}")
