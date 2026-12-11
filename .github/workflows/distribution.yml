@@ -218,7 +218,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "EXE-installed LUMA repair failed." }
           & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=path,associate
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup upgrade failed." }
-          & "$innoInstall\uninstall.ps1"
+          & "$innoInstall\uninstall.ps1" -Confirmed
           Start-Sleep -Seconds 7
           if (Test-Path $innoInstall) { throw "EXE-installed LUMA did not uninstall." }
           if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$innoInstall*") { throw "EXE uninstaller left PATH behind." }
