@@ -557,7 +557,7 @@ def compile_file(source_path, output=None, mode="debug", target="native"):
             command = [
                 compiler, *flags, "-I", str(runtime_dir), str(c_file),
                 str(runtime_dir / "luma_vm.c"), str(runtime_dir / "luma_runtime.c"),
-                "-lm", "-o", str(destination.resolve()),
+                str(runtime_dir / "luma_stdlib.c"), "-lm", "-o", str(destination.resolve()),
             ]
             result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode:
