@@ -153,7 +153,6 @@ static bool compare_values(LumaVM *vm, LumaValue left, LumaValue right,
 
 static bool opcode_requires_text(LumaOpcode opcode) {
     switch (opcode) {
-        case LUMA_OP_PUSH_STRING:
         case LUMA_OP_DEFINE: case LUMA_OP_LOAD: case LUMA_OP_STORE:
         case LUMA_OP_DEFINE_LOCAL: case LUMA_OP_LOAD_LOCAL: case LUMA_OP_STORE_LOCAL:
         case LUMA_OP_BIND_ARG: case LUMA_OP_GET_PROPERTY: case LUMA_OP_SET_PROPERTY:
@@ -176,7 +175,7 @@ static int verify_error(char *buffer, size_t size, size_t index, const char *rea
 
 int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count,
                    char *error_buffer, size_t error_buffer_size) {
-    if (error_buffer && error_buffer_size) error_buffer[0] = '\\0';
+    if (error_buffer && error_buffer_size) error_buffer[0] = '\0';
     if (!instructions || instruction_count == 0)
         return verify_error(error_buffer, error_buffer_size, 0, "empty or missing instruction stream");
     if (instruction_count > (size_t)INT_MAX)
@@ -214,8 +213,13 @@ int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count
             if (entry->opcode != LUMA_OP_CHECK_ARITY)
                 return verify_error(error_buffer, error_buffer_size, i, "legacy function target does not begin with arity check");
         }
-        if (in->opcode == LUMA_OP_CHECK_ARITY && in->operand < 0)
-            return verify_error(error_buffer, error_buffer_size, i, "negative function arity check");
+        if (in->opcode == LUMA_OP_CHECK_ARITY &&
+            (in->operand < 0 || (unsigned)in->operand > LUMA_VM_MAX_STACK))
+            return verify_error(error_buffer, error_buffer_size, i, "function arity check is out of range");
+        if (in->opcode == LUMA_OP_PUSH_NUMBER && !isfinite(in->number))
+            return verify_error(error_buffer, error_buffer_size, i, "numeric literal is not finite");
+        if (in->opcode == LUMA_OP_PUSH_BOOL && in->operand != 0 && in->operand != 1)
+            return verify_error(error_buffer, error_buffer_size, i, "boolean operand must be zero or one");
         if (in->opcode == LUMA_OP_BIND_ARG && in->operand < 0)
             return verify_error(error_buffer, error_buffer_size, i, "negative argument binding index");
         if ((in->opcode == LUMA_OP_LOOP_RESET || in->opcode == LUMA_OP_LOOP_GUARD) &&
