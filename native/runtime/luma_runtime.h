@@ -9,17 +9,19 @@
 extern "C" {
 #endif
 
-#define LUMA_RUNTIME_ABI_VERSION 1u
+#define LUMA_RUNTIME_ABI_VERSION 2u
+#define LUMA_PLUGIN_API_VERSION 1u
 #define LUMA_RUNTIME_VERSION "0.1.0"
 
 typedef struct LumaRuntime LumaRuntime;
 typedef struct LumaObject LumaObject;
 typedef struct LumaValue LumaValue;
+typedef struct LumaPluginFunction LumaPluginFunction;
 typedef LumaValue (*LumaNativeFn)(LumaRuntime *, const LumaValue *, size_t);
 
 typedef enum {
     LUMA_NIL, LUMA_BOOL, LUMA_NUMBER, LUMA_STRING,
-    LUMA_LIST, LUMA_OBJECT, LUMA_NATIVE
+    LUMA_LIST, LUMA_OBJECT, LUMA_NATIVE, LUMA_PLUGIN_FUNCTION
 } LumaType;
 
 struct LumaValue {
@@ -29,6 +31,7 @@ struct LumaValue {
         double number;
         LumaObject *object;
         LumaNativeFn native;
+        LumaPluginFunction *plugin_function;
     } as;
 };
 
@@ -42,6 +45,18 @@ typedef struct {
 
 typedef bool (*LumaModuleInit)(const LumaNativeAPI *);
 
+typedef struct {
+    uint32_t api_version;
+    uint32_t struct_size;
+    LumaRuntime *runtime;
+    bool (*register_function)(LumaRuntime *, const char *, const char *,
+                              LumaNativeFn, size_t, size_t, const char *);
+    bool (*has_capability)(const LumaRuntime *, const char *);
+    void (*set_error)(LumaRuntime *, const char *);
+} LumaPluginAPI;
+
+typedef bool (*LumaPluginInit)(const LumaPluginAPI *);
+
 LumaRuntime *luma_runtime_new(void);
 void luma_runtime_free(LumaRuntime *);
 void luma_runtime_collect(LumaRuntime *);
@@ -50,6 +65,13 @@ size_t luma_runtime_object_count(const LumaRuntime *);
 const char *luma_runtime_error(const LumaRuntime *);
 void luma_runtime_clear_error(LumaRuntime *);
 void luma_runtime_set_error(LumaRuntime *, const char *);
+bool luma_runtime_grant_capability(LumaRuntime *, const char *);
+bool luma_runtime_revoke_capability(LumaRuntime *, const char *);
+bool luma_runtime_has_capability(const LumaRuntime *, const char *);
+LumaPluginAPI luma_plugin_api(LumaRuntime *);
+bool luma_plugin_register_function(LumaRuntime *, const char *, const char *, LumaNativeFn, size_t, size_t, const char *);
+LumaValue luma_runtime_plugins(LumaRuntime *);
+bool luma_runtime_seal_plugins(LumaRuntime *);
 
 LumaValue luma_nil(void);
 LumaValue luma_bool(bool);
@@ -67,6 +89,7 @@ size_t luma_list_length(LumaValue);
 bool luma_object_set(LumaRuntime *, LumaValue, const char *, LumaValue);
 bool luma_object_get(LumaRuntime *, LumaValue, const char *, LumaValue *);
 size_t luma_object_length(LumaValue);
+bool luma_object_freeze(LumaRuntime *, LumaValue);
 
 bool luma_root_push(LumaRuntime *, LumaValue *);
 void luma_root_pop(LumaRuntime *, size_t count);
