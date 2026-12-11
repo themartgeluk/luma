@@ -397,8 +397,7 @@ class CBackend:
                     self.fail(node, "default parameters are not supported by the native VM yet")
                 self.function_nodes[name] = node
         for node in self.module.body:
-            if node.op != "function":
-                self.statement(node)
+            self.statement(node)
         self.emit("HALT")
         for name, node in self.function_nodes.items():
             self.function_entries[name] = len(self.instructions)
