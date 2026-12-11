@@ -1,6 +1,6 @@
 # LUMA plugin package manifest (experimental)
 
-LUMA plugins are currently **metadata-only**. LPM can validate and preserve a plugin declaration, but the runtime does not load plugin entry points, expose a plugin host API, enforce requested permissions, or sandbox plugin code.
+LUMA plugin packages are still **not automatically loaded**. LPM validates and preserves plugin declarations. LUMA now exposes a versioned host-side registration API for trusted embedding applications, but it does not import installed plugin entry points, enforce package-declared permissions, or sandbox plugin code.
 
 A plugin is still an ordinary LPM package. It uses the same package identity, version, dependency graph, lockfile, cache, registry and installation workflow. Do not create a second plugin package manager.
 
@@ -48,9 +48,38 @@ lpm plugins
 
 This scans installed package manifests in deterministic order, verifies package identity and entry-point files remain inside the installed package, and prints the plugin kind plus declared permissions/capabilities. It does not import, execute, enable, disable or remove plugin code. A listed plugin is only structurally valid metadata, not an active plugin.
 
+## Host API version 1
+
+A trusted Python embedding application can register host functions before creating an interpreter:
+
+```python
+from luma.interpreter import Interpreter
+from luma.plugin_api import PluginHost
+
+host = PluginHost(granted_capabilities={"editor.panel"})
+host.register_function(
+    "editor_tools",
+    "open_panel",
+    lambda title: print(f"Opening {title}"),
+    minimum=1,
+    maximum=1,
+    capability="editor.panel",
+)
+
+source = 'plugins.editor_tools.open_panel("Inspector")'
+interpreter = Interpreter(source=source, filename="app.luma", plugin_host=host)
+interpreter.run(program)
+```
+
+The LUMA namespace is `plugins.<plugin_id>.<function>`. Plugin and function identifiers are validated, duplicate registrations are rejected, and argument counts are checked by the normal LUMA native-function runtime. Namespaces are read-only from LUMA code. The API version is available as `PLUGIN_API_VERSION` and is currently `"1"`.
+
+Capabilities are explicit host grants. A registration that names a capability is rejected unless the host granted it when constructing `PluginHost`. Functions without a capability are treated as host-provided pure/public functions; the host remains responsible for ensuring that claim is true.
+
+This API is an embedding boundary for trusted Python callbacks, **not** a sandbox for third-party code. It does not read manifests, load plugin packages, or execute a plugin's `.luma` entry point. The embedding application must choose and register trusted callbacks explicitly.
+
 ## Security semantics
 
-`permissions` and `capabilities` are declarations only. They do **not** grant, restrict or prompt for access today. An installed package's LUMA source runs with the host process's permissions when imported. Do not install untrusted packages on the assumption that this metadata is a sandbox.
+`permissions` and manifest `capabilities` are declarations only; they are not automatically connected to the host API's explicit capability grants. The host API checks grants when a trusted embedding application registers a callback, but Python callbacks still execute in the host process. An installed package's LUMA source runs with the host process's permissions when imported. Do not install untrusted packages on the assumption that either mechanism is a sandbox.
 
 Executable plugin support requires a stable runtime host contract and checks at every sensitive capability boundary. Untrusted plugins will require an enforced isolation boundary; a manifest or same-process permission prompt is not sufficient. Native extensions remain a separate future ABI and are not loaded by this metadata format.
 
