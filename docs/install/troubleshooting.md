@@ -29,3 +29,6 @@ The portable core distribution does not bundle the optional PySide6-based LUMA S
 ## macOS security warning
 
 The current macOS archive is not Developer ID signed or notarized. Do not disable Gatekeeper globally. Use only a package obtained from the official repository's successful workflow or a future official release.
+## LUMA cannot start, so setup --repair is unavailable
+
+The setup manager runs inside the LUMA executable. If the executable or a required bundled Python runtime component is too damaged for the CLI to start, it cannot repair itself. Download the same official platform archive again, verify its SHA-256 sidecar, extract it, and rerun the installer against the existing LUMA installation. The installer stages and verifies the replacement before activation and keeps the previous managed directory as a rollback backup. Do not manually delete that backup until you have confirmed the replacement works.
