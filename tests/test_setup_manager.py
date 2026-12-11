@@ -137,6 +137,8 @@ class SetupManagerTests(unittest.TestCase):
             executable_backup.parent.mkdir(parents=True)
             executable_backup.write_bytes(b"known-good executable")
             executable.write_bytes(b"damaged executable")
+            executable_backup.chmod(0o755)
+            executable.chmod(0o644)
             manifest_path = root / setup_manager.MANIFEST_NAME
             data = json.loads(manifest_path.read_text(encoding="utf-8"))
             data["executable"] = {
@@ -158,6 +160,10 @@ class SetupManagerTests(unittest.TestCase):
                 status = setup_manager.repair()
             self.assertEqual(status, 0)
             self.assertEqual(executable.read_bytes(), b"known-good executable")
+            self.assertEqual(
+                executable.stat().st_mode & 0o111,
+                executable_backup.stat().st_mode & 0o111,
+            )
 
     def test_release_version_comparison_and_platform_asset_mapping(self):
         self.assertEqual(setup_manager._version_tuple("v1.2.3"), (1, 2, 3))
