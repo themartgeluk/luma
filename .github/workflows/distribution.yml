@@ -204,11 +204,16 @@ jobs:
           if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
-          $innoInstall = "$env:RUNNER_TEMP\luma-inno-installed"
+          $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
           $innoLog = "$env:RUNNER_TEMP\luma-inno-setup.log"
-          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$innoLog" "/DIR=$innoInstall" /TASKS=path,associate
+          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$innoLog" /TASKS=path,associate
           if ($LASTEXITCODE -ne 0) { if (Test-Path $innoLog) { Get-Content $innoLog }; throw "Inno Setup installation failed." }
-          if (-not (Test-Path "$innoInstall\luma.exe")) { if (Test-Path $innoLog) { Get-Content $innoLog }; throw "Inno Setup did not install LUMA." }
+          if (-not (Test-Path "$innoInstall\luma.exe")) {
+            if (Test-Path $innoLog) { Get-Content $innoLog }
+            Write-Host "Default install directory: $innoInstall"
+            if (Test-Path $innoInstall) { Get-ChildItem $innoInstall -Force | Format-List }
+            throw "Inno Setup did not install LUMA."
+          }
           $env:PATH = "$innoInstall;$env:PATH"
           luma version
           if ((Get-Item "$classes\.luma").GetValue("") -ne "LUMA.SourceFile") { throw "EXE installer did not register .luma." }
