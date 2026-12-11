@@ -4,7 +4,7 @@
 
 The Phase 24 package uses PyInstaller one-directory mode. The executable and its private Python runtime are distributed together, so ordinary CLI and interpreter use does not depend on a system Python installation.
 
-The package includes the C11 runtime, VM and standard-library source files under share/luma/native/runtime, selected documentation, a local recovery copy for managed files, and the optional VS Code extension payload. The current portable package excludes the optional PySide6-based Studio application.
+The package includes the LUMA CLI and LPM package-manager launcher, the C11 runtime, VM and standard-library source files under share/luma/native/runtime, selected documentation, a local recovery copy for managed files, and the optional VS Code extension payload. The current portable package excludes the optional PySide6-based Studio application.
 
 ## Installation layout
 
