@@ -47,11 +47,13 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    InstallDir := WizardDirValue;
+    InstallDir := ExpandConstant('{app}');
     if Pos('"', InstallDir) > 0 then
       RaiseException('The LUMA installation path contains an unsupported quote character.');
 
     ScriptPath := ExpandConstant('{tmp}\LUMA\install.ps1');
+    Log('LUMA installer script: ' + ScriptPath);
+    Log('LUMA install destination: ' + InstallDir);
     PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
     Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath +
       '" -InstallDir "' + InstallDir + '" -Yes -NoPrompt';
@@ -72,6 +74,7 @@ begin
       ShowMode, ewWaitUntilTerminated, ResultCode) then
       RaiseException('Could not start the LUMA installer script. Check that Windows PowerShell is available.');
 
+    Log('LUMA PowerShell installer exit code: ' + IntToStr(ResultCode));
     if ResultCode <> 0 then
       RaiseException('LUMA installation failed. The PowerShell installer returned exit code ' + IntToStr(ResultCode) + '.');
   end;
