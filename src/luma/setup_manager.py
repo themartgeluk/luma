@@ -147,7 +147,7 @@ def inspect_installation() -> tuple[list[str], list[str], Path]:
     if shutil.which("clang") or shutil.which("gcc") or shutil.which("cc"):
         good.append("C compiler: available (native build can be attempted).")
     else:
-        problems.append("No C compiler found; luma build needs Clang or GCC. Running .luma files does not.")
+        good.append("C compiler: not installed (optional; required only for luma build).")
     config = user_config_dir()
     good.append(f"User configuration: {config} ({'present' if config.is_dir() else 'not created'})")
     return good, problems, root
