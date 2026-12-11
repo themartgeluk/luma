@@ -149,6 +149,24 @@ LumaValue luma_string_n(LumaRuntime *rt, const char *text, size_t length) {
 LumaValue luma_string(LumaRuntime *rt, const char *text) {
     return luma_string_n(rt,text ? text : "",text ? strlen(text) : 0);
 }
+const char *luma_string_data(LumaValue value) {
+    if (value.type != LUMA_STRING || !value.as.object ||
+        value.as.object->kind != OBJ_STRING) return NULL;
+    return value.as.object->as.string.data;
+}
+int luma_string_compare(LumaValue left, LumaValue right) {
+    if (left.type != LUMA_STRING || right.type != LUMA_STRING ||
+        !left.as.object || !right.as.object ||
+        left.as.object->kind != OBJ_STRING || right.as.object->kind != OBJ_STRING)
+        return 0;
+    size_t common = left.as.object->as.string.length < right.as.object->as.string.length
+        ? left.as.object->as.string.length : right.as.object->as.string.length;
+    int result = memcmp(left.as.object->as.string.data,
+                        right.as.object->as.string.data, common);
+    if (result) return result < 0 ? -1 : 1;
+    if (left.as.object->as.string.length == right.as.object->as.string.length) return 0;
+    return left.as.object->as.string.length < right.as.object->as.string.length ? -1 : 1;
+}
 LumaValue luma_list(LumaRuntime *rt) {
     LumaObject *obj=allocate_object(rt,OBJ_LIST,0);
     return obj ? (LumaValue){.type=LUMA_LIST,.as.object=obj} : luma_nil();
@@ -465,6 +483,10 @@ void luma_runtime_free(LumaRuntime *rt) {
 bool luma_truthy(LumaValue v) {
     if(v.type==LUMA_NIL) return false;
     if(v.type==LUMA_BOOL) return v.as.boolean;
+    if(v.type==LUMA_NUMBER) return v.as.number != 0.0;
+    if(v.type==LUMA_STRING) return v.as.object && v.as.object->as.string.length > 0;
+    if(v.type==LUMA_LIST) return v.as.object && v.as.object->as.list.length > 0;
+    if(v.type==LUMA_OBJECT) return v.as.object && v.as.object->as.map.length > 0;
     return true;
 }
 bool luma_equal(LumaValue a,LumaValue b) {
