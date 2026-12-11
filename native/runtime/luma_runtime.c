@@ -400,7 +400,7 @@ bool luma_plugin_register_function(LumaRuntime *rt,const char *plugin_id,const c
     binding->callback=callback;
     binding->minimum=minimum;
     binding->maximum=maximum;
-    binding->has_maximum=true;
+    binding->has_maximum=(maximum!=LUMA_PLUGIN_ARITY_UNBOUNDED);
     if (!binding->plugin_id || !binding->name || (capability && !binding->capability)) {
         free(binding->plugin_id); free(binding->name); free(binding->capability); free(binding);
         luma_runtime_set_error(rt,"out of memory copying plugin function metadata");
