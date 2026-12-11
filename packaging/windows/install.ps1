@@ -58,10 +58,17 @@ if($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user
  if(-not $already){[Environment]::SetEnvironmentVariable("Path",(@($parts)+$InstallDir)-join ";","User");Write-Host "Added LUMA to per-user PATH. Open a new terminal."}
 }
 if($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?")){
- $classes="HKCU:\Software\Classes";New-Item -Path "$classes\.luma" -Force|Out-Null
- Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
+ $classes="HKCU:\Software\Classes"
+ $extension=Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
+ $existingProgId=if($extension){[string]$extension.GetValue("")}else{""}
+ if($existingProgId -and $existingProgId -ne "LUMA.SourceFile"){
+  Write-Warning ".luma is already associated with '$existingProgId'. LUMA left that existing association unchanged."
+ }else{
+  New-Item -Path "$classes\.luma" -Force|Out-Null
+  Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
  New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force|Out-Null
  Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"'+(Join-Path $InstallDir "luma.exe")+'" "%1"')
+ }
 }
 $vsix=Get-ChildItem -LiteralPath (Join-Path $InstallDir "share\luma\vscode") -Filter "*.vsix" -ErrorAction SilentlyContinue|Select-Object -First 1
 if($vsix -and (Get-Command code -ErrorAction SilentlyContinue) -and (Confirm-Action "Install the bundled LUMA VS Code extension?")){& code --install-extension $vsix.FullName}
