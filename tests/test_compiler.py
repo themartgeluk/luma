@@ -1,6 +1,6 @@
 import shutil, subprocess, tempfile, unittest
 from pathlib import Path
-from luma.compiler import compile_file, CompileError
+from luma.compiler import compile_file, CompileError, find_c_compiler
 from luma.lexer import lex
 from luma.parser import parse
 from luma.ir import lower_program, optimize
@@ -36,5 +36,45 @@ class CompilerTests(unittest.TestCase):
         program=parse(lex("let answer = 2 + 3 * 4\nsay answer\n"))
         module=optimize(lower_program(program));expr=module.body[0].children[0]
         self.assertEqual(expr.op,"literal");self.assertEqual(expr.args[0],14)
+
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_plugin_call_through_vm(self):
+        source='say plugins.math_tools.add(19, 23)\n'
+        exe=self.compile_text(source)
+        generated=exe.parent/".luma"/(exe.name+".c")
+        runtime=Path(__file__).resolve().parents[1]/"native"/"runtime"
+        harness=exe.parent/"host.c"
+        harness.write_text("""
+#include "luma_vm.h"
+#include <stdio.h>
+int luma_program_run(LumaRuntime *);
+static LumaValue add(LumaRuntime *rt,const LumaValue *args,size_t count) {
+    (void)rt;
+    if (count != 2 || args[0].type != LUMA_NUMBER || args[1].type != LUMA_NUMBER) return luma_nil();
+    return luma_number(args[0].as.number + args[1].as.number);
+}
+int main(void) {
+    LumaRuntime *rt=luma_runtime_new();
+    if (!rt) return 70;
+    if (!luma_runtime_grant_capability(rt,"math.add") ||
+        !luma_plugin_register_function(rt,"math_tools","add",add,2,2,"math.add") ||
+        !luma_runtime_seal_plugins(rt)) return 71;
+    int status=luma_program_run(rt);
+    const char *error=luma_runtime_error(rt);
+    if (error) fprintf(stderr,"%s\\n",error);
+    luma_runtime_free(rt);
+    return status;
+}
+""",encoding="utf-8")
+        output=exe.parent/("host.exe" if __import__("os").name=="nt" else "host")
+        command=[find_c_compiler(),"-std=c11","-DLUMA_NO_MAIN","-I",str(runtime),
+                 str(generated),str(harness),str(runtime/"luma_vm.c"),
+                 str(runtime/"luma_runtime.c"),"-lm","-o",str(output)]
+        built=subprocess.run(command,capture_output=True,text=True)
+        self.assertEqual(built.returncode,0,built.stderr)
+        result=subprocess.run([str(output)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"42\n")
 
 if __name__=="__main__":unittest.main()
