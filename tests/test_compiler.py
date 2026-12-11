@@ -477,6 +477,6 @@ say length("héllo")
         exe = self.compile_text(source)
         result = subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout,"list\\n3\\n3\\n42\\n5\\n")
+        self.assertEqual(result.stdout,"list\n3\n3\n42\n5\n")
 
 if __name__=="__main__":unittest.main()
