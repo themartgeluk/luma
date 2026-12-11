@@ -66,4 +66,6 @@ jobs:
           lpm version
       - name: Documentation link checks
         run: python scripts/check_docs.py
+      - name: Build and test native C11 runtime
+        run: cmake -S native/runtime -B build/native-runtime && cmake --build build/native-runtime --config Release && ctest --test-dir build/native-runtime -C Release --output-on-failure
 
