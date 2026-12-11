@@ -253,7 +253,7 @@ def repair() -> int:
 
 
 def _version_tuple(value: str) -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?", value)
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?", value)
     return tuple(int(part) for part in match.groups()) if match else None
 
 
@@ -313,7 +313,11 @@ def update_check() -> int:
     elif not any(name.endswith(expected) for name in assets):
         print(f"The latest release does not contain a compatible package ({expected}).")
     else:
-        print(f"Compatible package found: {expected}")
+        package_name = next(name for name in assets if name.endswith(expected))
+        if package_name + ".sha256" not in assets:
+            print(f"Compatible package found, but its SHA-256 sidecar is missing: {package_name}")
+        else:
+            print(f"Compatible package and SHA-256 sidecar found: {package_name}")
     print("Automatic installation is disabled until signed release metadata and signature verification exist.")
     print("Download only from the official GitHub Releases page and verify its published SHA-256 checksums.")
     return 0
