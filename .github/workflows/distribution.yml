@@ -197,7 +197,7 @@ jobs:
           # Force a failure after the new directory is activated and the first
           # command link is swapped. The rollback must restore both old links
           # and preserve files that were in the previous install directory.
-          printf 'preserve after rollback\\n' > "$INSTALL/rollback-marker.txt"
+          printf 'preserve after rollback\n' > "$INSTALL/rollback-marker.txt"
           FAKE_TOOLS="$RUNNER_TEMP/luma-failing-tools"
           mkdir -p "$FAKE_TOOLS"
           export LUMA_FAIL_MV_ONCE="$RUNNER_TEMP/luma-mv-failed-once"
@@ -220,7 +220,7 @@ jobs:
           test -L "$BIN/luma" && test "$(readlink "$BIN/luma")" = "$INSTALL/luma"
           test -L "$BIN/lpm" && test "$(readlink "$BIN/lpm")" = "$INSTALL/lpm"
           "$BIN/luma" version
-          if printf 'NO\\n' | sh "$INSTALL/uninstall.sh"; then
+          if printf 'NO\n' | sh "$INSTALL/uninstall.sh"; then
             echo "Uninstaller accepted an incorrect confirmation phrase." >&2
             exit 1
           fi
