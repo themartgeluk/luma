@@ -149,6 +149,31 @@ jobs:
           BIN="$RUNNER_TEMP/luma-bin"
           export LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$BIN"
           printf 'keep unrelated data\n' > "$RUNNER_TEMP/do-not-delete.txt"
+          # Refuse unmanaged directories and destination symlinks without touching their targets.
+          UNMANAGED="$RUNNER_TEMP/luma-unmanaged"
+          mkdir -p "$UNMANAGED"
+          printf 'preserve this directory\n' > "$UNMANAGED/important.txt"
+          if LUMA_INSTALL_DIR="$UNMANAGED" sh "$PKG/install.sh" --yes; then
+            echo "Installer accepted an unmanaged destination." >&2
+            exit 1
+          fi
+          test "$(cat "$UNMANAGED/important.txt")" = "preserve this directory"
+          DEST_LINK="$RUNNER_TEMP/luma-destination-link"
+          ln -s "$UNMANAGED" "$DEST_LINK"
+          if LUMA_INSTALL_DIR="$DEST_LINK" sh "$PKG/install.sh" --yes; then
+            echo "Installer followed a destination symlink." >&2
+            exit 1
+          fi
+          test "$(cat "$UNMANAGED/important.txt")" = "preserve this directory"
+          # An unrelated executable name in the selected bin directory is never overwritten.
+          OTHER_BIN="$RUNNER_TEMP/luma-unrelated-bin"
+          mkdir -p "$OTHER_BIN"
+          printf 'not a LUMA launcher\n' > "$OTHER_BIN/luma"
+          if LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$OTHER_BIN" sh "$PKG/install.sh" --yes; then
+            echo "Installer replaced an unrelated launcher." >&2
+            exit 1
+          fi
+          test "$(cat "$OTHER_BIN/luma")" = "not a LUMA launcher"
           cd "$PKG"
           sh install.sh --yes
           "$BIN/luma" version
