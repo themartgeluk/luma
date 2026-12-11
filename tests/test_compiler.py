@@ -92,7 +92,7 @@ say calculate(2)
         interpreted=[]
         Interpreter(source=source,output=interpreted.append).run(program)
         exe=self.compile_text(source)
-        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         self.assertEqual(result.stdout,"13\n")
@@ -239,6 +239,38 @@ say data.items[1]
         result=subprocess.run([str(exe)],capture_output=True,text=True)
         self.assertEqual(result.returncode,70)
         self.assertIn("native indexing requires",result.stderr)
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_string_and_list_concatenation_match_interpreter(self):
+        source = """let greeting = "héllo" + " world"
+let combined = [1, 2] + [3, 4]
+say greeting
+say greeting[1]
+say greeting[-1]
+say greeting.length
+say combined[2]
+say combined.length
+"""
+        tokens=lex(source)
+        string_tokens=[token.value for token in tokens if token.kind=="STRING"]
+        self.assertEqual(string_tokens[:2],["héllo"," world"])
+        program=parse(tokens,source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        self.assertEqual(interpreted,["héllo world","é","d","11","3","4"])
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"héllo world\né\nd\n11\n3\n4\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_string_index_keeps_source_alive_during_gc(self):
+        source = 'let huge = "' + ("x" * 70000) + '"\nsay huge[0]\nsay huge[-1]\nsay huge.length\n'
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"x\nx\n70000\n")
 
     def test_native_function_unsupported_defaults_fail_closed(self):
         source=Path(tempfile.mkdtemp())/"main.luma"

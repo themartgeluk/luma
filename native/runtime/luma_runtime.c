@@ -154,6 +154,61 @@ const char *luma_string_data(LumaValue value) {
         value.as.object->kind != OBJ_STRING) return NULL;
     return value.as.object->as.string.data;
 }
+size_t luma_string_length(LumaValue value) {
+    if (value.type != LUMA_STRING || !value.as.object || value.as.object->kind != OBJ_STRING) return 0;
+    const unsigned char *data=(const unsigned char *)value.as.object->as.string.data;
+    size_t bytes=value.as.object->as.string.length, count=0;
+    for (size_t i=0;i<bytes;i++) if ((data[i]&0xC0u)!=0x80u) count++;
+    return count;
+}
+LumaValue luma_string_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
+    if (left.type!=LUMA_STRING || right.type!=LUMA_STRING || !left.as.object || !right.as.object ||
+        left.as.object->kind!=OBJ_STRING || right.as.object->kind!=OBJ_STRING) {
+        luma_runtime_set_error(rt,"string concatenation requires two strings"); return luma_nil();
+    }
+    size_t n=left.as.object->as.string.length, m=right.as.object->as.string.length;
+    if (m>SIZE_MAX-n) { luma_runtime_set_error(rt,"string concatenation is too large"); return luma_nil(); }
+    size_t roots=luma_root_count(rt);
+    if (!luma_root_push(rt,&left) || !luma_root_push(rt,&right)) {
+        luma_root_pop(rt,luma_root_count(rt)-roots); return luma_nil();
+    }
+    char *buffer=(char *)malloc(n+m+1);
+    if (!buffer) {
+        luma_runtime_set_error(rt,"out of memory concatenating strings");
+        luma_root_pop(rt,luma_root_count(rt)-roots);
+        return luma_nil();
+    }
+    memcpy(buffer,left.as.object->as.string.data,n);
+    memcpy(buffer+n,right.as.object->as.string.data,m);
+    buffer[n+m]='\\0';
+    LumaValue result=luma_string_n(rt,buffer,n+m);
+    free(buffer);
+    luma_root_pop(rt,luma_root_count(rt)-roots); return result;
+}
+bool luma_string_index(LumaRuntime *rt,LumaValue value,double raw,LumaValue *out) {
+    if (!out || value.type!=LUMA_STRING || !value.as.object || value.as.object->kind!=OBJ_STRING) {
+        luma_runtime_set_error(rt,"string indexing requires a string"); return false;
+    }
+    if (!isfinite(raw) || floor(raw)!=raw) { luma_runtime_set_error(rt,"string indexes must be integers"); return false; }
+    size_t count=luma_string_length(value);
+    if (raw<0) raw+=(double)count;
+    if (raw<0 || raw>=(double)count) { luma_runtime_set_error(rt,"string index out of bounds"); return false; }
+    size_t wanted=(size_t)raw, start=0, end=0, seen=0;
+    const unsigned char *data=(const unsigned char *)value.as.object->as.string.data;
+    size_t bytes=value.as.object->as.string.length;
+    for (size_t i=0;i<bytes;i++) if ((data[i]&0xC0u)!=0x80u) {
+        if (seen==wanted) start=i;
+        else if (seen==wanted+1) { end=i; break; }
+        seen++;
+    }
+    if (seen==wanted+1 && end==0) end=bytes;
+    if (end<start) { luma_runtime_set_error(rt,"invalid UTF-8 string index"); return false; }
+    size_t roots=luma_root_count(rt);
+    if (!luma_root_push(rt,&value)) return false;
+    *out=luma_string_n(rt,(const char *)data+start,end-start);
+    luma_root_pop(rt,luma_root_count(rt)-roots);
+    return out->type==LUMA_STRING;
+}
 int luma_string_compare(LumaValue left, LumaValue right) {
     if (left.type != LUMA_STRING || right.type != LUMA_STRING ||
         !left.as.object || !right.as.object ||
@@ -193,6 +248,21 @@ bool luma_list_push(LumaRuntime *rt,LumaValue list,LumaValue value) {
     o->bytes+=(o->as.list.capacity-old_capacity)*sizeof(LumaValue);
     rt->heap_bytes+=(o->as.list.capacity-old_capacity)*sizeof(LumaValue);
     o->as.list.items[o->as.list.length++]=value; return true;
+}
+LumaValue luma_list_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
+    if (left.type!=LUMA_LIST || right.type!=LUMA_LIST || !left.as.object || !right.as.object ||
+        left.as.object->kind!=OBJ_LIST || right.as.object->kind!=OBJ_LIST) {
+        luma_runtime_set_error(rt,"list concatenation requires two lists"); return luma_nil();
+    }
+    size_t roots=luma_root_count(rt); LumaValue result=luma_nil();
+    if (!luma_root_push(rt,&left) || !luma_root_push(rt,&right) || !luma_root_push(rt,&result)) {
+        luma_root_pop(rt,luma_root_count(rt)-roots); return luma_nil();
+    }
+    result=luma_list(rt); bool ok=result.type==LUMA_LIST;
+    size_t n=luma_list_length(left), m=luma_list_length(right);
+    for(size_t i=0;ok && i<n;i++){LumaValue item;ok=luma_list_get(rt,left,i,&item)&&luma_list_push(rt,result,item);}
+    for(size_t i=0;ok && i<m;i++){LumaValue item;ok=luma_list_get(rt,right,i,&item)&&luma_list_push(rt,result,item);}
+    luma_root_pop(rt,luma_root_count(rt)-roots); return ok?result:luma_nil();
 }
 bool luma_list_get(LumaRuntime *rt,LumaValue list,size_t index,LumaValue *out) {
     if (!out || list.type!=LUMA_LIST || !valid_object(rt,list,OBJ_LIST)) return false;

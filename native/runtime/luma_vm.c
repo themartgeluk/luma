@@ -170,6 +170,16 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
         case LUMA_OP_ADD: case LUMA_OP_SUBTRACT: case LUMA_OP_MULTIPLY:
         case LUMA_OP_DIVIDE: case LUMA_OP_REMAINDER: case LUMA_OP_POWER:
             if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
+            if (in->opcode==LUMA_OP_ADD && a.type==LUMA_STRING && b.type==LUMA_STRING) {
+                result=luma_string_concat(vm->runtime,a,b);
+                if (luma_runtime_error(vm->runtime)) return vm_error(vm,in->line,luma_runtime_error(vm->runtime));
+                return push(vm,result,in->line) ? 0 : 70;
+            }
+            if (in->opcode==LUMA_OP_ADD && a.type==LUMA_LIST && b.type==LUMA_LIST) {
+                result=luma_list_concat(vm->runtime,a,b);
+                if (luma_runtime_error(vm->runtime)) return vm_error(vm,in->line,luma_runtime_error(vm->runtime));
+                return push(vm,result,in->line) ? 0 : 70;
+            }
             if (!number_value(vm, a, &x, in->line) ||
                 !number_value(vm, b, &y, in->line)) return 70;
             if (in->opcode == LUMA_OP_DIVIDE && y == 0.0)
@@ -219,6 +229,8 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
             if (!pop(vm, &a, in->line)) return 70;
             if (a.type == LUMA_LIST && in->text && strcmp(in->text, "length") == 0)
                 result = luma_number((double)luma_list_length(a));
+            else if (a.type == LUMA_STRING && in->text && strcmp(in->text, "length") == 0)
+                result = luma_number((double)luma_string_length(a));
             else if (!luma_object_get(vm->runtime, a, in->text, &result))
                 return vm_error(vm, in->line, "property not found in native VM");
             return push(vm, result, in->line) ? 0 : 70;
@@ -249,11 +261,14 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
                 if (!list_index(vm, b, a, &index, in->line) ||
                     !luma_list_get(vm->runtime, a, index, &result))
                     return vm_error(vm, in->line, luma_runtime_error(vm->runtime) ? luma_runtime_error(vm->runtime) : "list index out of bounds");
+            } else if (a.type == LUMA_STRING && b.type == LUMA_NUMBER) {
+                if (!luma_string_index(vm->runtime,a,b.as.number,&result))
+                    return vm_error(vm,in->line,luma_runtime_error(vm->runtime));
             } else if (a.type == LUMA_OBJECT && b.type == LUMA_STRING) {
                 if (!luma_object_get(vm->runtime, a, luma_string_data(b), &result))
                     return vm_error(vm, in->line, "object key not found");
             } else {
-                return vm_error(vm, in->line, "native indexing requires a list with an integer index or object with a string key");
+                return vm_error(vm, in->line, "native indexing requires a list/integer, string/integer, or object/string pair");
             }
             return push(vm, result, in->line) ? 0 : 70;
         }
