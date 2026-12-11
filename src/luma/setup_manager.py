@@ -148,6 +148,8 @@ def inspect_installation() -> tuple[list[str], list[str], Path]:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         problems.append(f"Installation manifest is invalid: {exc}")
     if manifest is not None:
+        if manifest.get("build_commit"):
+            good.append(f"Build commit: {manifest['build_commit']}")
         executable_entry = manifest.get("executable")
         if executable_entry:
             try:
@@ -181,6 +183,17 @@ def inspect_installation() -> tuple[list[str], list[str], Path]:
     config = user_config_dir()
     good.append(f"User configuration: {config} ({'present' if config.is_dir() else 'not created'})")
     return good, problems, root
+
+
+def version_string() -> str:
+    detail = f"{sys.platform}/{platform.machine()}"
+    try:
+        manifest = _manifest(installation_root())
+        if manifest and manifest.get("build_commit"):
+            detail += f"; build {str(manifest['build_commit'])[:12]}"
+    except (OSError, ValueError, json.JSONDecodeError):
+        pass
+    return f"LUMA {__version__} ({detail})"
 
 
 def check() -> int:
