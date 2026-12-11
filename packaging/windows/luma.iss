@@ -14,7 +14,6 @@ AppName=LUMA
 AppVersion={#AppVersion}
 AppPublisher=LUMA contributors
 DefaultDirName={localappdata}\Programs\LUMA
-DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
