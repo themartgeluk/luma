@@ -42,9 +42,11 @@ def main() -> int:
     parser.add_argument("--vsix", default=None, help="optional VS Code extension VSIX to bundle")
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
-    if output.exists():
-        shutil.rmtree(output)
-    output.mkdir(parents=True)
+    if output == ROOT or output == Path(output.anchor):
+        raise SystemExit("Refusing to use a filesystem root or repository root as the package output.")
+    if output.exists() and any(output.iterdir()):
+        raise SystemExit(f"Package output directory must be empty: {output}")
+    output.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="luma-pyinstaller-"))
     try:
         entry = ROOT / "scripts" / "luma_entry.py"
