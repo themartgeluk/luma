@@ -120,6 +120,9 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
                 result = luma_number(-x);
             }
             return push(vm, result, in->line) ? 0 : 70;
+        case LUMA_OP_TO_BOOL:
+            if (!pop(vm, &a, in->line)) return 70;
+            return push(vm, luma_bool(luma_truthy(a)), in->line) ? 0 : 70;
         case LUMA_OP_ADD: case LUMA_OP_SUBTRACT: case LUMA_OP_MULTIPLY:
         case LUMA_OP_DIVIDE: case LUMA_OP_REMAINDER: case LUMA_OP_POWER:
             if (!pop(vm, &b, in->line) || !pop(vm, &a, in->line)) return 70;
