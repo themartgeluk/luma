@@ -73,7 +73,7 @@ class PluginHostTests(unittest.TestCase):
         host = PluginHost()
         host.register_function("sample", "run", lambda: "safe")
         with self.assertRaises(RuntimeLumaError):
-            self.run_luma('set plugins.sample.run = "replaced"\\nsay plugins.sample.run()', host)
+            self.run_luma('set plugins.sample.run = "replaced"\nsay plugins.sample.run()', host)
 
     def test_host_snapshot_does_not_change_after_interpreter_creation(self):
         host = PluginHost()
