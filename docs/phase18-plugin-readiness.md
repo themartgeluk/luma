@@ -47,9 +47,9 @@ The host APIs are **not sandboxes**. Python and C callbacks execute with the hos
 
 ## Remaining integration gates
 
-1. The C11 runtime remains a standalone library; compiler-generated executables do not yet link it.
-2. The Python `PluginHost` and C `LumaPluginAPI` are separate implementations, not yet one cross-runtime contract.
-3. There is no native VM/property-access implementation, dynamic library loader, package-to-native-plugin mapping, signature verification, or lifecycle manager.
+1. The compiler now emits VM bytecode and links the C11 runtime plus stack VM into generated executables. The generated entry point also supports embedding via `luma_program_run(LumaRuntime *)`.
+2. The Python `PluginHost` and C `LumaPluginAPI` remain separate implementations, not yet one cross-runtime contract.
+3. Dynamic library loading, package-to-native-plugin mapping, signature verification, and lifecycle management remain unimplemented.
 4. Phase 13/14 and Phase 15/16/17/18 still need a deliberate branch reconciliation. This work does not merge or discard any existing draft branch.
 5. The native API ABI was bumped from 1 to 2; downstream C embedders must rebuild against the new header.
 
