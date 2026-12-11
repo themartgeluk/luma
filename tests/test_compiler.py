@@ -70,7 +70,7 @@ int main(void) {
         output=exe.parent/("host.exe" if __import__("os").name=="nt" else "host")
         command=[find_c_compiler(),"-std=c11","-DLUMA_NO_MAIN","-I",str(runtime),
                  str(generated),str(harness),str(runtime/"luma_vm.c"),
-                 str(runtime/"luma_runtime.c"),"-lm","-o",str(output)]
+                 str(runtime/"luma_runtime.c"),str(runtime/"luma_stdlib.c"),"-lm","-o",str(output)]
         built=subprocess.run(command,capture_output=True,text=True)
         self.assertEqual(built.returncode,0,built.stderr)
         result=subprocess.run([str(output)],capture_output=True,text=True)
