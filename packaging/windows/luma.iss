@@ -40,6 +40,25 @@ Name: "associate"; Description: "Associate .luma files with LUMA"; Flags: unchec
 Name: "vscode"; Description: "Install the bundled LUMA VS Code extension if VS Code is available"; Flags: unchecked
 
 [Code]
+function GetFileAttributes(lpFileName: string): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function InitializeSetup(): Boolean;
+var
+  Attributes: Cardinal;
+begin
+  Result := True;
+  if DirExists(ExpandConstant('{app}')) then
+  begin
+    Attributes := GetFileAttributes(ExpandConstant('{app}'));
+    if (Attributes <> $FFFFFFFF) and ((Attributes and $400) <> 0) then
+    begin
+      MsgBox('The selected LUMA installation directory is a symbolic link or junction. Choose a normal directory instead.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
 procedure InstallLuma;
 var
   InstallDir: String;
