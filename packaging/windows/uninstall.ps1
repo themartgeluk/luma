@@ -1,0 +1,17 @@
+$ErrorActionPreference="Stop"
+$Root=(Resolve-Path $PSScriptRoot).Path
+$userPath=[Environment]::GetEnvironmentVariable("Path","User")
+$remaining=@($userPath -split ";"|Where-Object{$_ -and ([IO.Path]::GetFullPath($_).TrimEnd("\") -ine $Root.TrimEnd("\"))})
+[Environment]::SetEnvironmentVariable("Path",($remaining -join ";"),"User")
+$classes="HKCU:\Software\Classes";$openCommand="$classes\LUMA.SourceFile\shell\open\command"
+if(Test-Path -LiteralPath $openCommand){
+ $registered=(Get-Item -LiteralPath $openCommand).GetValue("")
+ if($registered -and $registered.Contains($Root,[StringComparison]::OrdinalIgnoreCase)){
+  Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath "$classes\LUMA.SourceFile" -Recurse -Force -ErrorAction SilentlyContinue
+ }
+}
+$escaped=$Root.Replace("'","''")
+$command="Start-Sleep -Seconds 3; Remove-Item -LiteralPath '$escaped' -Recurse -Force -ErrorAction SilentlyContinue"
+Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @("-NoProfile","-Command",$command)
+Write-Host "LUMA removal scheduled. User configuration and project files are preserved."
