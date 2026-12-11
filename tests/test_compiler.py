@@ -144,6 +144,21 @@ say sum_to(3)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"10\n6\n")
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_function_call_depth_is_bounded(self):
+        source = """function descend(n)
+    if n == 0
+        return 0
+    end
+    return descend(n - 1)
+end
+say descend(300)
+"""
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("maximum native function call depth exceeded",result.stderr)
+
     def test_native_function_unsupported_defaults_fail_closed(self):
         source=Path(tempfile.mkdtemp())/"main.luma"
         source.write_text('function greet(name = "world")\n    return name\nend\n',encoding="utf-8")
