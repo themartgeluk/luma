@@ -15,7 +15,9 @@ Relevant open draft PR chain observed at the start of Phase 23:
 | PR | Branch | Base | Role |
 |---|---|---|---|
 | #5 | `phase-13-native-core` | `main` | Separate C11 value/runtime/GC foundation |
+| #6 | `phase-14-advanced-language-features` | `phase-13-native-core` | Interpreter language features; native backend remains fail-closed |
 | #7 | `phase-15-reliability-quality` | `main` | Reliability and CI foundation |
+| #8 | `phase-16-package-ecosystem` | `phase-15-reliability-quality` | Package manager and Cloudflare registry branch |
 | #9 | `phase-17-integration-audit` | `phase-16-package-ecosystem` | Package/quality integration fixes |
 | #10 | `phase-18-plugin-system` | `phase-17-integration-audit` | ABI v2 runtime, plugin host and VM |
 | #11 | `phase-19-native-functions` | `phase-18-plugin-system` | Native user-defined functions |
@@ -23,7 +25,7 @@ Relevant open draft PR chain observed at the start of Phase 23:
 | #13 | `phase-21-native-stdlib` | `phase-20-native-collections` | UTF-8 string/list operations |
 | #14 | `phase-22-function-values-closures` | `phase-21-native-stdlib` | Function values, closures and bytecode verifier |
 
-These PRs were open, draft, and unmerged when inspected. Phase 14 and Phase 16 are predecessor branches in the historical chains; Phase 16 is the base of Phase 17. Phase 13/14 and Phase 15–22 are not one linear ancestry. Do not infer integration merely from similarly named files or features.
+These PRs were open, draft, and unmerged when inspected. Phase 14 and Phase 16 are predecessor branches in the historical chains; Phase 16 is the base of Phase 17. PRs #6 and #8 are open draft PRs, but their chains are separate from the Phase 15–22 branch ancestry. Phase 13/14 and Phase 15–22 are not one linear ancestry. Do not infer integration merely from similarly named files or features.
 
 Phase 22's head at inspection: `ed43ab39f778cebf2faf885598503db0a5d79572`.
 
@@ -113,7 +115,7 @@ Implemented in this branch:
 - The VM installs these builtins into its globals before executing bytecode. The compiler links the builtin source in both debug and release modes; CMake and wheel data files include the same source/header.
 - `say expression` remains a VM output instruction, not a registered callable builtin. The callable interpreter form `say(...)`, `text`, `random`, and `std.*` modules are not implemented natively yet.
 
-C and compiler tests were added for builtin registration/calls, type/length/number/range/clock, native input prompt behavior, and interpreter/native output parity for the supported sample. The test results are pending the current GitHub Actions run; no local execution is claimed.
+C and compiler tests were added for builtin registration/calls, type/length/number/range/clock, native input prompt behavior, and interpreter/native output parity for the supported sample. The corrected quality run 48808758785 passed Linux Python 3.11/3.12 and Windows Python 3.11/3.12, plus the Ubuntu ASan/UBSan and VS Code checks. macOS Python 3.11/3.12 remained queued and is not yet verified. The full-project workflow 48808758914 passed its complete test suite. These are CI results; no local execution is claimed.
 
 ### Build and test commands
 
@@ -123,7 +125,7 @@ cmake --build build/native-runtime --config Release
 ctest --test-dir build/native-runtime -C Release --output-on-failure
 ```
 
-The CI workflow now also has an Ubuntu AddressSanitizer + UndefinedBehaviorSanitizer job and a VS Code extension JavaScript/JSON validation job. Those checks must complete before they are reported as passing.
+The CI workflow now also has an Ubuntu AddressSanitizer + UndefinedBehaviorSanitizer job and a VS Code extension JavaScript/JSON validation job. Both passed in run 48808758785.
 
 ### Remaining Phase 23 scope
 
