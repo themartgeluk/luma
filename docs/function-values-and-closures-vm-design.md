@@ -128,6 +128,7 @@ Implemented in the current branch:
 - Nested declarations are predeclared within their lexical block so sibling closures can refer to each other.
 - Native regression tests cover returned counters, independent closure instances, shared mutable captures, nested mutual recursion, functions in collections, non-callable errors, and interpreter parity.
 - Native runtime tests verify that reachable function values retain their environment through collection and that unreachable function/environment objects are collectible.
+- Native VM tests verify that root-stack depth returns to its pre-execution baseline after both a successful nested function call and a runtime error raised inside a nested function frame.
 - Runtime function construction validates that the captured value is a lexical environment.
 - A public native bytecode verification API rejects unknown opcodes, missing operands, invalid jumps, out-of-range loop slots, malformed function entries/prologues, invalid arities, and streams without a halt before execution begins.
 - A control-flow worklist checks reachable stack effects, rejects operand underflow, enforces the VM stack limit, and rejects control-flow merges with inconsistent stack depths. It analyzes the main body and declared function bodies independently; it is not a value-type verifier or a proof over arbitrary dynamic call behavior.
