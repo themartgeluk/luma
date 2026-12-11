@@ -224,6 +224,22 @@ say data.items[1]
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"5\ntrue\n8\n")
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_list_index_errors_are_reported(self):
+        source = "let values = [1]\nsay values[2]\n"
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("list index out of bounds",result.stderr)
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_object_index_requires_string_key(self):
+        source = 'let data = {name: "LUMA"}\nsay data[0]\n'
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("native indexing requires",result.stderr)
+
     def test_native_function_unsupported_defaults_fail_closed(self):
         source=Path(tempfile.mkdtemp())/"main.luma"
         source.write_text('function greet(name = "world")\n    return name\nend\n',encoding="utf-8")
