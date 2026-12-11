@@ -116,12 +116,12 @@ class LPMTests(unittest.TestCase):
         plugin_dir=manager.store/"editor_tools"/"1.0.0"
         (plugin_dir/"plugin").mkdir(parents=True)
         (plugin_dir/"src").mkdir()
-        (plugin_dir/"src"/"main.luma").write_text('say "PACKAGE ENTRY EXECUTED"\\n',encoding="utf-8")
-        (plugin_dir/"plugin"/"main.luma").write_text('say "PLUGIN ENTRY EXECUTED"\\n',encoding="utf-8")
+        (plugin_dir/"src"/"main.luma").write_text('say "PACKAGE ENTRY EXECUTED"\n',encoding="utf-8")
+        (plugin_dir/"plugin"/"main.luma").write_text('say "PLUGIN ENTRY EXECUTED"\n',encoding="utf-8")
         (plugin_dir/"luma.toml").write_text(
-            '[project]\\nname = "editor_tools"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n'
-            '\\n[plugin]\\napi-version = "1"\\nkind = "ide"\\nentry-point = "plugin/main.luma"\\n'
-            'permissions = ["workspace.read"]\\ncapabilities = ["editor.panel"]\\n',
+            '[project]\nname = "editor_tools"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n'
+            '\n[plugin]\napi-version = "1"\nkind = "ide"\nentry-point = "plugin/main.luma"\n'
+            'permissions = ["workspace.read"]\ncapabilities = ["editor.panel"]\n',
             encoding="utf-8")
         output=[]
         manager.output=output.append
@@ -138,8 +138,8 @@ class LPMTests(unittest.TestCase):
         plugin_dir=manager.store/"broken_plugin"/"1.0.0"
         plugin_dir.mkdir(parents=True)
         (plugin_dir/"luma.toml").write_text(
-            '[project]\\nname = "broken_plugin"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n'
-            '\\n[plugin]\\napi-version = "1"\\nkind = "tooling"\\nentry-point = "plugin/missing.luma"\\n',
+            '[project]\nname = "broken_plugin"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n'
+            '\n[plugin]\napi-version = "1"\nkind = "tooling"\nentry-point = "plugin/missing.luma"\n',
             encoding="utf-8")
         output=[]
         manager.output=output.append
