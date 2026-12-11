@@ -104,7 +104,12 @@ def validate_manifest(data: dict[str, Any], package: bool = False) -> tuple[str,
         if plugin["kind"] not in ("runtime","compiler","ide","tooling","native"): raise LPMError("plugin.kind must be runtime, compiler, ide, tooling or native")
         if not isinstance(plugin["entry-point"],str) or not plugin["entry-point"].strip():
             raise LPMError("plugin.entry-point must be a non-empty path string")
-        safe_relative(plugin["entry-point"])
+        plugin_entry=plugin["entry-point"]
+        if (plugin_entry.startswith("/") or "\\" in plugin_entry or
+                any(part in ("", ".", "..") for part in plugin_entry.split("/")) or
+                ":" in plugin_entry.split("/")[0]):
+            raise LPMError(f"Unsafe plugin entry-point path: {plugin_entry}")
+        safe_relative(plugin_entry)
         requirement=plugin.get("requires-luma")
         if requirement is not None:
             if not isinstance(requirement,str) or not requirement.strip():
