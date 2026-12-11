@@ -43,7 +43,7 @@ function validPluginMetadata(value: unknown): boolean {
   if (plugin["requires-luma"] !== undefined) {
     if (typeof plugin["requires-luma"] !== "string" || !plugin["requires-luma"].trim()) return false;
     const validRange = plugin["requires-luma"].split(",").every(term => {
-      const match = term.trim().match(/^(?:>=|<=|>|<|=|\\^|~)?\\s*(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/);
+      const match = term.trim().match(/^(?:>=|<=|>|<|=|\^|~)?\s*(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
       return !!match;
     });
     if (!validRange) return false;
