@@ -136,7 +136,7 @@ try {
     try {
         Move-Item -LiteralPath $Stage -Destination $InstallDir
         foreach ($uninstallerFile in $innoUninstallerFiles) {
-            Copy-Item -LiteralPath $uninstallerFile.FullName -Destination (Join-Path $InstallDir $uninstallerFile.Name) -Force
+            Copy-Item -LiteralPath (Join-Path $Backup $uninstallerFile.Name) -Destination (Join-Path $InstallDir $uninstallerFile.Name) -Force
         }
         & (Join-Path $InstallDir "luma.exe") version
         if ($LASTEXITCODE -ne 0) {
