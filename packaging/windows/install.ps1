@@ -151,8 +151,15 @@ finally {
     }
 }
 
+$previousState = $null
+$previousStatePath = Join-Path $InstallDir "share\luma\windows-install-state.json"
+if (Test-Path -LiteralPath $previousStatePath) {
+    try { $previousState = Get-Content -LiteralPath $previousStatePath -Raw | ConvertFrom-Json } catch { $previousState = $null }
+}
+
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $parts = @($userPath -split ";" | Where-Object { $_ })
+$pathAdded = [bool]($previousState -and $previousState.pathAdded)
 $already = $parts | Where-Object {
     [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
 }
@@ -160,10 +167,12 @@ $already = $parts | Where-Object {
 if ($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
     if (-not $already) {
         [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
+        $pathAdded = $true
         Write-Host "Added LUMA to per-user PATH. Open a new terminal."
     }
 }
 
+$associationOwned = [bool]($previousState -and $previousState.associationOwned)
 if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?")) {
     $classes = "HKCU:\Software\Classes"
     $extension = Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
@@ -177,8 +186,15 @@ if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?"))
         Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
         New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
         Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
+        $associationOwned = $true
     }
+    if ($existingProgId -eq "LUMA.SourceFile") { $associationOwned = $true }
 }
+
+$stateDir = Join-Path $InstallDir "share\luma"
+New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+@{ schema = 1; pathAdded = $pathAdded; associationOwned = $associationOwned } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stateDir "windows-install-state.json") -Encoding UTF8
 
 $vsix = Get-ChildItem -LiteralPath (Join-Path $InstallDir "share\luma\vscode") -Filter "*.vsix" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($vsix -and (Get-Command code -ErrorAction SilentlyContinue) -and
