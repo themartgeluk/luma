@@ -18,7 +18,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64
-Uninstallable=no
+Uninstallable=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=luma-{#AppVersion}-Windows-X64-setup
 Compression=lzma2
@@ -30,6 +30,9 @@ CloseApplications=no
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Excludes: "luma-install.json"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion; AfterInstall: InstallLuma
+
+[UninstallRun]
+Filename: "{sys}\\WindowsPowerShell\\v1.0\\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File \"{app}\\uninstall.ps1\" -Confirmed -KeepInstallDirectory"; Flags: runhidden waituntilterminated
 
 [Tasks]
 Name: "path"; Description: "Add LUMA to your current-user PATH"; Flags: unchecked
