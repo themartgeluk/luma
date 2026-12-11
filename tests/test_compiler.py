@@ -343,4 +343,72 @@ say operations.transform(14)
         self.assertEqual(result.returncode,70)
         self.assertTrue(result.stderr.strip())
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_nested_closures_capture_and_mutate_outer_locals(self):
+        source = """function make_counter(start)
+    let value = start
+    function next()
+        set value += 1
+        return value
+    end
+    return next
+end
+let first = make_counter(40)
+let second = make_counter(8)
+say first()
+say first()
+say second()
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
+        self.assertEqual(result.stdout,"41\\n42\\n9\\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_nested_closures_share_environment_and_support_mutual_recursion(self):
+        source = """function make_pair(start)
+    let value = start
+    function increment()
+        set value += 1
+        return value
+    end
+    function current()
+        return value
+    end
+    return {increment: increment, current: current}
+end
+function make_even()
+    function even(n)
+        if n == 0
+            return true
+        end
+        return odd(n - 1)
+    end
+    function odd(n)
+        if n == 0
+            return false
+        end
+        return even(n - 1)
+    end
+    return even
+end
+let pair = make_pair(5)
+say pair.increment()
+say pair.current()
+let is_even = make_even()
+say is_even(12)
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\\n" for x in interpreted))
+        self.assertEqual(result.stdout,"6\\n6\\ntrue\\n")
+
 if __name__=="__main__":unittest.main()
