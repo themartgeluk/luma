@@ -30,7 +30,7 @@ class CompilerTests(unittest.TestCase):
         result=subprocess.run([str(exe)],capture_output=True,text=True)
         self.assertEqual(result.returncode,70);self.assertIn("division by zero",result.stderr)
     def test_unsupported_features_fail_closed(self):
-        root=Path(tempfile.mkdtemp());source=root/"main.luma";source.write_text("let xs = [1, 2]\nsay xs\n")
+        root=Path(tempfile.mkdtemp());source=root/"main.luma";source.write_text("import std.math\n")
         with self.assertRaises(CompileError):compile_file(source,root/"out")
     def test_ir_constant_folding(self):
         program=parse(lex("let answer = 2 + 3 * 4\nsay answer\n"))
