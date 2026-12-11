@@ -10,7 +10,7 @@ Type UNINSTALL LUMA when prompted. Alternatively run uninstall.ps1 on Windows or
 
 The Windows uninstaller removes the current-user PATH entry and removes the .luma association only if it still references the LUMA executable being removed. The Unix uninstaller removes ~/.local/bin/luma only if it still points into the LUMA installation.
 
-The application directory is removed. User configuration is intentionally preserved:
+The current application directory is removed. Previous-version backup directories created by successful upgrades are retained and must be reviewed and removed manually if no longer needed. User configuration is intentionally preserved:
 
 - Windows: %APPDATA%\LUMA
 - macOS: ~/Library/Application Support/LUMA
