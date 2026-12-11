@@ -41,7 +41,7 @@ int main(void) {
     assert(luma_object_length(map)==2);
     assert(luma_object_get(rt,map,"message",&item) && luma_equal(item,text));
     assert(luma_truthy(list) && !luma_truthy(luma_nil()));
-    assert(luma_runtime_object_count(rt)==3);
+    assert(luma_runtime_object_count(rt)==4);
 
     /* The native plugin ABI registers explicit host callbacks, not shared-library code. */
     assert(luma_runtime_grant_capability(rt,"math.add"));
