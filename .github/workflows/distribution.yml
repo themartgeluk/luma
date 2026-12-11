@@ -146,8 +146,14 @@ jobs:
           $install = "$env:RUNNER_TEMP\luma-installed"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
-          & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
+          & "$package\install.ps1" -InstallDir $install -Yes -AddToPath -AssociateLumaFiles
           if ($LASTEXITCODE -ne 0) { throw "Fresh install failed." }
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          if ($userPath -notlike "*$install*") { throw "Per-user PATH entry was not created." }
+          $env:PATH = "$install;$env:PATH"
+          luma version
+          $classes = "HKCU:\Software\Classes"
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "LUMA.SourceFile") { throw ".luma association was not registered." }
           & "$install\luma.exe" setup --check
           Set-Content -Path "$install\share\luma\native\runtime\luma_runtime.c" -Value "damaged"
           & "$install\luma.exe" setup --repair
@@ -157,10 +163,9 @@ jobs:
           & "$install\uninstall.ps1"
           Start-Sleep -Seconds 7
           if (Test-Path $install) { throw "Uninstall did not remove the managed installation." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$install*") { throw "Uninstaller left its PATH entry behind." }
+          if (Test-Path "$classes\.luma") { throw "Uninstaller left the LUMA file association behind." }
           if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
-      - name: Create archive and SHA-256 checksum (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
         run: |
           set -euo pipefail
           ARCHIVE="luma-${{ github.ref_name }}-${{ runner.os }}-${{ runner.arch }}.tar.gz"
