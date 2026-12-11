@@ -6,14 +6,32 @@
 #include <string.h>
 
 typedef struct {
+    size_t return_ip;
+    size_t args_base;
+    size_t argc;
+    LumaValue locals;
+    unsigned long long loop_counts[LUMA_VM_MAX_LOOP_SLOTS];
+} LumaVMFrame;
+
+typedef struct {
     LumaRuntime *runtime;
     LumaValue globals;
     LumaValue *stack;
     size_t stack_capacity;
     size_t stack_size;
     size_t root_base;
+    size_t frame_count;
+    LumaVMFrame frames[LUMA_VM_MAX_FRAMES];
     unsigned long long loop_counts[LUMA_VM_MAX_LOOP_SLOTS];
 } LumaVM;
+
+static LumaValue *active_locals(LumaVM *vm) {
+    return vm->frame_count ? &vm->frames[vm->frame_count - 1].locals : &vm->globals;
+}
+
+static unsigned long long *active_loop_counts(LumaVM *vm) {
+    return vm->frame_count ? vm->frames[vm->frame_count - 1].loop_counts : vm->loop_counts;
+}
 
 static int vm_error(LumaVM *vm, int line, const char *message) {
     char buffer[512];
@@ -108,6 +126,18 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
             if (!luma_object_get(vm->runtime, vm->globals, in->text, &a))
                 return vm_error(vm, in->line, "undefined variable in native VM");
             return push(vm, a, in->line) ? 0 : 70;
+        case LUMA_OP_DEFINE_LOCAL:
+        case LUMA_OP_STORE_LOCAL:
+            if (!vm->frame_count) return vm_error(vm, in->line, "local operation outside a function");
+            if (!pop(vm, &a, in->line)) return 70;
+            if (!luma_object_set(vm->runtime, *active_locals(vm), in->text, a))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return 0;
+        case LUMA_OP_LOAD_LOCAL:
+            if (!vm->frame_count) return vm_error(vm, in->line, "local load outside a function");
+            if (!luma_object_get(vm->runtime, *active_locals(vm), in->text, &a))
+                return vm_error(vm, in->line, "undefined local variable in native VM");
+            return push(vm, a, in->line) ? 0 : 70;
         case LUMA_OP_POP:
             return pop(vm, &a, in->line) ? 0 : 70;
         case LUMA_OP_NEGATE:
@@ -191,6 +221,65 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
             vm->stack_size = callee_index;
             return push(vm, call_result, in->line) ? 0 : 70;
         }
+        case LUMA_OP_CALL_USER: {
+            if (in->operand < 0 || (size_t)in->operand >= count)
+                return vm_error(vm, in->line, "function entry is outside bytecode");
+            if (vm->frame_count >= LUMA_VM_MAX_FRAMES)
+                return vm_error(vm, in->line, "maximum native function call depth exceeded");
+            if (!isfinite(in->number) || in->number < 0 ||
+                in->number > (double)LUMA_VM_MAX_STACK || floor(in->number) != in->number)
+                return vm_error(vm, in->line, "invalid user-function argument count");
+            size_t argc = (size_t)in->number;
+            if (argc > vm->stack_size)
+                return vm_error(vm, in->line, "invalid user-function argument layout");
+            LumaVMFrame *frame = &vm->frames[vm->frame_count];
+            memset(frame, 0, sizeof(*frame));
+            frame->return_ip = *ip + 1;
+            frame->args_base = vm->stack_size - argc;
+            frame->argc = argc;
+            frame->locals = luma_object(vm->runtime);
+            if (frame->locals.type != LUMA_OBJECT || !luma_root_push(vm->runtime, &frame->locals))
+                return vm_error(vm, in->line, "unable to allocate or root function locals");
+            vm->frame_count++;
+            *ip = (size_t)in->operand;
+            return 2;
+        }
+        case LUMA_OP_CHECK_ARITY:
+            if (!vm->frame_count || vm->frames[vm->frame_count - 1].argc != (size_t)in->operand)
+                return vm_error(vm, in->line, "incorrect number of function arguments");
+            return 0;
+        case LUMA_OP_BIND_ARG: {
+            if (!vm->frame_count || in->operand < 0)
+                return vm_error(vm, in->line, "invalid function argument binding");
+            LumaVMFrame *frame = &vm->frames[vm->frame_count - 1];
+            if ((size_t)in->operand >= frame->argc)
+                return vm_error(vm, in->line, "function argument index is out of range");
+            a = vm->stack[frame->args_base + (size_t)in->operand];
+            if (!luma_object_set(vm->runtime, frame->locals, in->text, a))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return 0;
+        }
+        case LUMA_OP_ENTER_FUNCTION: {
+            if (!vm->frame_count) return vm_error(vm, in->line, "function entry without a call frame");
+            LumaVMFrame *frame = &vm->frames[vm->frame_count - 1];
+            for (size_t i = frame->args_base; i < vm->stack_size; i++) vm->stack[i] = luma_nil();
+            vm->stack_size = frame->args_base;
+            return 0;
+        }
+        case LUMA_OP_RETURN: {
+            if (!vm->frame_count) return vm_error(vm, in->line, "return outside a function");
+            LumaVMFrame *frame = &vm->frames[vm->frame_count - 1];
+            LumaValue returned = luma_nil();
+            if (in->operand && !pop(vm, &returned, in->line)) return 70;
+            size_t return_ip = frame->return_ip;
+            size_t args_base = frame->args_base;
+            for (size_t i = args_base; i < vm->stack_size; i++) vm->stack[i] = luma_nil();
+            vm->stack_size = args_base;
+            vm->frame_count--;
+            luma_root_pop(vm->runtime, 1);
+            *ip = return_ip;
+            return push(vm, returned, in->line) ? 2 : 70;
+        }
         case LUMA_OP_JUMP:
             if (in->operand < 0 || (size_t)in->operand >= count)
                 return vm_error(vm, in->line, "jump target is outside bytecode");
@@ -208,30 +297,30 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
         case LUMA_OP_LOOP_RESET:
             if (in->operand < 0 || (unsigned)in->operand >= LUMA_VM_MAX_LOOP_SLOTS)
                 return vm_error(vm, in->line, "loop counter slot is out of range");
-            vm->loop_counts[in->operand] = 0;
+            active_loop_counts(vm)[in->operand] = 0;
             return 0;
         case LUMA_OP_LOOP_GUARD:
             if (in->operand < 0 || (unsigned)in->operand >= LUMA_VM_MAX_LOOP_SLOTS)
                 return vm_error(vm, in->line, "loop counter slot is out of range");
-            if (++vm->loop_counts[in->operand] > 1000000)
+            if (++active_loop_counts(vm)[in->operand] > 1000000)
                 return vm_error(vm, in->line, "loop exceeded 1000000 iterations");
             return 0;
         case LUMA_OP_REPEAT_INIT:
             if (!pop(vm, &a, in->line) || !number_value(vm, a, &x, in->line)) return 70;
             if (!isfinite(x) || x < 0 || x > 1000000 || floor(x) != x)
                 return vm_error(vm, in->line, "repeat count must be an integer from 0 to 1000000");
-            if (!luma_object_set(vm->runtime, vm->globals, in->text, luma_number(x)))
+            if (!luma_object_set(vm->runtime, *active_locals(vm), in->text, luma_number(x)))
                 return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
             return 0;
         case LUMA_OP_REPEAT_TEST:
-            if (!luma_object_get(vm->runtime, vm->globals, in->text, &a))
+            if (!luma_object_get(vm->runtime, *active_locals(vm), in->text, &a))
                 return vm_error(vm, in->line, "invalid repeat counter");
             return push(vm, luma_bool(a.type == LUMA_NUMBER && a.as.number > 0), in->line) ? 0 : 70;
         case LUMA_OP_REPEAT_DECREMENT:
-            if (!luma_object_get(vm->runtime, vm->globals, in->text, &a) ||
+            if (!luma_object_get(vm->runtime, *active_locals(vm), in->text, &a) ||
                 a.type != LUMA_NUMBER || a.as.number <= 0)
                 return vm_error(vm, in->line, "invalid repeat counter state");
-            return luma_object_set(vm->runtime, vm->globals, in->text,
+            return luma_object_set(vm->runtime, *active_locals(vm), in->text,
                                    luma_number(a.as.number - 1)) ? 0 :
                    vm_error(vm, in->line, luma_runtime_error(vm->runtime));
     }
@@ -280,6 +369,7 @@ int luma_vm_execute(LumaRuntime *runtime, const LumaInstruction *instructions,
         if (step != 2) ip++;
     }
     if (status == 0 && luma_runtime_error(runtime)) status = 70;
+    luma_root_pop(runtime, vm.frame_count);
     luma_root_pop(runtime, vm.stack_capacity + 1);
     free(vm.stack);
     return status;

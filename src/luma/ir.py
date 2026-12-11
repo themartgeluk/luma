@@ -46,7 +46,7 @@ def lower(node) -> IR:
     if isinstance(node,A.Call): return IR("call",children=[lower(node.callee),*[lower(x) for x in node.args]],line=line,column=column)
     if isinstance(node,A.Get): return IR("property",(node.name,),[lower(node.obj)],line,column)
     if isinstance(node,A.Index): return IR("index",children=[lower(node.obj),lower(node.index)],line=line,column=column)
-    if isinstance(node,A.Function): return IR("function",(node.name,tuple(name for name,_ in node.params)),[IR("block",children=[lower(x) for x in node.body],line=line,column=column)],line,column)
+    if isinstance(node,A.Function): return IR("function",(node.name,tuple((name,default is not None) for name,default in node.params)),[IR("block",children=[lower(x) for x in node.body],line=line,column=column)],line,column)
     if isinstance(node,A.Return): return IR("return",children=[] if node.value is None else [lower(node.value)],line=line,column=column)
     if isinstance(node,A.Export): return IR("export",children=[lower(node.statement)],line=line,column=column)
     if isinstance(node,A.Import): return IR("import",(node.module,node.alias),line=line,column=column)

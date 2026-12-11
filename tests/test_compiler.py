@@ -40,7 +40,7 @@ class CompilerTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_native_plugin_call_through_vm(self):
-        source='say plugins.math_tools.add(19, 23)\n'
+        source='function calculate(value)\n    return plugins.math_tools.add(value, 23)\nend\nsay calculate(19)\n'
         exe=self.compile_text(source)
         generated=exe.parent/".luma"/(exe.name+".c")
         runtime=Path(__file__).resolve().parents[1]/"native"/"runtime"
@@ -76,5 +76,105 @@ int main(void) {
         result=subprocess.run([str(output)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"42\n")
+
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_user_functions_and_local_scope(self):
+        source = """let base = 10
+function calculate(value)
+    let result = value + base
+    set result += 1
+    return result
+end
+say calculate(2)
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"13\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_recursive_and_mutually_recursive_functions(self):
+        source = """function factorial(n)
+    if n <= 1
+        return 1
+    end
+    return n * factorial(n - 1)
+end
+function is_even(n)
+    if n == 0
+        return true
+    end
+    return is_odd(n - 1)
+end
+function is_odd(n)
+    if n == 0
+        return false
+    end
+    return is_even(n - 1)
+end
+say factorial(6)
+say is_even(12)
+say is_odd(9)
+"""
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"720\ntrue\ntrue\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_function_loops_have_per_call_state(self):
+        source = """function sum_to(n)
+    let total = 0
+    repeat n times
+        set total += n
+        set n -= 1
+    end
+    return total
+end
+say sum_to(4)
+say sum_to(3)
+"""
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"10\n6\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_function_call_depth_is_bounded(self):
+        source = """function descend(n)
+    if n == 0
+        return 0
+    end
+    return descend(n - 1)
+end
+say descend(300)
+"""
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("maximum native function call depth exceeded",result.stderr)
+
+    def test_native_function_unsupported_defaults_fail_closed(self):
+        source=Path(tempfile.mkdtemp())/"main.luma"
+        source.write_text('function greet(name = "world")\n    return name\nend\n',encoding="utf-8")
+        with self.assertRaisesRegex(CompileError,"default parameters"):
+            compile_file(source,source.parent/"out")
+
+    def test_native_function_arity_is_checked_at_compile_time(self):
+        source=Path(tempfile.mkdtemp())/"main.luma"
+        source.write_text("function add(a, b)\n    return a + b\nend\nsay add(1)\n",encoding="utf-8")
+        with self.assertRaisesRegex(CompileError,"expects 2 argument"):
+            compile_file(source,source.parent/"out")
+
+    def test_native_return_outside_function_fails_closed(self):
+        source=Path(tempfile.mkdtemp())/"main.luma"
+        source.write_text("return 42\n",encoding="utf-8")
+        with self.assertRaisesRegex(CompileError,"return can only"):
+            compile_file(source,source.parent/"out")
 
 if __name__=="__main__":unittest.main()
