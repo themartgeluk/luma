@@ -222,6 +222,10 @@ jobs:
           Compress-Archive -Path "dist\package\luma" -DestinationPath "dist\$archive"
           $hash = (Get-FileHash "dist\$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "dist\$archive.sha256" -Value "$hash  $archive"
+          $installer = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Windows EXE installer was not generated." }
+          $installerHash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "$($installer.FullName).sha256" -Value "$installerHash  $($installer.Name)"
       - uses: actions/upload-artifact@v4
         with:
           name: luma-${{ runner.os }}-${{ runner.arch }}
@@ -257,7 +261,7 @@ jobs:
           root = Path("release-assets")
           packages = sorted(
               path for path in root.iterdir()
-              if path.name.endswith((".zip", ".tar.gz"))
+              if path.name.endswith((".zip", ".tar.gz", ".exe"))
           )
           if not packages:
               raise SystemExit("No LUMA package archives were downloaded.")
