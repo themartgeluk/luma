@@ -210,6 +210,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { if (Test-Path $innoLog) { Get-Content $innoLog }; throw "Inno Setup installation failed." }
           if (-not (Test-Path "$innoInstall\luma.exe")) {
             if (Test-Path $innoLog) { Get-Content $innoLog }
+            else { Write-Warning "Inno Setup did not produce the requested log file: $innoLog" }
             Write-Host "Default install directory: $innoInstall"
             if (Test-Path $innoInstall) { Get-ChildItem $innoInstall -Force | Format-List }
             throw "Inno Setup did not install LUMA."
