@@ -21,6 +21,24 @@ mkdir -p "$BIN_INPUT"
 BIN_DIR=$(CDPATH= cd -- "$BIN_INPUT" && pwd -P)
 LINK="$BIN_DIR/luma"
 LPM_LINK="$BIN_DIR/lpm"
+AUTO_CONFIRM=0
+case "${1:-}" in
+  "") ;;
+  --yes)
+    [ "$#" -eq 1 ] || { echo "Usage: sh install.sh [--yes|--help]" >&2; exit 2; }
+    AUTO_CONFIRM=1
+    ;;
+  --help|-h)
+    echo "Usage: sh install.sh [--yes]"
+    echo "Install LUMA for the current user; --yes skips the confirmation prompt."
+    exit 0
+    ;;
+  *)
+    echo "Unknown installer option: $1" >&2
+    echo "Usage: sh install.sh [--yes|--help]" >&2
+    exit 2
+    ;;
+esac
 STAGE="$DEST.stage.$$"
 BACKUP="$DEST.backup.$$"
 LUMA_LINK_STAGE="$BIN_DIR/.luma-link-$$"
