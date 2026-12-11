@@ -151,6 +151,42 @@ int main(void) {
     };
     assert(luma_vm_verify(valid_empty_string,3,verify_message,sizeof(verify_message))==0);
 
+    /* Stack verifier rejects reachable underflow and inconsistent branch merges. */
+    const LumaInstruction stack_underflow[] = {
+        {LUMA_OP_POP,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(stack_underflow,2,verify_message,
+                          sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"stack underflow")!=NULL);
+    assert(luma_vm_execute(rt,stack_underflow,2)==70);
+    assert(strstr(luma_runtime_error(rt),"stack underflow")!=NULL);
+    luma_runtime_clear_error(rt);
+
+    const LumaInstruction inconsistent_merge[] = {
+        {LUMA_OP_PUSH_BOOL,1,0.0,NULL,0,1},
+        {LUMA_OP_JUMP_IF_FALSE,4,0.0,NULL,0,1},
+        {LUMA_OP_PUSH_NUMBER,0,1.0,NULL,0,1},
+        {LUMA_OP_JUMP,5,0.0,NULL,0,1},
+        {LUMA_OP_JUMP,5,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(inconsistent_merge,6,verify_message,
+                          sizeof(verify_message))!=0);
+    assert(strstr(verify_message,"inconsistent operand stack depth")!=NULL);
+
+    const LumaInstruction valid_branch[] = {
+        {LUMA_OP_PUSH_BOOL,1,0.0,NULL,0,1},
+        {LUMA_OP_JUMP_IF_FALSE,4,0.0,NULL,0,1},
+        {LUMA_OP_PUSH_NUMBER,0,1.0,NULL,0,1},
+        {LUMA_OP_JUMP,5,0.0,NULL,0,1},
+        {LUMA_OP_PUSH_NUMBER,0,2.0,NULL,0,1},
+        {LUMA_OP_PRINT,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_verify(valid_branch,7,verify_message,
+                          sizeof(verify_message))==0);
+
     const LumaInstruction invalid_function_prologue[] = {
         {LUMA_OP_MAKE_FUNCTION,1,1.0,NULL,0,1},
         {LUMA_OP_HALT,0,0.0,NULL,0,1},
