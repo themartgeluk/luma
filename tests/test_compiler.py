@@ -30,7 +30,7 @@ class CompilerTests(unittest.TestCase):
         result=subprocess.run([str(exe)],capture_output=True,text=True)
         self.assertEqual(result.returncode,70);self.assertIn("division by zero",result.stderr)
     def test_unsupported_features_fail_closed(self):
-        root=Path(tempfile.mkdtemp());source=root/"main.luma";source.write_text("let xs = [1, 2]\nsay xs\n")
+        root=Path(tempfile.mkdtemp());source=root/"main.luma";source.write_text("import std.math\n")
         with self.assertRaises(CompileError):compile_file(source,root/"out")
     def test_ir_constant_folding(self):
         program=parse(lex("let answer = 2 + 3 * 4\nsay answer\n"))
@@ -158,6 +158,87 @@ say descend(300)
         result=subprocess.run([str(exe)],capture_output=True,text=True)
         self.assertEqual(result.returncode,70)
         self.assertIn("maximum native function call depth exceeded",result.stderr)
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_list_literals_indexing_and_mutation(self):
+        source = """let values = [4, 8, 15]
+say values[0]
+say values[-1]
+set values[1] = 16
+say values[1]
+say values.length
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"4\n15\n16\n3\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_object_literals_property_and_key_mutation(self):
+        source = """let profile = {name: "LUMA", version: 1}
+say profile.name
+say profile["name"]
+set profile.version = 2
+set profile["active"] = true
+say profile.version
+say profile.active
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
+        self.assertEqual(result.stdout,"LUMA\nLUMA\n2\ntrue\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_collection_values_are_isolated_per_function_call(self):
+        source = """function make_value()
+    let values = [1]
+    set values[0] = 9
+    return values[0]
+end
+say make_value()
+say make_value()
+"""
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"9\n9\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_nested_collections_and_object_indexing(self):
+        source = """let data = {items: [3, 5], meta: {ok: true}}
+say data.items[1]
+say data["meta"].ok
+set data.items[-1] = 8
+say data.items[1]
+"""
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"5\ntrue\n8\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_list_index_errors_are_reported(self):
+        source = "let values = [1]\nsay values[2]\n"
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("list index out of bounds",result.stderr)
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_object_index_requires_string_key(self):
+        source = 'let data = {name: "LUMA"}\nsay data[0]\n'
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,70)
+        self.assertIn("native indexing requires",result.stderr)
 
     def test_native_function_unsupported_defaults_fail_closed(self):
         source=Path(tempfile.mkdtemp())/"main.luma"
