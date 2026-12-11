@@ -7,6 +7,17 @@
 
 typedef enum { OBJ_STRING, OBJ_LIST, OBJ_MAP } ObjectKind;
 
+struct LumaPluginFunction {
+    char *plugin_id;
+    char *name;
+    char *capability;
+    LumaNativeFn callback;
+    size_t minimum;
+    size_t maximum;
+    bool has_maximum;
+    struct LumaPluginFunction *next;
+};
+
 typedef struct {
     char *key;
     LumaValue value;
@@ -16,6 +27,7 @@ typedef struct {
 struct LumaObject {
     ObjectKind kind;
     bool marked;
+    bool frozen;
     size_t bytes;
     struct LumaObject *next;
     union {
@@ -31,6 +43,11 @@ struct LumaRuntime {
     LumaValue **roots;
     size_t root_count, root_capacity;
     size_t heap_bytes, object_count, next_collection;
+    LumaValue plugins;
+    bool plugins_sealed;
+    char **capabilities;
+    size_t capability_count, capability_capacity;
+    LumaPluginFunction *plugin_functions;
     char error[512];
 };
 
@@ -45,6 +62,42 @@ LumaValue luma_nil(void) { return value_of(LUMA_NIL); }
 LumaValue luma_bool(bool x) { LumaValue v=value_of(LUMA_BOOL); v.as.boolean=x; return v; }
 LumaValue luma_number(double x) { LumaValue v=value_of(LUMA_NUMBER); v.as.number=x; return v; }
 LumaValue luma_native(LumaNativeFn fn) { LumaValue v=value_of(LUMA_NATIVE); v.as.native=fn; return v; }
+
+static char *copy_text(const char *text) {
+    size_t length = strlen(text) + 1;
+    char *copy = (char *)malloc(length);
+    if (copy) memcpy(copy, text, length);
+    return copy;
+}
+
+static bool valid_identifier(const char *text, bool allow_dash) {
+    if (!text || text[0] < 'a' || text[0] > 'z') return false;
+    size_t length = 0;
+    for (; text[length]; length++) {
+        char c = text[length];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '_' || (allow_dash && c == '-'))) return false;
+        if (length >= 63) return false;
+    }
+    return length > 0;
+}
+
+static bool valid_capability(const char *text) {
+    if (!text || text[0] < 'a' || text[0] > 'z') return false;
+    size_t length = 0;
+    bool separator = false;
+    for (; text[length]; length++) {
+        char c = text[length];
+        if (length >= 80) return false;
+        if (c == '.' || c == '_' || c == '-') {
+            if (separator || length == 0) return false;
+            separator = true;
+        } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            separator = false;
+        } else return false;
+    }
+    return length > 0 && !separator;
+}
 
 static bool reserve(void **ptr, size_t *capacity, size_t needed, size_t item_size) {
     if (*capacity >= needed) return true;
@@ -62,7 +115,13 @@ static bool reserve(void **ptr, size_t *capacity, size_t needed, size_t item_siz
 
 LumaRuntime *luma_runtime_new(void) {
     LumaRuntime *rt=(LumaRuntime *)calloc(1,sizeof(*rt));
-    if (rt) rt->next_collection=64u*1024u;
+    if (!rt) return NULL;
+    rt->next_collection=64u*1024u;
+    rt->plugins=luma_object(rt);
+    if (rt->plugins.type!=LUMA_OBJECT || !luma_root_push(rt,&rt->plugins)) {
+        luma_runtime_free(rt);
+        return NULL;
+    }
     return rt;
 }
 
@@ -152,6 +211,7 @@ static bool map_resize(LumaRuntime *rt,LumaObject *o,size_t capacity) {
 bool luma_object_set(LumaRuntime *rt,LumaValue object,const char *key,LumaValue value) {
     if (object.type!=LUMA_OBJECT || !key || !valid_object(rt,object,OBJ_MAP)) return false;
     LumaObject *o=object.as.object;
+    if (o->frozen) { luma_runtime_set_error(rt,"object is read-only"); return false; }
     if (!o->as.map.capacity || (o->as.map.length+1)*10>=o->as.map.capacity*7) {
         size_t cap=o->as.map.capacity ? o->as.map.capacity*2 : 8;
         if (!map_resize(rt,o,cap)) return false;
@@ -179,6 +239,11 @@ bool luma_object_get(LumaRuntime *rt,LumaValue object,const char *key,LumaValue 
 }
 size_t luma_object_length(LumaValue object) {
     return object.type==LUMA_OBJECT && object.as.object ? object.as.object->as.map.length : 0;
+}
+bool luma_object_freeze(LumaRuntime *rt,LumaValue object) {
+    if (object.type!=LUMA_OBJECT || !valid_object(rt,object,OBJ_MAP)) return false;
+    object.as.object->frozen=true;
+    return true;
 }
 
 bool luma_root_push(LumaRuntime *rt,LumaValue *slot) {
