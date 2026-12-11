@@ -9,7 +9,7 @@ The Phase 24 packaging workflow targets x86_64 on Ubuntu 24.04. The output is a 
 Extract the archive and run:
 
 ```sh
-./install.sh
+sh install.sh
 ```
 
 The default destination is ~/.local/opt/luma and the command symlink is ~/.local/bin/luma. The installer does not edit shell profile files. If necessary, add:
