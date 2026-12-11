@@ -3,7 +3,7 @@
 ## Unreleased — Phase 24 installer and distribution
 
 - Added a PyInstaller-based portable CLI bundle that includes its private Python runtime and the native C runtime sources.
-- Added per-user Windows PowerShell and macOS/Linux shell installers with package checksum checks, staging, rollback on failed activation, PATH integration choices and guarded file association handling.
+- Added a per-user Inno Setup Windows EXE wrapper and ZIP/PowerShell fallback, plus macOS/Linux shell installers with package checksum checks, staging, rollback on failed activation, optional PATH integration and guarded file association handling.
 - Added a setup manager with installation diagnostics, managed-file integrity checks, local recovery-based repair, official release discovery and explicit uninstall confirmation.
 - Added platform installation guides, packaging architecture documentation, an optional bundled VS Code VSIX workflow, SHA-256 archive checksums and tag-gated release automation.
 - Automatic update installation remains disabled until signed release metadata and signature verification exist. Native luma build still requires a host C compiler; the optional PySide6 Studio app is not part of the portable core package.
