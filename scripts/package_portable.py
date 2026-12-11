@@ -81,6 +81,7 @@ def main() -> int:
         target = runtime_target / name
         backup = recovery / "native" / "runtime" / name
         shutil.copy2(source, target)
+        backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, backup)
         entries.append({
             "path": target.relative_to(package).as_posix(),
