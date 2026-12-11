@@ -12,7 +12,7 @@ Run the EXE installer and follow its per-user setup wizard. PATH and `.luma` ass
 
 The default location is %LOCALAPPDATA%\Programs\LUMA. Administrator privileges are not required. The installer verifies SHA-256 hashes for managed runtime/documentation files, stages the new installation, runs its health check, and only then swaps it into place. If activation fails, it attempts to restore the previous managed installation.
 
-The installer asks before adding LUMA to the current user's PATH and before registering .luma files. Both operations are scoped to the current user. Use -AddToPath or -AssociateLumaFiles to opt in from a scripted installation. The -Yes switch confirms all installer prompts, including optional PATH and file-association changes.
+For the ZIP fallback, the PowerShell installer asks before adding LUMA to the current user's PATH or registering .luma files. Both operations are scoped to the current user. Use -AddToPath or -AssociateLumaFiles to opt in from a scripted installation. The -Yes switch confirms prompts; combine it with -NoPrompt to suppress optional prompts unless the corresponding switch is supplied. The EXE wizard exposes these choices as unchecked tasks.
 
 ```powershell
 .\install.ps1 -InstallDir "$env:LOCALAPPDATA\Programs\LUMA" -AddToPath
