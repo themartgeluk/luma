@@ -114,6 +114,8 @@ class CBackend:
     def define_name(self, source_name: str, node) -> str:
         if source_name in self.scopes[-1]:
             self.fail(node, f"'{source_name}' is already defined in this scope")
+        if not self.function_depth and source_name in self.function_nodes:
+            self.fail(node, f"'{source_name}' conflicts with a function declaration")
         internal = self.internal_name(source_name)
         self.scopes[-1][source_name] = internal
         return internal
@@ -192,7 +194,8 @@ class CBackend:
             if not node.children:
                 self.fail(node, "call expression has no callee")
             callee = node.children[0]
-            if callee.op == "load" and callee.args[0] in self.function_nodes:
+            if (callee.op == "load" and callee.args[0] in self.function_nodes
+                    and not any(callee.args[0] in scope for scope in self.scopes)):
                 function_name = callee.args[0]
                 expected = len(self.function_nodes[function_name].args[1])
                 actual = len(node.children) - 1
