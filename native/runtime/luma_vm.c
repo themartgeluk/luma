@@ -226,8 +226,11 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
                 return vm_error(vm, in->line, "function entry is outside bytecode");
             if (vm->frame_count >= LUMA_VM_MAX_FRAMES)
                 return vm_error(vm, in->line, "maximum native function call depth exceeded");
+            if (!isfinite(in->number) || in->number < 0 ||
+                in->number > (double)LUMA_VM_MAX_STACK || floor(in->number) != in->number)
+                return vm_error(vm, in->line, "invalid user-function argument count");
             size_t argc = (size_t)in->number;
-            if ((double)argc != in->number || argc > vm->stack_size)
+            if (argc > vm->stack_size)
                 return vm_error(vm, in->line, "invalid user-function argument layout");
             LumaVMFrame *frame = &vm->frames[vm->frame_count];
             memset(frame, 0, sizeof(*frame));
