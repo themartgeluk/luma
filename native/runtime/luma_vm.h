@@ -1,0 +1,47 @@
+#ifndef LUMA_VM_H
+#define LUMA_VM_H
+
+#include "luma_runtime.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define LUMA_VM_ABI_VERSION 1u
+#define LUMA_VM_MAX_STACK 4096u
+#define LUMA_VM_MAX_LOOP_SLOTS 128u
+
+typedef enum {
+    LUMA_OP_HALT = 0,
+    LUMA_OP_PUSH_NIL, LUMA_OP_PUSH_BOOL, LUMA_OP_PUSH_NUMBER, LUMA_OP_PUSH_STRING,
+    LUMA_OP_DEFINE, LUMA_OP_LOAD, LUMA_OP_STORE, LUMA_OP_POP,
+    LUMA_OP_NEGATE, LUMA_OP_NOT,
+    LUMA_OP_ADD, LUMA_OP_SUBTRACT, LUMA_OP_MULTIPLY, LUMA_OP_DIVIDE,
+    LUMA_OP_REMAINDER, LUMA_OP_POWER,
+    LUMA_OP_EQUAL, LUMA_OP_NOT_EQUAL, LUMA_OP_LESS, LUMA_OP_LESS_EQUAL,
+    LUMA_OP_GREATER, LUMA_OP_GREATER_EQUAL, LUMA_OP_AND, LUMA_OP_OR,
+    LUMA_OP_PRINT, LUMA_OP_GET_PROPERTY, LUMA_OP_CALL,
+    LUMA_OP_JUMP, LUMA_OP_JUMP_IF_FALSE,
+    LUMA_OP_LOOP_RESET, LUMA_OP_LOOP_GUARD,
+    LUMA_OP_REPEAT_INIT, LUMA_OP_REPEAT_TEST, LUMA_OP_REPEAT_DECREMENT
+} LumaOpcode;
+
+typedef struct {
+    LumaOpcode opcode;
+    int operand;
+    double number;
+    const char *text;
+    size_t text_length;
+    int line;
+} LumaInstruction;
+
+/* Execute verified, compiler-emitted bytecode in an existing host runtime.
+ * The caller may register trusted native plugins before execution. */
+int luma_vm_execute(LumaRuntime *runtime,
+                    const LumaInstruction *instructions,
+                    size_t instruction_count);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
