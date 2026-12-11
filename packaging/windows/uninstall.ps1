@@ -1,3 +1,8 @@
+param([switch]$Confirmed)
+if(-not $Confirmed){
+ $answer=Read-Host "Type UNINSTALL LUMA to remove this application directory"
+ if($answer -cne "UNINSTALL LUMA"){Write-Host "Uninstall cancelled.";exit 1}
+}
 $ErrorActionPreference="Stop"
 $Root=(Resolve-Path $PSScriptRoot).Path
 $userPath=[Environment]::GetEnvironmentVariable("Path","User")
