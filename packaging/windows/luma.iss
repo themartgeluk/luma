@@ -28,7 +28,8 @@ SetupLogging=yes
 CloseApplications=no
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Excludes: "luma-install.json"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion; AfterInstall: InstallLuma
 
 [Tasks]
 Name: "path"; Description: "Add LUMA to your current-user PATH"; Flags: unchecked
@@ -36,7 +37,7 @@ Name: "associate"; Description: "Associate .luma files with LUMA"; Flags: unchec
 Name: "vscode"; Description: "Install the bundled LUMA VS Code extension if VS Code is available"; Flags: unchecked
 
 [Code]
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure InstallLuma;
 var
   InstallDir: String;
   ScriptPath: String;
@@ -45,37 +46,34 @@ var
   ResultCode: Integer;
   ShowMode: Integer;
 begin
-  if CurStep = ssPostInstall then
-  begin
-    InstallDir := ExpandConstant('{app}');
-    if Pos('"', InstallDir) > 0 then
-      RaiseException('The LUMA installation path contains an unsupported quote character.');
+  InstallDir := ExpandConstant('{app}');
+  if Pos('"', InstallDir) > 0 then
+    RaiseException('The LUMA installation path contains an unsupported quote character.');
 
-    ScriptPath := ExpandConstant('{tmp}\LUMA\install.ps1');
-    Log('LUMA installer script: ' + ScriptPath);
-    Log('LUMA install destination: ' + InstallDir);
-    PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-    Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath +
-      '" -InstallDir "' + InstallDir + '" -Yes -NoPrompt';
+  ScriptPath := ExpandConstant('{tmp}\LUMA\install.ps1');
+  if not FileExists(ScriptPath) then
+    RaiseException('The packaged LUMA PowerShell installer was not extracted.');
 
-    if WizardIsTaskSelected('path') then
-      Params := Params + ' -AddToPath';
-    if WizardIsTaskSelected('associate') then
-      Params := Params + ' -AssociateLumaFiles';
-    if WizardIsTaskSelected('vscode') then
-      Params := Params + ' -InstallVSCodeExtension';
+  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath +
+    '" -InstallDir "' + InstallDir + '" -Yes -NoPrompt';
 
-    if WizardSilent then
-      ShowMode := SW_HIDE
-    else
-      ShowMode := SW_SHOW;
+  if WizardIsTaskSelected('path') then
+    Params := Params + ' -AddToPath';
+  if WizardIsTaskSelected('associate') then
+    Params := Params + ' -AssociateLumaFiles';
+  if WizardIsTaskSelected('vscode') then
+    Params := Params + ' -InstallVSCodeExtension';
 
-    if not Exec(PowerShell, Params, ExpandConstant('{tmp}\LUMA'),
-      ShowMode, ewWaitUntilTerminated, ResultCode) then
-      RaiseException('Could not start the LUMA installer script. Check that Windows PowerShell is available.');
+  if WizardSilent then
+    ShowMode := SW_HIDE
+  else
+    ShowMode := SW_SHOW;
 
-    Log('LUMA PowerShell installer exit code: ' + IntToStr(ResultCode));
-    if ResultCode <> 0 then
-      RaiseException('LUMA installation failed. The PowerShell installer returned exit code ' + IntToStr(ResultCode) + '.');
-  end;
+  if not Exec(PowerShell, Params, ExpandConstant('{tmp}\LUMA'),
+    ShowMode, ewWaitUntilTerminated, ResultCode) then
+    RaiseException('Could not start the LUMA installer script. Check that Windows PowerShell is available.');
+
+  if ResultCode <> 0 then
+    RaiseException('LUMA installation failed. The PowerShell installer returned exit code ' + IntToStr(ResultCode) + '.');
 end;
