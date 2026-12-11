@@ -26,7 +26,7 @@ function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max;
 }
 function validPluginMetadata(value: unknown): boolean {
-  if (value === undefined || value === null) return true;
+  if (value === undefined) return true;
   if (typeof value !== "object" || Array.isArray(value)) return false;
   const plugin = value as Record<string, unknown>;
   const allowed = new Set(["api-version", "kind", "entry-point", "requires-luma", "permissions", "capabilities"]);
