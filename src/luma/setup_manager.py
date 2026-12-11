@@ -80,8 +80,15 @@ def _manifest(root: Path) -> dict | None:
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("schema") != 1 or data.get("product") != "LUMA":
+    if not isinstance(data, dict) or data.get("schema") != 1 or data.get("product") != "LUMA":
         raise ValueError("unsupported or invalid LUMA installation manifest")
+    executable = data.get("executable")
+    if executable is not None:
+        if not isinstance(executable, dict) or not isinstance(executable.get("path"), str):
+            raise ValueError("installation manifest executable entry is invalid")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(executable.get("sha256", ""))):
+            raise ValueError("installation manifest executable digest is invalid")
+        _safe_relative(executable["path"])
     if not isinstance(data.get("files"), list):
         raise ValueError("installation manifest has no file list")
     for item in data["files"]:
@@ -141,6 +148,16 @@ def inspect_installation() -> tuple[list[str], list[str], Path]:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         problems.append(f"Installation manifest is invalid: {exc}")
     if manifest is not None:
+        executable_entry = manifest.get("executable")
+        if executable_entry:
+            try:
+                executable_path = _inside(root, executable_entry["path"])
+                if not executable_path.is_file():
+                    problems.append(f"Missing executable: {executable_entry['path']}")
+                elif _digest(executable_path) != executable_entry["sha256"]:
+                    problems.append(f"Executable checksum mismatch: {executable_entry['path']}")
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                problems.append(f"Invalid executable manifest entry: {exc}")
         for item in manifest["files"]:
             try:
                 relative = item["path"]
