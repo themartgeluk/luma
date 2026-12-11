@@ -118,6 +118,22 @@ def main() -> int:
             "recovery": backup.relative_to(package).as_posix(),
         })
 
+    if os.name == "nt":
+        lpm_launcher = package / "lpm.cmd"
+        lpm_launcher.write_text('@echo off\r\n"%~dp0luma.exe" package %*\r\n', encoding="utf-8")
+    else:
+        lpm_launcher = package / "lpm"
+        lpm_launcher.write_text('#!/bin/sh\nexec "$(dirname -- "$0")/luma" package "$@"\n', encoding="utf-8")
+        lpm_launcher.chmod(0o755)
+    lpm_backup = recovery / "launchers" / lpm_launcher.name
+    lpm_backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(lpm_launcher, lpm_backup)
+    entries.append({
+        "path": lpm_launcher.relative_to(package).as_posix(),
+        "sha256": sha256(lpm_launcher),
+        "recovery": lpm_backup.relative_to(package).as_posix(),
+    })
+
     install_scripts = ROOT / "packaging" / ("windows" if os.name == "nt" else "unix")
     for name in ("install.ps1", "uninstall.ps1") if os.name == "nt" else ("install.sh", "uninstall.sh"):
         shutil.copy2(install_scripts / name, package / name)
