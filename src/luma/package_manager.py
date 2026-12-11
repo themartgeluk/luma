@@ -91,16 +91,34 @@ def validate_manifest(data: dict[str, Any], package: bool = False) -> tuple[str,
                     if term and term not in ("*",):
                         op=next((x for x in (">=","<=",">","<","=","^","~") if term.startswith(x)), "")
                         parse_version(term[len(op):].strip() if op else term)
-    plugin=data.get("plugin",{})
-    if plugin:
+    if "plugin" in data:
+        plugin=data["plugin"]
         if not isinstance(plugin,dict): raise LPMError("[plugin] must be a table")
-        if plugin.get("api-version") not in ("1",): raise LPMError("plugin.api-version must be the supported string '1'")
-        if plugin.get("kind") not in ("runtime","compiler","ide","tooling","native"): raise LPMError("plugin.kind must be runtime, compiler, ide, tooling or native")
-        if not isinstance(plugin.get("entry-point"),str): raise LPMError("plugin.entry-point must be a path string")
+        allowed={"api-version","kind","entry-point","requires-luma","permissions","capabilities"}
+        unknown=set(plugin)-allowed
+        if unknown: raise LPMError("Unknown plugin field(s): "+", ".join(sorted(unknown)))
+        required={"api-version","kind","entry-point"}
+        missing=required-set(plugin)
+        if missing: raise LPMError("Missing required plugin field(s): "+", ".join(sorted(missing)))
+        if plugin["api-version"] != "1": raise LPMError("plugin.api-version must be the supported string '1'")
+        if plugin["kind"] not in ("runtime","compiler","ide","tooling","native"): raise LPMError("plugin.kind must be runtime, compiler, ide, tooling or native")
+        if not isinstance(plugin["entry-point"],str) or not plugin["entry-point"].strip():
+            raise LPMError("plugin.entry-point must be a non-empty path string")
         safe_relative(plugin["entry-point"])
+        requirement=plugin.get("requires-luma")
+        if requirement is not None:
+            if not isinstance(requirement,str) or not requirement.strip():
+                raise LPMError("plugin.requires-luma must be a non-empty version constraint")
+            satisfies(__version__,requirement)
         for field in ("permissions","capabilities"):
-            if field in plugin and (not isinstance(plugin[field],list) or any(not isinstance(x,str) or len(x)>80 for x in plugin[field])):
-                raise LPMError(f"plugin.{field} must be an array of short strings")
+            if field in plugin:
+                values=plugin[field]
+                if not isinstance(values,list) or len(values)>32:
+                    raise LPMError(f"plugin.{field} must be an array containing at most 32 identifiers")
+                if any(not isinstance(x,str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*",x) or len(x)>80 for x in values):
+                    raise LPMError(f"plugin.{field} entries must be non-empty lowercase identifiers")
+                if len(values)!=len(set(values)):
+                    raise LPMError(f"plugin.{field} must not contain duplicates")
     if package:
         if "description" in project and (not isinstance(project["description"],str) or len(project["description"]) > 500):
             raise LPMError("project.description must be a string of at most 500 characters")
@@ -488,6 +506,14 @@ class PackageManager:
                 if requirement and not satisfies(__version__,requirement): raise LPMError(f"Package {name}@{info['version']} requires LUMA {requirement}; installed runtime is {__version__}")
                 entry=safe_relative(data.get("project",{}).get("entry-point","src/main.luma"))
                 if not (temp/Path(*entry.parts)).is_file(): raise LPMError(f"Package {name} is missing entry point {entry}")
+                plugin=data.get("plugin")
+                if plugin:
+                    plugin_entry=safe_relative(plugin["entry-point"])
+                    if not (temp/Path(*plugin_entry.parts)).is_file():
+                        raise LPMError(f"Package {name} is missing plugin entry point {plugin_entry}")
+                    plugin_requirement=plugin.get("requires-luma")
+                    if plugin_requirement and not satisfies(__version__,plugin_requirement):
+                        raise LPMError(f"Plugin package {name}@{info['version']} requires LUMA {plugin_requirement}; installed runtime is {__version__}")
                 shutil.move(str(temp),str(target))
             except (tarfile.TarError,OSError) as exc:
                 if isinstance(exc,LPMError): raise
@@ -591,6 +617,11 @@ class PackageManager:
         name,version=validate_manifest(self.data,package=True)
         entry=safe_relative(self.data.get("project",{}).get("entry-point","src/main.luma"))
         if not (self.root/Path(*entry.parts)).is_file(): raise LPMError(f"Entry point does not exist: {entry}")
+        plugin=self.data.get("plugin")
+        if plugin:
+            plugin_entry=safe_relative(plugin["entry-point"])
+            if not (self.root/Path(*plugin_entry.parts)).is_file():
+                raise LPMError(f"Plugin entry point does not exist: {plugin_entry}")
         project=self.data["project"]
         metadata={"name":name,"version":version,"description":project.get("description",""),
                   "dependencies":self.data.get("dependencies",{}),"category":project.get("category","utilities"),
