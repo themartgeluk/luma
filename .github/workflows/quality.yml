@@ -63,7 +63,12 @@ jobs:
       - name: CLI smoke tests
         run: |
           luma --version
+          luma version
+          luma setup --check
+          luma doctor
           lpm version
+      - name: Setup manager and packaging safety tests
+        run: python -m unittest discover -s tests -p "test_setup_manager.py" -v && python -m unittest discover -s tests -p "test_package_portable.py" -v
       - name: LUMA formatter checks
         run: luma fmt --check examples/core.luma examples/collections.luma examples/native-builtins.luma
       - name: LUMA linter checks
