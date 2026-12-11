@@ -131,11 +131,12 @@ Implemented in the current branch:
 - Runtime function construction validates that the captured value is a lexical environment.
 - A public native bytecode verification API rejects unknown opcodes, missing operands, invalid jumps, out-of-range loop slots, malformed function entries/prologues, invalid arities, and streams without a halt before execution begins.
 - A control-flow worklist checks reachable stack effects, rejects operand underflow, enforces the VM stack limit, and rejects control-flow merges with inconsistent stack depths. It analyzes the main body and declared function bodies independently; it is not a value-type verifier or a proof over arbitrary dynamic call behavior.
-- Native runtime tests cover malformed opcode, jump, function-entry, function-prologue, and text operands; reachable underflow; inconsistent branch merges; and a valid balanced branch with an empty-string literal.
+- Native runtime tests cover malformed opcode, jump, function-entry, function-prologue, and text operands; reachable underflow; inconsistent branch merges; a valid balanced branch with an empty-string literal; and 2,000 deterministic malformed-bytecode smoke-fuzz samples.
+- Verifier workspace allocation checks multiplication overflow before allocating analysis arrays.
 
 Still pending:
 
-- Add fuzz/property-based malformed-bytecode testing and strengthen verifier coverage for unusual function/control-flow layouts.
+- Expand malformed-bytecode fuzzing with sanitizers and property-based generators, and strengthen coverage for unusual function/control-flow layouts.
 - Broader native/interpreter parity for advanced function semantics, including default and named arguments, which remain unsupported by the native backend.
 - Complete CI coverage on macOS for the current phase.
 - Run CI against the new stack-flow verifier before treating it as validated.
