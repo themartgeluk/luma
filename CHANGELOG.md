@@ -5,7 +5,8 @@
 - Selected the Phase 22 ABI v2 runtime/VM chain as the authoritative native execution implementation; documented the separate, unmerged Phase 13 ABI v1 branch and migration boundary.
 - Added a public native builtin registration interface and native implementations for `type`, `length`, `number`, `range`, `clock`, and `input`.
 - Installed native core builtins into standalone VM globals and included their C sources in CMake, compiler links and Python package data.
-- Added C runtime and interpreter/native compiler parity coverage for the supported builtin subset.
+- Added C runtime and interpreter/native compiler parity coverage for the supported builtin subset, plus an executable `examples/native-builtins.luma` sample.
+- Added overflow guards for managed allocation, list/map growth, root stacks, native-call argument arrays and GC thresholds; exposed managed string byte length and rejected embedded-NUL numeric conversions.
 - Native module imports and the interpreter's `std.*` modules remain unsupported by the standalone compiler.
 
 
