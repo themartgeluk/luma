@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(luma_native_runtime VERSION 0.1.0 LANGUAGES C)
 
-add_library(luma_runtime STATIC luma_runtime.c luma_vm.c)
+add_library(luma_runtime STATIC luma_runtime.c luma_vm.c luma_stdlib.c)
 target_include_directories(luma_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(luma_runtime PUBLIC c_std_11)
 if(NOT MSVC)
