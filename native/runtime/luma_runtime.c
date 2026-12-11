@@ -181,7 +181,7 @@ LumaValue luma_string_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
     }
     memcpy(buffer,left.as.object->as.string.data,n);
     memcpy(buffer+n,right.as.object->as.string.data,m);
-    buffer[n+m]='\\0';
+    buffer[n+m]='\0';
     LumaValue result=luma_string_n(rt,buffer,n+m);
     free(buffer);
     luma_root_pop(rt,luma_root_count(rt)-roots); return result;
