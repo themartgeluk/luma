@@ -69,13 +69,19 @@ def main() -> int:
 
     share = package / "share" / "luma"
     recovery = share / "recovery"
+    executable_backup = recovery / "bin" / executable.name
+    executable_backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(executable, executable_backup)
+    entries: list[dict] = [{
+        "path": executable.name,
+        "sha256": sha256(executable),
+        "recovery": executable_backup.relative_to(package).as_posix(),
+    }]
     runtime_target = share / "native" / "runtime"
     docs_target = share / "docs"
     extension_target = share / "vscode-extension"
     runtime_target.mkdir(parents=True, exist_ok=True)
     docs_target.mkdir(parents=True, exist_ok=True)
-    entries: list[dict] = []
-
     for name in RUNTIME_FILES:
         source = ROOT / "native" / "runtime" / name
         target = runtime_target / name
