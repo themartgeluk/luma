@@ -252,31 +252,71 @@ def repair() -> int:
     return 1 if failures else check()
 
 
-def latest_release() -> tuple[str | None, str | None]:
+def _version_tuple(value: str) -> tuple[int, int, int] | None:
+    match = re.fullmatch(r"v?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+][0-9A-Za-z.-]+)?", value)
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def _release_asset_name() -> str | None:
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    if system == "windows" and machine in ("amd64", "x86_64"):
+        return "Windows-X64.zip"
+    if system == "darwin" and machine in ("arm64", "aarch64"):
+        return "macOS-ARM64.tar.gz"
+    if system == "linux" and machine in ("x86_64", "amd64"):
+        return "Linux-X64.tar.gz"
+    return None
+
+
+def latest_release() -> tuple[str | None, list[str], str | None]:
     url = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
     request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "LUMA-Setup"})
     try:
         with urllib.request.urlopen(request, timeout=8) as response:
             data = json.loads(response.read().decode("utf-8"))
-        return data.get("tag_name"), None
+        if not isinstance(data, dict):
+            raise ValueError("GitHub release response was not an object")
+        tag = data.get("tag_name")
+        assets = data.get("assets", [])
+        if not isinstance(tag, str) or not isinstance(assets, list):
+            raise ValueError("GitHub release metadata is incomplete")
+        names = [item["name"] for item in assets if isinstance(item, dict) and isinstance(item.get("name"), str)]
+        return tag, names, None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
-        return None, str(exc)
+        return None, [], str(exc)
 
 
 def update_check() -> int:
-    tag, error = latest_release()
+    tag, assets, error = latest_release()
     if error:
         print(f"Could not check GitHub Releases: {error}", file=sys.stderr)
         return 1
     if not tag:
         print("No published stable LUMA release is available.")
         return 0
+    installed = _version_tuple(__version__)
+    available = _version_tuple(tag)
     print(f"Installed version: {__version__}")
     print(f"Latest published release: {tag}")
-    print("Automatic installation is disabled: LUMA releases do not yet provide signed update metadata.")
+    if installed is None or available is None:
+        print("Version compatibility could not be determined from the release tag.")
+    elif available > installed:
+        print("A newer LUMA version is available.")
+    elif available == installed:
+        print("This installation is up to date.")
+    else:
+        print("This installation is newer than the latest published release.")
+    expected = _release_asset_name()
+    if expected is None:
+        print(f"No Phase 24 package target is configured for {platform.system()} {platform.machine()}.")
+    elif not any(name.endswith(expected) for name in assets):
+        print(f"The latest release does not contain a compatible package ({expected}).")
+    else:
+        print(f"Compatible package found: {expected}")
+    print("Automatic installation is disabled until signed release metadata and signature verification exist.")
     print("Download only from the official GitHub Releases page and verify its published SHA-256 checksums.")
     return 0
-
 
 def uninstall() -> int:
     root = installation_root()
