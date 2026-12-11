@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath
@@ -232,18 +233,24 @@ def repair() -> int:
             if not source.is_file() or _digest(source) != expected:
                 raise ValueError("bundled recovery copy is missing or failed its checksum")
             target.parent.mkdir(parents=True, exist_ok=True)
-            temporary_relative = relative + ".luma-repair-tmp"
-            temporary = _inside(root, temporary_relative)
-            if temporary.exists():
-                if not temporary.is_file():
-                    raise ValueError("repair temporary path is not a regular file")
-                temporary.unlink()
-            shutil.copyfile(source, temporary)
-            if _digest(temporary) != expected:
+            # Create an unpredictable, exclusive temporary file beside the
+            # target. Never delete or overwrite a user-created predictable
+            # "*.luma-repair-tmp" file during repair.
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix=f".{target.name}.luma-repair-",
+                suffix=".tmp",
+                dir=target.parent,
+            )
+            os.close(descriptor)
+            temporary = Path(temporary_name)
+            try:
+                shutil.copyfile(source, temporary)
+                if _digest(temporary) != expected:
+                    raise ValueError("repaired copy failed checksum verification")
+                os.replace(temporary, target)
+                repaired += 1
+            finally:
                 temporary.unlink(missing_ok=True)
-                raise ValueError("repaired copy failed checksum verification")
-            os.replace(temporary, target)
-            repaired += 1
         except (KeyError, TypeError, ValueError, OSError) as exc:
             failures.append(f"{item.get('path', '<unknown>')}: {exc}")
     print(f"Repaired managed files: {repaired}")
