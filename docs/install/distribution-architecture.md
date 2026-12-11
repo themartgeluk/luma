@@ -8,7 +8,9 @@ The package includes the LUMA CLI and LPM package-manager launcher, the C11 runt
 
 ## Installation layout
 
-On Windows, an Inno Setup EXE wraps the same staged PowerShell installer used by the ZIP fallback. It runs with per-user privileges, and its optional PATH, `.luma` association and VS Code tasks are explicit wizard choices. The actual installation, rollback and LUMA-managed uninstaller remain in the shared PowerShell scripts.\n\nDefault per-user locations:
+On Windows, an Inno Setup EXE wraps the same staged PowerShell installer used by the ZIP fallback. It runs with per-user privileges, and its optional PATH, `.luma` association and VS Code tasks are explicit wizard choices. The actual installation, rollback and LUMA-managed uninstaller remain in the shared PowerShell scripts.
+
+Default per-user locations:
 
 - Windows: %LOCALAPPDATA%\Programs\LUMA
 - macOS/Linux: ~/.local/opt/luma
