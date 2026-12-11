@@ -65,6 +65,12 @@ class PluginHostTests(unittest.TestCase):
         with self.assertRaises(PluginHostError):
             host.register_function("valid_plugin", "run", lambda: None, minimum=2, maximum=1)
 
+    def test_capability_grant_input_must_be_a_collection_of_identifiers(self):
+        with self.assertRaises(PluginHostError):
+            PluginHost(granted_capabilities="workspace.read")
+        with self.assertRaises(PluginHostError):
+            PluginHost(granted_capabilities={"Workspace.Read"})
+
     def test_interpreter_without_host_has_no_plugin_namespace(self):
         with self.assertRaises(RuntimeLumaError):
             self.run_luma("say plugins.missing.run()")
