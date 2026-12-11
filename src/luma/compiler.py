@@ -222,8 +222,7 @@ class CBackend:
             return
         if node.op == "while":
             condition, body = node.children
-            self.loop_counter += 1
-            slot = self.loop_counter - 1
+            slot = len(self.loops)
             if slot >= 128:
                 self.fail(node, "native VM supports at most 128 nested/sequential loop slots")
             self.emit("LOOP_RESET", node, operand=slot)
