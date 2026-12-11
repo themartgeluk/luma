@@ -16,6 +16,16 @@ static LumaValue plugin_add(LumaRuntime *rt,const LumaValue *args,size_t count) 
     return luma_number(args[0].as.number+args[1].as.number);
 }
 
+static LumaValue plugin_sum(LumaRuntime *rt,const LumaValue *args,size_t count) {
+    (void)rt;
+    double total=0;
+    for (size_t i=0;i<count;i++) {
+        assert(args[i].type==LUMA_NUMBER);
+        total+=args[i].as.number;
+    }
+    return luma_number(total);
+}
+
 static bool sample_plugin_init(const LumaPluginAPI *api) {
     if (!api || api->api_version!=LUMA_PLUGIN_API_VERSION ||
         api->struct_size<(uint32_t)sizeof(LumaPluginAPI) || !api->runtime) return false;
@@ -49,13 +59,18 @@ int main(void) {
     LumaPluginAPI plugin_api=luma_plugin_api(rt);
     assert(plugin_api.api_version==LUMA_PLUGIN_API_VERSION);
     assert(sample_plugin_init(&plugin_api));
-    LumaValue plugins=luma_runtime_plugins(rt),math_namespace=luma_nil(),add=luma_nil();
+    assert(plugin_api.register_function(rt,"math_tools","sum",plugin_sum,0,LUMA_PLUGIN_ARITY_UNBOUNDED,NULL));
+    LumaValue plugins=luma_runtime_plugins(rt),math_namespace=luma_nil(),add=luma_nil(),sum_fn=luma_nil();
     assert(luma_object_get(rt,plugins,"math_tools",&math_namespace));
     assert(luma_object_get(rt,math_namespace,"add",&add));
     assert(add.type==LUMA_PLUGIN_FUNCTION);
     LumaValue add_args[2]={luma_number(19),luma_number(23)},sum=luma_nil();
     assert(luma_call(rt,add,add_args,2,&sum));
     assert(sum.type==LUMA_NUMBER && sum.as.number==42);
+    assert(luma_object_get(rt,math_namespace,"sum",&sum_fn));
+    LumaValue sum_args[3]={luma_number(1),luma_number(2),luma_number(3)};
+    assert(luma_call(rt,sum_fn,sum_args,3,&sum));
+    assert(sum.type==LUMA_NUMBER && sum.as.number==6);
     luma_runtime_clear_error(rt);
     assert(!luma_call(rt,add,add_args,1,&sum));
     assert(strstr(luma_runtime_error(rt),"invalid number of arguments")!=NULL);
