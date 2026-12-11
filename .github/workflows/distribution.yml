@@ -203,6 +203,43 @@ jobs:
           path: release-assets
           pattern: luma-*
           merge-multiple: true
+      - name: Verify package checksums and create release metadata
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path("release-assets")
+          packages = sorted(
+              path for path in root.iterdir()
+              if path.name.endswith((".zip", ".tar.gz"))
+          )
+          if not packages:
+              raise SystemExit("No LUMA package archives were downloaded.")
+          assets = []
+          for package in packages:
+              sidecar = Path(str(package) + ".sha256")
+              if not sidecar.is_file():
+                  raise SystemExit(f"Missing SHA-256 sidecar: {sidecar.name}")
+              expected = sidecar.read_text(encoding="utf-8").split()[0].lower()
+              actual = hashlib.sha256(package.read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f"Checksum mismatch: {package.name}")
+              assets.append({"name": package.name, "sha256": actual, "size": package.stat().st_size})
+          manifest = {
+              "schema": 1,
+              "product": "LUMA",
+              "tag": os.environ["RELEASE_TAG"],
+              "assets": assets,
+              "signature": None,
+          }
+          (root / "luma-release.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          PY
       - uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
