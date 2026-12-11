@@ -28,6 +28,27 @@ The VM currently installs these interpreter-compatible core builtins:
 - `clock()` returning Unix seconds
 - `input(prompt?)` reading one line from standard input
 
+Example program: `examples/native-builtins.luma`
+
+```luma
+let values = range(1, 7, 2)
+say type(values)
+say length(values)
+say values[1]
+say number("42")
+say length("héllo")
+```
+
+Expected output:
+
+```text
+list
+3
+3
+42
+5
+```
+
 The `say expression` statement is emitted as a VM output instruction. The callable interpreter form `say(...)`, `text(value)`, `random(...)`, and `std.*` modules are not yet part of the native builtin set. In particular, do not assume the interpreter's full recursive collection-to-text formatting or standard-library modules are available in a standalone build.
 
 ## Supported native language profile
