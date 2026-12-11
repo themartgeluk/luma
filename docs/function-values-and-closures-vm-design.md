@@ -1,6 +1,6 @@
 # Phase 22 — Function values and closures
 
-Status: partial implementation on `phase-22-function-values-closures`, based on Phase 21. Native top-level function values and GC-managed closure references are implemented; nested function declarations and native lexical capture of outer locals remain unsupported and must fail closed.
+Status: native function values and nested lexical closures are implemented on `phase-22-function-values-closures`, based on Phase 21. Linux and Windows CI pass on Python 3.11 and 3.12. macOS jobs were cancelled in the latest run and remain unverified.
 
 ## Goal
 
@@ -119,21 +119,24 @@ Call frames retain their own instruction return position, argument range, and en
 
 Implemented in the current branch:
 
-- GC-managed native function values with bytecode entry, exact arity, and a captured environment reference.
-- Garbage-collector tracing from function values into their captured environment.
-- A generic native VM call path for LUMA function values and existing native/plugin callables.
-- Top-level function values can be assigned, passed as arguments, returned, and stored/retrieved in lists and objects.
-- Native runtime tests verify that a reachable function retains its environment and that both become collectible after the function reference is released.
-- Runtime function construction rejects a non-environment closure object.
+- GC-managed native function values store bytecode entry, exact arity, and a captured lexical environment.
+- The collector traces from reachable function values into their captured environments.
+- The VM uses one callable path for LUMA function values and existing native/plugin callables.
+- Top-level functions and nested functions are emitted as runtime function values.
+- Function values can be assigned, passed as arguments, returned, stored in lists/objects, and called indirectly.
+- Nested functions capture parent-linked lexical environments. Local reads traverse parents; assignment updates the nearest existing binding.
+- Nested declarations are predeclared within their lexical block so sibling closures can refer to each other.
+- Native regression tests cover returned counters, independent closure instances, shared mutable captures, nested mutual recursion, functions in collections, non-callable errors, and interpreter parity.
+- Native runtime tests verify that reachable function values retain their environment through collection and that unreachable function/environment objects are collectible.
+- Runtime function construction validates that the captured value is a lexical environment.
 
 Still pending:
 
-- Nested function declarations and closures over outer local variables.
-- Shared mutable captures, independent closure instances, and nested mutual recursion in the native backend.
-- A native bytecode verifier and stronger validation of malformed function-entry metadata.
+- Native bytecode verification and stronger validation of malformed function-entry metadata.
+- Broader native/interpreter parity for advanced function semantics, including default and named arguments, which remain unsupported by the native backend.
 - Complete CI coverage on macOS for the current phase.
 
-The Python interpreter's nested closure behavior is tested separately; it must not be mistaken for native compiler support. The native compiler currently rejects nested declarations rather than emitting incomplete code.
+The Python interpreter's nested closure behavior is tested separately as a language reference; the native compiler now implements the tested nested-closure subset rather than merely documenting it.
 
 ## Explicit non-goals
 
