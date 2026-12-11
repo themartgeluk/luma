@@ -91,6 +91,28 @@ class SetupManagerTests(unittest.TestCase):
             self.assertEqual(damaged.read_text(encoding="utf-8"), "runtime source: " + damaged.name + chr(10))
             self.assertEqual(unrelated.read_text(encoding="utf-8"), "keep me")
 
+    def test_repair_preserves_unrelated_predictable_temp_filename(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, _ = self._portable_fixture(root)
+            damaged = runtime / setup_manager.RUNTIME_FILES[0]
+            damaged.write_text("corrupt", encoding="utf-8")
+            unrelated = Path(str(damaged) + ".luma-repair-tmp")
+            unrelated.write_text("user data", encoding="utf-8")
+            with (
+                patch.object(setup_manager, "installation_root", return_value=root),
+                patch.object(setup_manager, "_runtime_directory", return_value=runtime),
+                patch.object(setup_manager.shutil, "which", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = setup_manager.repair()
+            self.assertEqual(status, 0)
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), "user data")
+            self.assertEqual(
+                damaged.read_text(encoding="utf-8"),
+                "runtime source: " + damaged.name + chr(10),
+            )
+
     def test_repair_refuses_missing_or_untrusted_recovery_copy(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
