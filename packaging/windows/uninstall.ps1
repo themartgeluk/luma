@@ -38,7 +38,23 @@ if ($state -and $state.associationOwned) {
     }
 }
 
-$escaped = $Root.Replace("'", "''")
-$command = "Start-Sleep -Seconds 3; Remove-Item -LiteralPath '$escaped' -Recurse -Force -ErrorAction SilentlyContinue"
-Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @("-NoProfile", "-Command", $command)
+# The running PowerShell process cannot remove its own installation directory.
+# Launch a detached cleanup process using an encoded command so paths containing
+# spaces, quotes or shell metacharacters cannot alter the cleanup command.
+$cleanup = @"
+Start-Sleep -Seconds 2
+\$target = '$($Root.Replace("'", "''"))'
+for (\$attempt = 0; \$attempt -lt 12 -and (Test-Path -LiteralPath \$target); \$attempt++) {
+    try {
+        Remove-Item -LiteralPath \$target -Recurse -Force -ErrorAction Stop
+    }
+    catch {
+        Start-Sleep -Seconds 1
+    }
+}
+if (Test-Path -LiteralPath \$target) { exit 1 }
+"@
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanup))
+$powerShell = Join-Path $PSHOME "powershell.exe"
+Start-Process -FilePath $powerShell -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded"
 Write-Host "LUMA removal scheduled. Only installer-owned PATH and association changes are reverted. User configuration and project files are preserved."
