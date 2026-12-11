@@ -578,6 +578,58 @@ class PackageManager:
             p=lock[name];self.output(f"{name} {p['version']}")
             for dep,req in sorted(p.get("dependencies",{}).items()): self.output(f"  └─ {dep} ({req})")
 
+    def plugins(self) -> list[dict[str,Any]]:
+        """List installed plugin packages without importing or executing their entry points."""
+        self.require_project()
+        found=[]
+        if not self.store.is_dir():
+            self.output("No installed plugins.")
+            return found
+        for package_dir in sorted(self.store.iterdir(),key=lambda p:p.name):
+            if not package_dir.is_dir() or not NAME_RE.fullmatch(package_dir.name):
+                continue
+            for version_dir in sorted(package_dir.iterdir(),key=lambda p:p.name):
+                if not version_dir.is_dir():
+                    continue
+                manifest_path=version_dir/"luma.toml"
+                if not manifest_path.is_file():
+                    continue
+                try:
+                    data=read_toml(manifest_path)
+                    name,version=validate_manifest(data,package=True)
+                    if name != package_dir.name or version != version_dir.name:
+                        raise LPMError("Installed package directory does not match manifest identity")
+                    plugin=data.get("plugin")
+                    if not plugin:
+                        continue
+                    entry=safe_relative(plugin["entry-point"])
+                    entry_path=version_dir/Path(*entry.parts)
+                    if not entry_path.is_file():
+                        raise LPMError(f"Plugin entry point is missing: {entry}")
+                    found.append({
+                        "name":name,
+                        "version":version,
+                        "kind":plugin["kind"],
+                        "entry_point":entry.as_posix(),
+                        "permissions":list(plugin.get("permissions",[])),
+                        "capabilities":list(plugin.get("capabilities",[])),
+                        "status":"validated; not loaded"
+                    })
+                except (LPMError,OSError) as exc:
+                    self.output(f"{package_dir.name}@{version_dir.name}: invalid plugin package ({exc})")
+        if not found:
+            self.output("No installed plugins.")
+            return found
+        self.output("Installed LUMA plugins (not loaded):")
+        for plugin in found:
+            self.output(f"{plugin['name']} {plugin['version']} [{plugin['kind']}] — {plugin['status']}")
+            self.output(f"  entry: {plugin['entry_point']}")
+            if plugin["permissions"]:
+                self.output("  requested permissions: "+", ".join(plugin["permissions"]))
+            if plugin["capabilities"]:
+                self.output("  declared capabilities: "+", ".join(plugin["capabilities"]))
+        return found
+
     def info(self,name: str):
         data=self.registry.index(name)
         self.output(f"{name}: {data.get('description','No description')}")
@@ -664,6 +716,7 @@ def main(argv: list[str]|None=None) -> int:
     p=sub.add_parser("search");p.add_argument("query")
     p=sub.add_parser("info");p.add_argument("package")
     sub.add_parser("publish");sub.add_parser("login");sub.add_parser("logout");sub.add_parser("whoami")
+    sub.add_parser("plugins",help="list installed plugin packages without loading them")
     p=sub.add_parser("owner");p.add_argument("package",nargs="?")
     sub.add_parser("version");sub.add_parser("help")
     args=parser.parse_args(argv)
@@ -677,6 +730,7 @@ def main(argv: list[str]|None=None) -> int:
         elif args.command=="uninstall":manager.uninstall(args.packages)
         elif args.command=="update":manager.install([],update=True)
         elif args.command=="list":manager.list()
+        elif args.command=="plugins":manager.plugins()
         elif args.command=="search":manager.search(args.query)
         elif args.command=="info":manager.info(args.package)
         elif args.command=="publish":manager.publish()
