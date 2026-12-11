@@ -203,6 +203,16 @@ jobs:
         shell: pwsh
         run: |
           $package = "$env:GITHUB_WORKSPACE\dist\package\luma"
+          # Refuse a junction destination before moving or replacing anything behind it.
+          $junctionTarget = "$env:RUNNER_TEMP\luma-junction-target"
+          $junction = "$env:RUNNER_TEMP\luma-junction-destination"
+          New-Item -ItemType Directory -Path $junctionTarget -Force | Out-Null
+          Set-Content -Path "$junctionTarget\marker.txt" -Value "preserve junction target"
+          New-Item -ItemType Junction -Path $junction -Target $junctionTarget | Out-Null
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $junction -Yes
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a junction destination." }
+          if ((Get-Content "$junctionTarget\marker.txt" -Raw).Trim() -ne "preserve junction target") { throw "Junction target was modified." }
+          Remove-Item -LiteralPath $junction -Force
           $install = "$env:RUNNER_TEMP\luma-installed"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
