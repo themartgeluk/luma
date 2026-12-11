@@ -477,11 +477,14 @@ bool luma_equal(LumaValue a,LumaValue b) {
             return a.as.object && b.as.object &&
                 a.as.object->as.string.length==b.as.object->as.string.length &&
                 memcmp(a.as.object->as.string.data,b.as.object->as.string.data,a.as.object->as.string.length)==0;
-        default:return a.as.object==b.as.object;
+        case LUMA_PLUGIN_FUNCTION:return a.as.plugin_function==b.as.plugin_function;
+        case LUMA_OBJECT:case LUMA_LIST:return a.as.object==b.as.object;
+        case LUMA_NATIVE:return a.as.native==b.as.native;
     }
+    return false;
 }
 const char *luma_type_name(LumaValue v) {
-    static const char *names[]={"null","boolean","number","string","list","object","function"};
+    static const char *names[]={"null","boolean","number","string","list","object","function","plugin function"};
     return (unsigned)v.type<sizeof(names)/sizeof(names[0]) ? names[v.type] : "unknown";
 }
 LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
@@ -495,12 +498,31 @@ LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
         case LUMA_LIST:return luma_string(rt,"[list]");
         case LUMA_OBJECT:return luma_string(rt,"{object}");
         case LUMA_NATIVE:return luma_string(rt,"<function>");
+        case LUMA_PLUGIN_FUNCTION:return luma_string(rt,"<plugin function>");
     }
     return luma_string(rt,"<unknown>");
 }
 bool luma_call(LumaRuntime *rt,LumaValue callee,const LumaValue *args,size_t count,LumaValue *out) {
-    if(!rt || callee.type!=LUMA_NATIVE || !callee.as.native || !out || (count && !args)) {
-        luma_runtime_set_error(rt,"value is not a callable native function"); return false;
+    if(!rt || !out || (count && !args)) {
+        luma_runtime_set_error(rt,"invalid native function call"); return false;
+    }
+    LumaNativeFn callback=NULL;
+    if (callee.type==LUMA_NATIVE) callback=callee.as.native;
+    else if (callee.type==LUMA_PLUGIN_FUNCTION && callee.as.plugin_function) {
+        LumaPluginFunction *binding=callee.as.plugin_function;
+        if (count<binding->minimum || (binding->has_maximum && count>binding->maximum)) {
+            luma_runtime_set_error(rt,"plugin function received an invalid number of arguments");
+            return false;
+        }
+        if (binding->capability && !luma_runtime_has_capability(rt,binding->capability)) {
+            luma_runtime_set_error(rt,"plugin capability has been revoked");
+            return false;
+        }
+        callback=binding->callback;
+    }
+    if (!callback) {
+        luma_runtime_set_error(rt,"value is not a callable native function");
+        return false;
     }
     if (rt->call_depth >= 1024u) {
         luma_runtime_set_error(rt,"maximum native call depth exceeded"); return false;
@@ -520,7 +542,7 @@ bool luma_call(LumaRuntime *rt,LumaValue callee,const LumaValue *args,size_t cou
         free(rooted_args); return false;
     }
     rt->call_depth++;
-    *out=callee.as.native(rt,rooted_args,count);
+    *out=callback(rt,rooted_args,count);
     rt->call_depth--;
     luma_root_pop(rt,luma_root_count(rt)-root_base);
     free(rooted_args);
