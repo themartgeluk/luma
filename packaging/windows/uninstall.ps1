@@ -43,18 +43,18 @@ if ($state -and $state.associationOwned) {
 # spaces, quotes or shell metacharacters cannot alter the cleanup command.
 $cleanup = @"
 Start-Sleep -Seconds 2
-\$target = '$($Root.Replace("'", "''"))'
-for (\$attempt = 0; \$attempt -lt 12 -and (Test-Path -LiteralPath \$target); \$attempt++) {
+`$target = '$($Root.Replace("'", "''"))'
+for (`$attempt = 0; `$attempt -lt 12 -and (Test-Path -LiteralPath `$target); `$attempt++) {
     try {
-        Remove-Item -LiteralPath \$target -Recurse -Force -ErrorAction Stop
+        Remove-Item -LiteralPath `$target -Recurse -Force -ErrorAction Stop
     }
     catch {
         Start-Sleep -Seconds 1
     }
 }
-if (Test-Path -LiteralPath \$target) { exit 1 }
+if (Test-Path -LiteralPath `$target) { exit 1 }
 "@
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanup))
-$powerShell = Join-Path $PSHOME "powershell.exe"
+$powerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 Start-Process -FilePath $powerShell -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded"
 Write-Host "LUMA removal scheduled. Only installer-owned PATH and association changes are reverted. User configuration and project files are preserved."
