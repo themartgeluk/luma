@@ -29,6 +29,47 @@ static LumaValue *active_locals(LumaVM *vm) {
     return vm->frame_count ? &vm->frames[vm->frame_count - 1].locals : &vm->globals;
 }
 
+#define LUMA_ENV_PARENT_KEY "\x01luma_parent"
+
+static bool environment_get(LumaVM *vm, LumaValue environment,
+                            const char *name, LumaValue *out) {
+    LumaValue current = environment;
+    for (size_t depth = 0; depth < LUMA_VM_MAX_FRAMES + 1; depth++) {
+        if (current.type != LUMA_OBJECT) break;
+        if (luma_object_get(vm->runtime, current, name, out)) return true;
+        luma_runtime_clear_error(vm->runtime);
+        LumaValue parent;
+        if (!luma_object_get(vm->runtime, current, LUMA_ENV_PARENT_KEY, &parent)) {
+            luma_runtime_clear_error(vm->runtime);
+            break;
+        }
+        current = parent;
+    }
+    luma_runtime_set_error(vm->runtime, "undefined variable in lexical environment");
+    return false;
+}
+
+static bool environment_assign(LumaVM *vm, LumaValue environment,
+                               const char *name, LumaValue value) {
+    LumaValue current = environment;
+    for (size_t depth = 0; depth < LUMA_VM_MAX_FRAMES + 1; depth++) {
+        if (current.type != LUMA_OBJECT) break;
+        LumaValue ignored;
+        if (luma_object_get(vm->runtime, current, name, &ignored)) {
+            return luma_object_set(vm->runtime, current, name, value);
+        }
+        luma_runtime_clear_error(vm->runtime);
+        LumaValue parent;
+        if (!luma_object_get(vm->runtime, current, LUMA_ENV_PARENT_KEY, &parent)) {
+            luma_runtime_clear_error(vm->runtime);
+            break;
+        }
+        current = parent;
+    }
+    luma_runtime_set_error(vm->runtime, "assignment target is not defined in lexical environment");
+    return false;
+}
+
 static unsigned long long *active_loop_counts(LumaVM *vm) {
     return vm->frame_count ? vm->frames[vm->frame_count - 1].loop_counts : vm->loop_counts;
 }
@@ -144,13 +185,17 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
         case LUMA_OP_STORE_LOCAL:
             if (!vm->frame_count) return vm_error(vm, in->line, "local operation outside a function");
             if (!pop(vm, &a, in->line)) return 70;
-            if (!luma_object_set(vm->runtime, *active_locals(vm), in->text, a))
+            if (in->opcode == LUMA_OP_DEFINE_LOCAL) {
+                if (!luma_object_set(vm->runtime, *active_locals(vm), in->text, a))
+                    return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            } else if (!environment_assign(vm, *active_locals(vm), in->text, a)) {
                 return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            }
             return 0;
         case LUMA_OP_LOAD_LOCAL:
             if (!vm->frame_count) return vm_error(vm, in->line, "local load outside a function");
-            if (!luma_object_get(vm->runtime, *active_locals(vm), in->text, &a))
-                return vm_error(vm, in->line, "undefined local variable in native VM");
+            if (!environment_get(vm, *active_locals(vm), in->text, &a))
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
             return push(vm, a, in->line) ? 0 : 70;
         case LUMA_OP_POP:
             return pop(vm, &a, in->line) ? 0 : 70;
@@ -296,6 +341,31 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
                 return vm_error(vm, in->line, "invalid call stack layout");
             size_t callee_index = vm->stack_size - argc - 1;
             LumaValue callee = vm->stack[callee_index];
+            if (callee.type == LUMA_FUNCTION) {
+                size_t entry = 0, arity = 0;
+                LumaValue closure = luma_nil();
+                if (!luma_function_info(callee, &entry, &arity, &closure) ||
+                    entry >= count || argc != arity)
+                    return vm_error(vm, in->line, "invalid function value or argument count");
+                if (vm->frame_count >= LUMA_VM_MAX_FRAMES)
+                    return vm_error(vm, in->line, "maximum native function call depth exceeded");
+                LumaVMFrame *frame = &vm->frames[vm->frame_count];
+                memset(frame, 0, sizeof(*frame));
+                frame->return_ip = *ip + 1;
+                frame->args_base = callee_index;
+                frame->argc = argc;
+                frame->locals = luma_object(vm->runtime);
+                if (frame->locals.type != LUMA_OBJECT ||
+                    !luma_object_set(vm->runtime, frame->locals, LUMA_ENV_PARENT_KEY, closure) ||
+                    !luma_root_push(vm->runtime, &frame->locals))
+                    return vm_error(vm, in->line, "unable to allocate or root function environment");
+                if (argc) memmove(&vm->stack[callee_index], &vm->stack[callee_index + 1],
+                                  argc * sizeof(LumaValue));
+                vm->stack[--vm->stack_size] = luma_nil();
+                vm->frame_count++;
+                *ip = entry;
+                return 2;
+            }
             LumaValue call_result = luma_nil();
             if (!luma_call(vm->runtime, callee, argc ? &vm->stack[callee_index + 1] : NULL,
                            argc, &call_result))
@@ -304,6 +374,17 @@ static int execute_one(LumaVM *vm, const LumaInstruction *code,
                 vm->stack[i] = luma_nil();
             vm->stack_size = callee_index;
             return push(vm, call_result, in->line) ? 0 : 70;
+        }
+        case LUMA_OP_MAKE_FUNCTION: {
+            if (in->operand < 0 || (size_t)in->operand >= count ||
+                !isfinite(in->number) || in->number < 0 ||
+                floor(in->number) != in->number)
+                return vm_error(vm, in->line, "invalid function entry or arity");
+            result = luma_function_new(vm->runtime, (size_t)in->operand,
+                                       (size_t)in->number, *active_locals(vm));
+            if (result.type != LUMA_FUNCTION)
+                return vm_error(vm, in->line, luma_runtime_error(vm->runtime));
+            return push(vm, result, in->line) ? 0 : 70;
         }
         case LUMA_OP_CALL_USER: {
             if (in->operand < 0 || (size_t)in->operand >= count)
