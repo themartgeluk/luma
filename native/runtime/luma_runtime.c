@@ -296,10 +296,170 @@ void luma_runtime_set_error(LumaRuntime *rt,const char *message) {
     if(!rt) return;
     snprintf(rt->error,sizeof(rt->error),"%s",message ? message : "runtime error");
 }
+bool luma_runtime_has_capability(const LumaRuntime *rt,const char *capability) {
+    if (!rt || !capability) return false;
+    for (size_t i=0;i<rt->capability_count;i++)
+        if (strcmp(rt->capabilities[i],capability)==0) return true;
+    return false;
+}
+
+bool luma_runtime_grant_capability(LumaRuntime *rt,const char *capability) {
+    if (!rt || !valid_capability(capability)) {
+        luma_runtime_set_error(rt,"invalid capability identifier");
+        return false;
+    }
+    if (luma_runtime_has_capability(rt,capability)) return true;
+    if (!reserve((void **)&rt->capabilities,&rt->capability_capacity,
+                 rt->capability_count+1,sizeof(char *))) {
+        luma_runtime_set_error(rt,"out of memory granting capability");
+        return false;
+    }
+    char *copy=copy_text(capability);
+    if (!copy) { luma_runtime_set_error(rt,"out of memory copying capability"); return false; }
+    rt->capabilities[rt->capability_count++]=copy;
+    return true;
+}
+
+bool luma_runtime_revoke_capability(LumaRuntime *rt,const char *capability) {
+    if (!rt || !capability) return false;
+    for (size_t i=0;i<rt->capability_count;i++) {
+        if (strcmp(rt->capabilities[i],capability)==0) {
+            free(rt->capabilities[i]);
+            rt->capabilities[i]=rt->capabilities[--rt->capability_count];
+            return true;
+        }
+    }
+    return false;
+}
+
+LumaValue luma_runtime_plugins(LumaRuntime *rt) {
+    return rt ? rt->plugins : luma_nil();
+}
+
+bool luma_plugin_register_function(LumaRuntime *rt,const char *plugin_id,const char *name,
+                                   LumaNativeFn callback,size_t minimum,size_t maximum,
+                                   const char *capability) {
+    if (!rt || rt->plugins_sealed) {
+        luma_runtime_set_error(rt,"plugin registry is sealed");
+        return false;
+    }
+    if (!valid_identifier(plugin_id,true) || !valid_identifier(name,false) ||
+        !callback || maximum<minimum) {
+        luma_runtime_set_error(rt,"invalid plugin function registration");
+        return false;
+    }
+    if (capability && (!valid_capability(capability) ||
+                       !luma_runtime_has_capability(rt,capability))) {
+        luma_runtime_set_error(rt,"plugin capability has not been granted");
+        return false;
+    }
+
+    LumaValue namespace_value=luma_nil();
+    bool namespace_exists=false;
+    LumaObject *root=rt->plugins.as.object;
+    if (root->as.map.capacity) {
+        size_t slot=hash_key(plugin_id)&(root->as.map.capacity-1),start=slot;
+        while (root->as.map.entries[slot].occupied) {
+            if (strcmp(root->as.map.entries[slot].key,plugin_id)==0) {
+                namespace_value=root->as.map.entries[slot].value;
+                namespace_exists=true;
+                break;
+            }
+            slot=(slot+1)&(root->as.map.capacity-1);
+            if (slot==start) break;
+        }
+    }
+    if (!namespace_exists) {
+        namespace_value=luma_object(rt);
+        if (namespace_value.type!=LUMA_OBJECT) return false;
+        if (!luma_object_set(rt,rt->plugins,plugin_id,namespace_value)) return false;
+    }
+    if (namespace_value.type!=LUMA_OBJECT || !valid_object(rt,namespace_value,OBJ_MAP)) {
+        luma_runtime_set_error(rt,"plugin namespace is invalid");
+        return false;
+    }
+    LumaObject *space=namespace_value.as.object;
+    if (space->frozen) { luma_runtime_set_error(rt,"plugin namespace is sealed"); return false; }
+    if (space->as.map.capacity) {
+        size_t slot=hash_key(name)&(space->as.map.capacity-1),start=slot;
+        while (space->as.map.entries[slot].occupied) {
+            if (strcmp(space->as.map.entries[slot].key,name)==0) {
+                luma_runtime_set_error(rt,"plugin function is already registered");
+                return false;
+            }
+            slot=(slot+1)&(space->as.map.capacity-1);
+            if (slot==start) break;
+        }
+    }
+
+    LumaPluginFunction *binding=(LumaPluginFunction *)calloc(1,sizeof(*binding));
+    if (!binding) { luma_runtime_set_error(rt,"out of memory registering plugin function"); return false; }
+    binding->plugin_id=copy_text(plugin_id);
+    binding->name=copy_text(name);
+    binding->capability=capability ? copy_text(capability) : NULL;
+    binding->callback=callback;
+    binding->minimum=minimum;
+    binding->maximum=maximum;
+    binding->has_maximum=true;
+    if (!binding->plugin_id || !binding->name || (capability && !binding->capability)) {
+        free(binding->plugin_id); free(binding->name); free(binding->capability); free(binding);
+        luma_runtime_set_error(rt,"out of memory copying plugin function metadata");
+        return false;
+    }
+    LumaValue function={.type=LUMA_PLUGIN_FUNCTION,.as.plugin_function=binding};
+    if (!luma_object_set(rt,namespace_value,name,function)) {
+        free(binding->plugin_id); free(binding->name); free(binding->capability); free(binding);
+        return false;
+    }
+    binding->next=rt->plugin_functions;
+    rt->plugin_functions=binding;
+    return true;
+}
+
+bool luma_runtime_seal_plugins(LumaRuntime *rt) {
+    if (!rt) return false;
+    if (rt->plugins_sealed) return true;
+    LumaObject *root=rt->plugins.as.object;
+    if (!root || root->kind!=OBJ_MAP) {
+        luma_runtime_set_error(rt,"plugin registry is invalid");
+        return false;
+    }
+    for (size_t i=0;i<root->as.map.capacity;i++) {
+        MapEntry *entry=&root->as.map.entries[i];
+        if (!entry->occupied) continue;
+        if (entry->value.type!=LUMA_OBJECT || !valid_object(rt,entry->value,OBJ_MAP)) return false;
+        entry->value.as.object->frozen=true;
+    }
+    root->frozen=true;
+    rt->plugins_sealed=true;
+    return true;
+}
+
+LumaPluginAPI luma_plugin_api(LumaRuntime *rt) {
+    LumaPluginAPI api;
+    memset(&api,0,sizeof(api));
+    api.api_version=LUMA_PLUGIN_API_VERSION;
+    api.struct_size=(uint32_t)sizeof(api);
+    api.runtime=rt;
+    api.register_function=luma_plugin_register_function;
+    api.has_capability=luma_runtime_has_capability;
+    api.set_error=luma_runtime_set_error;
+    return api;
+}
+
 void luma_runtime_free(LumaRuntime *rt) {
     if(!rt) return;
     rt->root_count=0; luma_runtime_collect(rt);
-    free(rt->roots); free(rt);
+    free(rt->roots);
+    for (size_t i=0;i<rt->capability_count;i++) free(rt->capabilities[i]);
+    free(rt->capabilities);
+    LumaPluginFunction *binding=rt->plugin_functions;
+    while (binding) {
+        LumaPluginFunction *next=binding->next;
+        free(binding->plugin_id); free(binding->name); free(binding->capability); free(binding);
+        binding=next;
+    }
+    free(rt);
 }
 
 bool luma_truthy(LumaValue v) {
