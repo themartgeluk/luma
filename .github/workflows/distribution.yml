@@ -204,13 +204,25 @@ jobs:
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
           $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
-          $innoLog = "$env:RUNNER_TEMP\luma-inno-setup.log"
-          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$innoLog" /TASKS=path,associate
-          if ($LASTEXITCODE -ne 0) { if (Test-Path $innoLog) { Get-Content $innoLog }; throw "Inno Setup installation failed." }
+          $setupArgs = @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
+            "/DIR=$innoInstall", "/TASKS=path,associate", "/LOG"
+          )
+          $setupProcess = Start-Process -FilePath $innoInstaller.FullName -ArgumentList $setupArgs -Wait -PassThru
+          Write-Host "Inno Setup process exit code: $($setupProcess.ExitCode)"
+          $setupLogs = @(Get-ChildItem $env:TEMP -Filter "Setup Log *.txt" -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending)
+          if ($setupLogs.Count -gt 0) {
+            $innoLog = $setupLogs[0].FullName
+            Write-Host "Inno Setup log: $innoLog"
+            Get-Content $innoLog
+          }
+          else {
+            Write-Warning "No Inno Setup log was created in $env:TEMP."
+          }
+          if ($setupProcess.ExitCode -ne 0) { throw "Inno Setup installation failed with exit code $($setupProcess.ExitCode)." }
           if (-not (Test-Path "$innoInstall\luma.exe")) {
-            if (Test-Path $innoLog) { Get-Content $innoLog }
-            else { Write-Warning "Inno Setup did not produce the requested log file: $innoLog" }
-            Write-Host "Default install directory: $innoInstall"
+            Write-Host "Expected install directory: $innoInstall"
             if (Test-Path $innoInstall) { Get-ChildItem $innoInstall -Force | Format-List }
             throw "Inno Setup did not install LUMA."
           }
