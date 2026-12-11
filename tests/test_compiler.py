@@ -470,4 +470,13 @@ say length("héllo")
         self.assertEqual(result.stdout,"".join(str(value)+"\n" for value in interpreted))
         self.assertEqual(result.stdout,"list\n3\n3\n42\n5\n")
 
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_builtin_example_builds_and_runs(self):
+        example = Path(__file__).resolve().parents[1] / "examples" / "native-builtins.luma"
+        source = example.read_text(encoding="utf-8")
+        exe = self.compile_text(source)
+        result = subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"list\\n3\\n3\\n42\\n5\\n")
+
 if __name__=="__main__":unittest.main()
