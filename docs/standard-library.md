@@ -1,6 +1,8 @@
 # Standard library
 
-The standard library is built into the runtime and requires no installation.
+The Python interpreter provides the `std.*` modules below without installation. These modules are currently interpreter-only: the native standalone backend does not yet compile module imports or execute these Python-defined module implementations.
+
+The native VM has a separate, deliberately smaller core builtin layer: `type`, `length`, `number`, `range`, `clock`, and `input`. Its exact supported behavior and limits are documented in [the native backend guide](compiler/native-backend.md). Do not assume that a `std.*` module or every interpreter builtin is available in native executables.
 
 - `std.math`: abs, round, floor, ceil, sqrt, power, min, max, clamp, sin, cos, tan, log, PI, E.
 - `std.strings`: uppercase, lowercase, trim, split, join, replace, contains, starts_with, ends_with, substring.
