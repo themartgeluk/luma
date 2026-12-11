@@ -61,7 +61,7 @@ class LanguageTests(unittest.TestCase):
         with self.assertRaises(ParseError):
             compile_source("let = 3", "bad.luma")
         runtime = RuntimeLumaError("example", filename="sample.luma", line=2, column=3,
-                                   source="one\\ntwo", suggestion="check the value")
+                                   source="one\ntwo", suggestion="check the value")
         self.assertEqual(runtime.code, "LUMA3001")
         self.assertIn("suggestion: check the value", str(runtime))
         self.assertIsInstance(runtime, LumaError)
@@ -72,13 +72,13 @@ class LanguageTests(unittest.TestCase):
         with self.assertRaises(RuntimeLumaError):self.run_luma('say 2 + "x"')
         with self.assertRaises(RuntimeLumaError):self.run_luma('say 1/0')
     def test_loop_guard_and_invalid_break(self):
-        with self.assertRaises(RuntimeLumaError):self.run_luma('while true\\n say "x"\\nend')
+        with self.assertRaises(RuntimeLumaError):self.run_luma('while true\n say "x"\nend')
         with self.assertRaises(RuntimeLumaError):self.run_luma('break')
-        with self.assertRaises(RuntimeLumaError):self.run_luma('function f()\\n break\\nend\\nrepeat 1 times\\n f()\\nend')
+        with self.assertRaises(RuntimeLumaError):self.run_luma('function f()\n break\nend\nrepeat 1 times\n f()\nend')
     def test_nested_function_and_function_call_errors(self):
-        self.assertEqual(self.run_luma('function outer(x)\\n function inner(y)\\n  return x+y\\n end\\n return inner(4)\\nend\\nsay outer(3)'),["7"])
-        with self.assertRaises(RuntimeLumaError):self.run_luma('let x=2\\nsay x()')
-        with self.assertRaises(RuntimeLumaError):self.run_luma('function f(a)\\n return a\\nend\\nsay f()')
+        self.assertEqual(self.run_luma('function outer(x)\n function inner(y)\n  return x+y\n end\n return inner(4)\nend\nsay outer(3)'),["7"])
+        with self.assertRaises(RuntimeLumaError):self.run_luma('let x=2\nsay x()')
+        with self.assertRaises(RuntimeLumaError):self.run_luma('function f(a)\n return a\nend\nsay f()')
 
     def test_function_values_can_be_assigned_passed_and_returned(self):
         source = """function triple(value)
