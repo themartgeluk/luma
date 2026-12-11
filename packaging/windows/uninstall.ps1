@@ -1,4 +1,4 @@
-param([switch]$Confirmed)
+param([switch]$Confirmed, [switch]$KeepInstallDirectory)
 if (-not $Confirmed) {
     $answer = Read-Host "Type UNINSTALL LUMA to remove this application directory"
     if ($answer -cne "UNINSTALL LUMA") { Write-Host "Uninstall cancelled."; exit 1 }
@@ -36,6 +36,11 @@ if ($state -and $state.associationOwned) {
             }
         }
     }
+}
+
+if ($KeepInstallDirectory) {
+    Write-Host "LUMA installer-owned PATH and file association settings have been reverted."
+    exit 0
 }
 
 # The running PowerShell process cannot remove its own installation directory.
