@@ -26,4 +26,4 @@ Installer staging verifies local package hashes, refuses unrelated destination d
 
 ## Release policy
 
-The packaging workflow creates platform-specific archives and checksum files, tests installation in isolated temporary directories, and uploads CI artifacts. A GitHub Release is published only for an explicitly pushed version tag and only after every platform package job succeeds. No stable release is created by a branch or pull-request build.
+The packaging workflow creates platform-specific archives and checksum files, tests installation in isolated temporary directories, and uploads CI artifacts. A tagged GitHub Release also includes an unsigned `luma-release.json` inventory after the release job rechecks every archive against its SHA-256 sidecar. A GitHub Release is published only for an explicitly pushed version tag and only after every platform package job succeeds. No stable release is created by a branch or pull-request build.
