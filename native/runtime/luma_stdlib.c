@@ -84,7 +84,7 @@ static LumaValue builtin_number(LumaRuntime *runtime,
 
     const char *text = luma_string_data(args[0]);
     size_t byte_length = luma_string_byte_length(args[0]);
-    if (!text || memchr(text, '\\0', byte_length) != NULL)
+    if (!text || memchr(text, '\0', byte_length) != NULL)
         return builtin_error(runtime, "Cannot convert string to a number");
     char *end = NULL;
     errno = 0;
