@@ -11,6 +11,7 @@ extern "C" {
 
 #define LUMA_RUNTIME_ABI_VERSION 2u
 #define LUMA_PLUGIN_API_VERSION 1u
+#define LUMA_PLUGIN_ARITY_UNBOUNDED SIZE_MAX
 #define LUMA_RUNTIME_VERSION "0.1.0"
 
 typedef struct LumaRuntime LumaRuntime;
