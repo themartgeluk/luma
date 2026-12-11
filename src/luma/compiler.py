@@ -1,6 +1,7 @@
 """Native LUMA compiler: shared frontend -> IR -> native VM bytecode -> C11 host executable."""
 from __future__ import annotations
 
+import sys
 import json
 import os
 import re
