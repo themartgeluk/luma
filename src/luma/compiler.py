@@ -25,6 +25,12 @@ class CBackend:
         "PUSH_BOOL": "LUMA_OP_PUSH_BOOL",
         "PUSH_NUMBER": "LUMA_OP_PUSH_NUMBER",
         "PUSH_STRING": "LUMA_OP_PUSH_STRING",
+        "NEW_LIST": "LUMA_OP_NEW_LIST",
+        "LIST_APPEND": "LUMA_OP_LIST_APPEND",
+        "NEW_OBJECT": "LUMA_OP_NEW_OBJECT",
+        "SET_PROPERTY": "LUMA_OP_SET_PROPERTY",
+        "GET_INDEX": "LUMA_OP_GET_INDEX",
+        "SET_INDEX": "LUMA_OP_SET_INDEX",
         "DEFINE": "LUMA_OP_DEFINE",
         "LOAD": "LUMA_OP_LOAD",
         "STORE": "LUMA_OP_STORE",
@@ -186,6 +192,23 @@ class CBackend:
                 self.fail(node, "unsupported binary operator")
             self.emit(op, node)
             return
+        if node.op == "list":
+            self.emit("NEW_LIST", node)
+            for item in node.children:
+                self.expression(item)
+                self.emit("LIST_APPEND", item)
+            return
+        if node.op == "object":
+            self.emit("NEW_OBJECT", node)
+            for key, value in zip(node.args, node.children):
+                self.expression(value)
+                self.emit("SET_PROPERTY", value, text=key)
+            return
+        if node.op == "index":
+            self.expression(node.children[0])
+            self.expression(node.children[1])
+            self.emit("GET_INDEX", node)
+            return
         if node.op == "property":
             self.expression(node.children[0])
             self.emit("GET_PROPERTY", node, text=node.args[0])
@@ -227,8 +250,24 @@ class CBackend:
             return
         if node.op == "assign":
             target = node.children[0]
+            if target.op == "property":
+                if node.args[0] != "EQUAL":
+                    self.fail(node, "compound assignment to properties is not supported by the native VM")
+                self.expression(target.children[0])
+                self.expression(node.children[1])
+                self.emit("SET_PROPERTY", node, text=target.args[0])
+                self.emit("POP", node)
+                return
+            if target.op == "index":
+                if node.args[0] != "EQUAL":
+                    self.fail(node, "compound assignment to indexes is not supported by the native VM")
+                self.expression(target.children[0])
+                self.expression(target.children[1])
+                self.expression(node.children[1])
+                self.emit("SET_INDEX", node)
+                return
             if target.op != "load":
-                self.fail(node, "native VM currently supports assignment to variables only")
+                self.fail(node, "unsupported native VM assignment target")
             scope, name = self.lookup(target.args[0], node)
             store_op = "STORE_LOCAL" if scope == "local" else "STORE"
             load_op = "LOAD_LOCAL" if scope == "local" else "LOAD"
