@@ -88,6 +88,7 @@ jobs:
           printf 'say "portable hello"\n' > "$RUNNER_TEMP/hello.luma"
           test "$("$EXE" "$RUNNER_TEMP/hello.luma")" = "portable hello"
           "$EXE" setup --check
+          "$GITHUB_WORKSPACE/dist/package/luma/lpm" --help
           "$EXE" build examples/native-builtins.luma --release -o "$RUNNER_TEMP/native-builtins"
           test "$("$RUNNER_TEMP/native-builtins")" = "$(printf 'list\n3\n3\n42\n5')"
       - name: Test portable executable and native compiler (Windows)
@@ -99,6 +100,7 @@ jobs:
           $output = & $exe "$env:RUNNER_TEMP\hello.luma"
           if ($output -ne "portable hello") { throw "Portable interpreter smoke test failed." }
           & $exe setup --check
+          & "$env:GITHUB_WORKSPACE\dist\package\luma\lpm.cmd" --help
           & $exe build examples/native-builtins.luma --release -o "$env:RUNNER_TEMP\native-builtins.exe"
           if ($LASTEXITCODE -ne 0) { throw "Native build failed." }
           $nativeOutput = & "$env:RUNNER_TEMP\native-builtins.exe"
