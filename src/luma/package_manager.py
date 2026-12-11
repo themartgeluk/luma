@@ -585,30 +585,38 @@ class PackageManager:
         if not self.store.is_dir():
             self.output("No installed plugins.")
             return found
+        store_root=self.store.resolve()
         for package_dir in sorted(self.store.iterdir(),key=lambda p:p.name):
-            if not package_dir.is_dir() or not NAME_RE.fullmatch(package_dir.name):
+            if package_dir.is_symlink() or not package_dir.is_dir() or not NAME_RE.fullmatch(package_dir.name):
                 continue
             for version_dir in sorted(package_dir.iterdir(),key=lambda p:p.name):
-                if not version_dir.is_dir():
+                if version_dir.is_symlink() or not version_dir.is_dir():
                     continue
                 manifest_path=version_dir/"luma.toml"
-                if not manifest_path.is_file():
+                if manifest_path.is_symlink() or not manifest_path.is_file():
                     continue
                 try:
+                    if not version_dir.resolve().is_relative_to(store_root):
+                        raise LPMError("Installed package directory escapes the package store")
                     data=read_toml(manifest_path)
                     name,version=validate_manifest(data,package=True)
                     if name != package_dir.name or version != version_dir.name:
                         raise LPMError("Installed package directory does not match manifest identity")
+                    package_entry=safe_relative(data.get("project",{}).get("entry-point","src/main.luma"))
+                    package_entry_path=version_dir/Path(*package_entry.parts)
+                    if package_entry_path.is_symlink() or not package_entry_path.is_file():
+                        raise LPMError(f"Package entry point is missing or unsafe: {package_entry}")
                     plugin=data.get("plugin")
                     if not plugin:
                         continue
                     entry=safe_relative(plugin["entry-point"])
                     entry_path=version_dir/Path(*entry.parts)
-                    if not entry_path.is_file():
-                        raise LPMError(f"Plugin entry point is missing: {entry}")
+                    if entry_path.is_symlink() or not entry_path.is_file():
+                        raise LPMError(f"Plugin entry point is missing or unsafe: {entry}")
                     found.append({
                         "name":name,
                         "version":version,
+                        "api_version":plugin["api-version"],
                         "kind":plugin["kind"],
                         "entry_point":entry.as_posix(),
                         "permissions":list(plugin.get("permissions",[])),
