@@ -14,6 +14,8 @@ The standalone native backend uses the shared C11 heap runtime in `native/runtim
 
 ## Public API boundaries
 
+Allocation helpers check object-size, list/map-capacity, root-count and native-call argument arithmetic before allocating. Managed string APIs expose both UTF-8 code-point length and byte length; numeric conversion rejects embedded NUL bytes rather than accepting a parsed prefix. GC threshold growth saturates instead of overflowing. Regression tests exercise oversized string requests, oversized native-call argument counts and embedded-NUL numeric strings.
+
 The VM must not inspect `LumaRuntime` or `LumaObject` private layouts. It uses the public runtime API in `luma_runtime.h`. Native standard-library callbacks are in `luma_stdlib.c` and use the public value/list/object/string/root APIs plus the `LumaNativeFn` callback contract.
 
 The Phase 13 ABI v1 runtime branch is separate historical work. The Phase 22/23 chain uses ABI v2, which adds plugin-function and managed LUMA function values. ABI v1 and ABI v2 are not declared binary-compatible; embedding hosts must compile against the matching headers and runtime.
