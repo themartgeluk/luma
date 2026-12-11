@@ -12,7 +12,12 @@ Extract the archive and run:
 sh install.sh
 ```
 
-The default destination is ~/.local/opt/luma and the command symlink is ~/.local/bin/luma. The installer does not edit shell profile files. If necessary, add:
+The default destination is ~/.local/opt/luma and the command symlinks are ~/.local/bin/luma and ~/.local/bin/lpm. The installer does not edit shell profile files. You can override both directories for a custom or isolated install:
+```sh
+LUMA_INSTALL_DIR="$HOME/apps/luma" LUMA_BIN_DIR="$HOME/.local/bin" sh install.sh
+```
+
+Use `sh install.sh --help` for installer usage or `sh install.sh --yes` to skip the confirmation prompt. Unknown options and extra arguments are rejected. If necessary, add:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
