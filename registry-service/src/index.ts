@@ -37,7 +37,7 @@ function validPluginMetadata(value: unknown): boolean {
   if (!["runtime", "compiler", "ide", "tooling", "native"].includes(String(plugin.kind))) return false;
   if (typeof plugin["entry-point"] !== "string") return false;
   const entry = plugin["entry-point"];
-  if (!entry || entry.startsWith("/") || entry.includes("\\\\") ||
+  if (!entry || entry.startsWith("/") || entry.includes("\\") ||
       entry.split("/").some(part => !part || part === "." || part === "..") ||
       entry.split("/")[0].includes(":")) return false;
   if (plugin["requires-luma"] !== undefined) {
