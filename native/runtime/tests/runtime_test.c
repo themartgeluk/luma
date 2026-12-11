@@ -123,6 +123,26 @@ int main(void) {
     luma_runtime_collect(rt);
     assert(luma_runtime_object_count(rt)==2); /* persistent plugin root + namespace */
     assert(luma_runtime_heap_bytes(rt)>0);
+
+    /* Function objects retain lexical environments through GC and release them
+       when the last function reference disappears. */
+    LumaValue closure=luma_object(rt),function_value=luma_nil(),captured=luma_nil();
+    assert(closure.type==LUMA_OBJECT);
+    assert(luma_object_set(rt,closure,"captured",luma_number(42)));
+    function_value=luma_function_new(rt,17,1,closure);
+    assert(function_value.type==LUMA_FUNCTION);
+    assert(strcmp(luma_type_name(function_value),"function")==0);
+    assert(luma_root_push(rt,&function_value));
+    luma_runtime_collect(rt);
+    size_t entry=0,arity=0;
+    assert(luma_function_info(function_value,&entry,&arity,&captured));
+    assert(entry==17 && arity==1 && captured.type==LUMA_OBJECT);
+    assert(luma_object_get(rt,captured,"captured",&item));
+    assert(item.type==LUMA_NUMBER && item.as.number==42);
+    assert(!luma_function_info(add,NULL,NULL,NULL));
+    luma_root_pop(rt,1);
+    luma_runtime_collect(rt);
+    assert(luma_runtime_object_count(rt)==2);
     luma_runtime_free(rt);
     puts("native runtime tests passed");
     return 0;
