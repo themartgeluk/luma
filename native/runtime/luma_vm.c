@@ -192,6 +192,162 @@ static bool verify_function_entry(const LumaInstruction *instructions,
            instructions[cursor].opcode == LUMA_OP_ENTER_FUNCTION;
 }
 
+static bool verifier_stack_effect(const LumaInstruction *in,
+                                  size_t *required, int *delta) {
+    *required = 0;
+    *delta = 0;
+    switch (in->opcode) {
+        case LUMA_OP_PUSH_NIL: case LUMA_OP_PUSH_BOOL: case LUMA_OP_PUSH_NUMBER:
+        case LUMA_OP_PUSH_STRING: case LUMA_OP_LOAD: case LUMA_OP_LOAD_LOCAL:
+        case LUMA_OP_NEW_LIST: case LUMA_OP_NEW_OBJECT: case LUMA_OP_MAKE_FUNCTION:
+        case LUMA_OP_REPEAT_TEST:
+            *delta = 1; return true;
+        case LUMA_OP_DEFINE: case LUMA_OP_STORE: case LUMA_OP_POP:
+        case LUMA_OP_PRINT: case LUMA_OP_DEFINE_LOCAL: case LUMA_OP_STORE_LOCAL:
+        case LUMA_OP_REPEAT_INIT:
+            *required = 1; *delta = -1; return true;
+        case LUMA_OP_NEGATE: case LUMA_OP_NOT: case LUMA_OP_TO_BOOL:
+            *required = 1; return true;
+        case LUMA_OP_ADD: case LUMA_OP_SUBTRACT: case LUMA_OP_MULTIPLY:
+        case LUMA_OP_DIVIDE: case LUMA_OP_REMAINDER: case LUMA_OP_POWER:
+        case LUMA_OP_EQUAL: case LUMA_OP_NOT_EQUAL: case LUMA_OP_LESS:
+        case LUMA_OP_LESS_EQUAL: case LUMA_OP_GREATER: case LUMA_OP_GREATER_EQUAL:
+        case LUMA_OP_AND: case LUMA_OP_OR: case LUMA_OP_GET_INDEX:
+            *required = 2; *delta = -1; return true;
+        case LUMA_OP_GET_PROPERTY:
+            *required = 1; return true;
+        case LUMA_OP_LIST_APPEND: case LUMA_OP_SET_PROPERTY:
+            *required = 2; *delta = -1; return true;
+        case LUMA_OP_SET_INDEX:
+            *required = 3; *delta = -3; return true;
+        case LUMA_OP_CALL:
+            *required = (size_t)in->operand + 1;
+            *delta = -in->operand; return true;
+        case LUMA_OP_CALL_USER: {
+            size_t argc = (size_t)in->number;
+            *required = argc;
+            *delta = 1 - (int)argc;
+            return true;
+        }
+        case LUMA_OP_JUMP_IF_FALSE:
+            *required = 1; *delta = -1; return true;
+        case LUMA_OP_RETURN:
+            if (in->operand) { *required = 1; *delta = -1; }
+            return true;
+        case LUMA_OP_HALT: case LUMA_OP_JUMP: case LUMA_OP_CHECK_ARITY:
+        case LUMA_OP_BIND_ARG: case LUMA_OP_ENTER_FUNCTION:
+        case LUMA_OP_LOOP_RESET: case LUMA_OP_LOOP_GUARD:
+        case LUMA_OP_REPEAT_DECREMENT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool verifier_enqueue(size_t target, size_t depth, size_t count,
+                             int *depths, size_t *queue, size_t *tail,
+                             char *error_buffer, size_t error_buffer_size) {
+    if (target >= count) {
+        verify_error(error_buffer, error_buffer_size, target,
+                     "reachable control flow falls outside bytecode");
+        return false;
+    }
+    if (depths[target] >= 0) {
+        if ((size_t)depths[target] != depth) {
+            verify_error(error_buffer, error_buffer_size, target,
+                         "inconsistent operand stack depth at control-flow merge");
+            return false;
+        }
+        return true;
+    }
+    if (depth > LUMA_VM_MAX_STACK) {
+        verify_error(error_buffer, error_buffer_size, target,
+                     "verified operand stack exceeds VM limit");
+        return false;
+    }
+    depths[target] = (int)depth;
+    queue[(*tail)++] = target;
+    return true;
+}
+
+/* Analyze the main body and every declared function body independently.
+ * Calls are modeled as consuming callee+arguments and producing one result.
+ * This proves stack safety for reachable control-flow paths, not value types. */
+static int verify_stack_flow(const LumaInstruction *instructions, size_t count,
+                             char *error_buffer, size_t error_buffer_size) {
+    int *depths = (int *)malloc(count * sizeof(int));
+    size_t *queue = (size_t *)malloc(count * sizeof(size_t));
+    if (!depths || !queue) {
+        free(depths); free(queue);
+        return verify_error(error_buffer, error_buffer_size, 0,
+                            "unable to allocate verifier workspace");
+    }
+    for (size_t i = 0; i < count; i++) depths[i] = -1;
+    size_t head = 0, tail = 0;
+    if (!verifier_enqueue(0, 0, count, depths, queue, &tail,
+                          error_buffer, error_buffer_size)) {
+        free(depths); free(queue); return 70;
+    }
+    /* Function prologues are entered by CALL, then ENTER_FUNCTION clears args. */
+    for (size_t i = 0; i < count; i++) {
+        if (instructions[i].opcode != LUMA_OP_MAKE_FUNCTION &&
+            instructions[i].opcode != LUMA_OP_CALL_USER) continue;
+        size_t entry = (size_t)instructions[i].operand;
+        size_t arity = instructions[i].opcode == LUMA_OP_MAKE_FUNCTION
+            ? (size_t)instructions[i].number : (size_t)instructions[i].number;
+        size_t body = entry + 1 + arity + 1;
+        if (body < count &&
+            !verifier_enqueue(body, 0, count, depths, queue, &tail,
+                              error_buffer, error_buffer_size)) {
+            free(depths); free(queue); return 70;
+        }
+    }
+
+    while (head < tail) {
+        size_t ip = queue[head++];
+        const LumaInstruction *in = &instructions[ip];
+        size_t required = 0;
+        int delta = 0;
+        if (!verifier_stack_effect(in, &required, &delta)) {
+            verify_error(error_buffer, error_buffer_size, ip,
+                         "opcode has no verifier stack contract");
+            free(depths); free(queue); return 70;
+        }
+        size_t before = (size_t)depths[ip];
+        if (before < required) {
+            verify_error(error_buffer, error_buffer_size, ip,
+                         "operand stack underflow on reachable path");
+            free(depths); free(queue); return 70;
+        }
+        size_t after = delta < 0 ? before - (size_t)(-delta)
+                                : before + (size_t)delta;
+        if (after > LUMA_VM_MAX_STACK) {
+            verify_error(error_buffer, error_buffer_size, ip,
+                         "verified operand stack exceeds VM limit");
+            free(depths); free(queue); return 70;
+        }
+        if (in->opcode == LUMA_OP_HALT || in->opcode == LUMA_OP_RETURN) continue;
+        if (in->opcode == LUMA_OP_JUMP) {
+            if (!verifier_enqueue((size_t)in->operand, after, count, depths,
+                                  queue, &tail, error_buffer, error_buffer_size)) {
+                free(depths); free(queue); return 70;
+            }
+            continue;
+        }
+        if (in->opcode == LUMA_OP_JUMP_IF_FALSE &&
+            !verifier_enqueue((size_t)in->operand, after, count, depths,
+                              queue, &tail, error_buffer, error_buffer_size)) {
+            free(depths); free(queue); return 70;
+        }
+        if (!verifier_enqueue(ip + 1, after, count, depths, queue, &tail,
+                              error_buffer, error_buffer_size)) {
+            free(depths); free(queue); return 70;
+        }
+    }
+    free(depths); free(queue);
+    return 0;
+}
+
 int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count,
                    char *error_buffer, size_t error_buffer_size) {
     if (error_buffer && error_buffer_size) error_buffer[0] = '\0';
@@ -252,6 +408,8 @@ int luma_vm_verify(const LumaInstruction *instructions, size_t instruction_count
     if (!has_halt)
         return verify_error(error_buffer, error_buffer_size, instruction_count - 1,
                             "instruction stream has no halt instruction");
+    if (verify_stack_flow(instructions, instruction_count,
+                          error_buffer, error_buffer_size) != 0) return 70;
     return 0;
 }
 
