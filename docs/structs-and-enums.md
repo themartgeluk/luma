@@ -39,12 +39,12 @@ Qualified enum values compare by enum name and variant. Unknown variants are rej
 
 ## Current limitations
 
-- No methods, constructors with custom logic, visibility modifiers or inheritance.
+- No custom constructor bodies, visibility modifiers or inheritance. Struct methods with implicit `self`, typed parameters, defaults and return annotations are supported by the interpreter.
 - No associated data/payload variants.
 - No generic structs.
 - No destructuring or serialization contract.
 - Struct/enum declarations are rejected by the native compiler with an explicit diagnostic.
-- Interfaces and trait implementations are not available yet.
+- Explicit interfaces and struct conformance checks are supported by the interpreter; there is no runtime interface object or dynamic dispatch.
 
 
 ## Struct methods
