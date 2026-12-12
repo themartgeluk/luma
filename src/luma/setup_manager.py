@@ -528,7 +528,19 @@ def _schedule_macos_activation(package_root: Path, install_root: Path, workspace
     if not installer.is_file():
         raise ValueError("verified update package is missing install.sh")
     bin_record = install_root / "share" / "luma" / "bin-directory.txt"
-    bin_directory = bin_record.read_text(encoding="utf-8").strip() if bin_record.is_file() else str(Path.home() / ".local" / "bin")
+    if not bin_record.is_file():
+        raise ValueError("the existing installation has no executable-link ownership record; use the manual installer")
+    bin_directory = bin_record.read_text(encoding="utf-8").strip()
+    if not bin_directory or not Path(bin_directory).is_absolute():
+        raise ValueError("the existing executable-link directory record is invalid")
+    bin_path = Path(bin_directory)
+    if not bin_path.is_dir():
+        raise ValueError("the existing executable-link directory is missing")
+    for link_name in ("luma", "lpm"):
+        link = bin_path / link_name
+        expected_target = install_root / link_name
+        if not link.is_symlink() or link.resolve(strict=False) != expected_target.resolve(strict=False):
+            raise ValueError("existing LUMA executable links are not owned by this installation; use the manual installer")
     helper = workspace / "activate-update.sh"
     helper.write_text(
         "#!/bin/sh\nset -eu\n"
