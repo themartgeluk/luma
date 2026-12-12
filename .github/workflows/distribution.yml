@@ -534,6 +534,7 @@ jobs:
           test -n "${LUMA_RELEASE_PUBLIC_KEY:-}" || { echo "Missing LUMA_RELEASE_PUBLIC_KEY repository variable." >&2; exit 1; }
           printf '%s' "$LUMA_RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/luma-release-private.pem"
           chmod 600 "$RUNNER_TEMP/luma-release-private.pem"
+          trap 'rm -f "$RUNNER_TEMP/luma-release-private.pem" "$RUNNER_TEMP/luma-release-public.pem" "$RUNNER_TEMP/luma-release.sig"' EXIT
           openssl pkey -in "$RUNNER_TEMP/luma-release-private.pem" -pubout -out "$RUNNER_TEMP/luma-release-public.pem"
           DER_PUBLIC="$(openssl pkey -pubin -in "$RUNNER_TEMP/luma-release-public.pem" -outform DER | tail -c 32 | base64 -w0)"
           test "$DER_PUBLIC" = "$LUMA_RELEASE_PUBLIC_KEY" || { echo "Signing private key does not match LUMA_RELEASE_PUBLIC_KEY." >&2; exit 1; }
@@ -571,6 +572,7 @@ jobs:
           (root / "luma-release.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           PY
           openssl pkeyutl -sign -inkey "$RUNNER_TEMP/luma-release-private.pem" -rawin -in release-assets/luma-release.json -out "$RUNNER_TEMP/luma-release.sig"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/luma-release-public.pem" -rawin -in release-assets/luma-release.json -sigfile "$RUNNER_TEMP/luma-release.sig"
           base64 -w0 "$RUNNER_TEMP/luma-release.sig" > release-assets/luma-release.json.sig
           rm -f "$RUNNER_TEMP/luma-release-private.pem" "$RUNNER_TEMP/luma-release-public.pem" "$RUNNER_TEMP/luma-release.sig"
       - uses: softprops/action-gh-release@v2
