@@ -1,34 +1,58 @@
 # Updating LUMA
 
-The installer supports a staged in-place upgrade from an existing LUMA-managed portable installation:
-
-1. It refuses to overwrite an unrelated directory.
-2. It extracts/copies the new package into a sibling staging directory.
-3. It verifies managed-file SHA-256 checksums and runs luma setup --check.
-4. It moves the previous LUMA directory to a uniquely named temporary backup. The backup is retained after a successful upgrade so files users may have placed inside the old application directory are not silently discarded.
-5. It activates the staged directory and verifies luma version.
-6. If activation fails, it restores the previous directory. After a successful upgrade, remove the printed backup directory manually only after confirming that it contains no user data you need.
-
-Do not extract a new release over the old installation manually. Use its install.ps1 or install.sh.
-
-## Checking for a release
-
-Run luma setup --update. This checks the official GitHub Releases endpoint and reports the latest published tag. It does not download or execute an update.
-
-Automatic updating is deliberately disabled. Releases do not yet provide signed update metadata or a complete signature-verification and rollback protocol. SHA-256 checksums detect accidental corruption but do not independently authenticate a publisher. Download packages only from the official LUMA repository and verify checksums published with that release.
-
-No background updater process or scheduled task is installed; the packaged CLI performs a throttled check when it is launched.
-
-
 ## Terminal update notifications
 
-Packaged LUMA installations quietly check the official GitHub Releases endpoint at most once every 24 hours. If a newer stable version is found, the next LUMA command prints a notice such as:
+Official packaged LUMA installations check the official GitHub Releases endpoint at most once every 24 hours. If a newer stable version is available, the next CLI launch prints a notice:
 
 ```text
+LUMA 1.2.0
 There is a new LUMA update available: v1.3.0
-Run `luma update` to see the update instructions.
+Run `luma update` to install it.
 ```
 
-Run `luma update --check` to check manually or `luma update` to inspect the available release and platform package. The check is skipped for source checkouts and CI environments. Set `LUMA_NO_UPDATE_CHECK=1` to disable background release checks.
+The check is skipped for source checkouts and CI. Set `LUMA_NO_UPDATE_CHECK=1` to disable launch-time checks. The check only displays a notice; it never downloads or installs in the background.
 
-**Important:** this release of the updater is notification-only. It does not install updates. A signed release manifest, embedded public-key verification, and a tested Windows-first replacement/rollback flow are still required before `luma update` can safely replace the running installation. Until then, follow the official release page instructions and use the new release's installer; never extract over an existing installation.
+## Windows self-update
+
+On Windows x64, run:
+
+- `luma update --check` — verify the latest signed release and confirm that a compatible update package exists. It does not download the package or change installed files.
+- `luma update` — download and verify the official update, run the staged package health check, ask for confirmation, then hand off activation to a detached helper after the running CLI exits.
+- `luma update --version v1.3.0` — request a specific stable release.
+
+The updater verifies the Ed25519 signature on `luma-release.json`, confirms the release tag, checks the signed archive size and SHA-256 digest, rejects unsafe ZIP paths and symbolic links, validates every managed package file against `luma-install.json`, and runs `luma.exe setup --check` before offering activation.
+
+Activation uses the same Windows installer staging and rollback path as a normal upgrade. The previous installation is retained as a backup. Existing PATH and .luma association ownership state is preserved; the updater does not silently opt the user into new PATH or file-association changes. For Inno Setup installations, the existing uninstaller registration files are carried forward.
+
+If verification fails, the update is cancelled before the installed directory is changed. If activation fails, the installer attempts to restore the previous installation. Do not manually extract an update archive over an existing installation.
+
+## macOS and Linux
+
+Signed update metadata can be checked with `luma update --check` on supported macOS ARM64 and Linux x64 builds. In-place installation is currently Windows-only; on macOS and Linux, download the matching signed official release and use its installer. Native updater activation for macOS is the next platform milestone.
+
+## Release signing configuration (maintainers)
+
+Release signing is deliberately fail-closed. A tag release will not publish if the signing secret and matching public-key repository variable are missing or inconsistent.
+
+Generate a dedicated Ed25519 key pair on a trusted maintainer machine:
+
+```sh
+openssl genpkey -algorithm ED25519 -out luma-release-private.pem
+openssl pkey -in luma-release-private.pem -pubout -out luma-release-public.pem
+openssl pkey -pubin -in luma-release-public.pem -outform DER | tail -c 32 | base64
+```
+
+Configure the repository:
+
+1. Add the complete contents of `luma-release-private.pem` as the Actions repository secret `LUMA_RELEASE_SIGNING_KEY`.
+2. Add the base64 output from the last command as the repository Actions variable `LUMA_RELEASE_PUBLIC_KEY`.
+3. Keep the private key offline and backed up securely. Never commit it, put it in a workflow artifact, or add it to a release.
+4. Ensure the public-key variable is set before building a release tag. The key is embedded in the portable packages; the private key is used only by the release-signing job.
+
+The release workflow verifies that the public key derived from the private signing key exactly matches the configured public-key variable. It signs the canonical release-manifest bytes with OpenSSL Ed25519 after every platform package and checksum has been verified. The detached signature is published as `luma-release.json.sig`.
+
+If the signing key is lost or compromised, stop publishing updates with it. Key rotation requires shipping a new trusted public key in a separately authenticated LUMA release before changing the signing key used for subsequent releases.
+
+## Existing manual installer route
+
+The Windows installer and the macOS/Linux shell installers continue to support staged upgrades. They verify the package's managed-file hashes, run a health check, activate the staged directory and attempt rollback if activation fails. The signed updater adds publisher-authenticated release metadata before it delegates to these existing installation safeguards.
