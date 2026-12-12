@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         from .setup_manager import check_for_update_notice
         available_update = check_for_update_notice()
         if available_update:
-            print(f"\\nThere is a new LUMA update available: {available_update}")
+            print(f"There is a new LUMA update available: {available_update}")
             print("Run `luma update` to see the update instructions.\\n")
     except (OSError, ValueError):
         pass
