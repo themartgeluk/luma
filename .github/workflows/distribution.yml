@@ -185,7 +185,12 @@ jobs:
           fi
           test "$(cat "$OTHER_BIN/luma")" = "not a LUMA launcher"
           cd "$PKG"
-          sh install.sh --yes
+          install_output="$(sh install.sh --yes)"
+          printf '%s\n' "$install_output"
+          if ! printf '%s\n' "$install_output" | grep -F 'export PATH="' | grep -F ':$PATH' >/dev/null; then
+            echo "Installer did not print a reusable literal PATH command." >&2
+            exit 1
+          fi
           "$BIN/luma" version
           PATH="$BIN:$PATH" command -v luma
           PATH="$BIN:$PATH" luma version
