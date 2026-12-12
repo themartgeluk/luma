@@ -371,6 +371,32 @@ say counter.add(scale = 3, amount = 4)
 '''
         self.assertEqual(self.execute(source), ["14"])
 
+    def test_finally_runs_when_function_returns(self):
+        source = '''function value()
+    try
+        return 42
+    finally
+        say "cleanup"
+    end
+end
+say value()
+'''
+        self.assertEqual(self.execute(source), ["cleanup", "42"])
+
+    def test_duplicate_named_struct_method_arguments_are_rejected(self):
+        source = '''struct Counter
+    value: Number
+    function add(amount: Number) -> Number
+        set self.value += amount
+        return self.value
+    end
+end
+let counter = Counter(value = 1)
+say counter.add(amount = 2, amount = 3)
+'''
+        with self.assertRaises(TypeCheckError):
+            self.execute(source)
+
 
 if __name__ == "__main__":
     unittest.main()
