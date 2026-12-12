@@ -470,7 +470,7 @@ def _extract_verified_windows_archive(archive: Path, destination: Path) -> Path:
             if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative) or ":" in relative:
                 raise ValueError("update archive contains an absolute or alternate-stream path")
             if any(part in ("", ".", "..") or part.endswith((" ", ".")) for part in parts):
-                raise ValueError("update archive contains an unsafe path")
+                raise ValueError("update archive contains a path traversal or unsafe path")
             if not (relative == "luma" or relative.startswith("luma/")):
                 raise ValueError("update archive contains files outside the luma/ directory")
             if relative in seen:
