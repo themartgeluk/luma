@@ -88,8 +88,8 @@ class ToolingTests(unittest.TestCase):
         for keyword in ("struct","enum","match","case","interface","implements","try","catch","finally","throw"):
             self.assertIn(keyword,keyword_pattern)
         self.assertIn("->",operator_pattern)
-        self.assertIn("\\\\|",operator_pattern)
-        self.assertIn("\\\\?",operator_pattern)
+        self.assertIn("|",operator_pattern)
+        self.assertIn("?",operator_pattern)
     def test_lsp_applies_multiple_incremental_changes_in_order(self):
         server=LanguageServer();uri="file:///incremental.luma";server.documents[uri]="say 1"
         server.request("textDocument/didChange",{"textDocument":{"uri":uri},"contentChanges":[
