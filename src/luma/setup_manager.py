@@ -450,12 +450,19 @@ def _extract_verified_windows_archive(archive: Path, destination: Path) -> Path:
             raise ValueError("update archive has an invalid number of entries")
         if sum(member.file_size for member in members) > MAX_UPDATE_PACKAGE_BYTES:
             raise ValueError("update archive expands beyond the maximum permitted size")
+        seen = set()
         for member in members:
             relative = member.filename.replace("\\", "/")
-            if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative):
-                raise ValueError("update archive contains an absolute path")
-            if any(part in ("", ".", "..") for part in PurePosixPath(relative).parts if part != ""):
-                raise ValueError("update archive contains a path traversal")
+            parts = PurePosixPath(relative).parts
+            if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative) or ":" in relative:
+                raise ValueError("update archive contains an absolute or alternate-stream path")
+            if any(part in ("", ".", "..") or part.endswith((" ", ".")) for part in parts):
+                raise ValueError("update archive contains an unsafe path")
+            if not (relative == "luma" or relative.startswith("luma/")):
+                raise ValueError("update archive contains files outside the luma/ directory")
+            if relative in seen:
+                raise ValueError("update archive contains duplicate paths")
+            seen.add(relative)
             mode = (member.external_attr >> 16) & 0o170000
             if mode == stat.S_IFLNK:
                 raise ValueError("update archive contains a symbolic link")
@@ -507,7 +514,9 @@ def _extract_verified_macos_archive(archive: Path, destination: Path) -> Path:
         for member in members:
             relative = member.name.replace("\\", "/")
             parts = PurePosixPath(relative).parts
-            if relative.startswith("/") or any(part in ("", ".", "..") for part in parts):
+            if relative.startswith("/") or ":" in relative or any(
+                part in ("", ".", "..") or part.endswith((" ", ".")) for part in parts
+            ):
                 raise ValueError("update archive contains an unsafe path")
             if relative in seen:
                 raise ValueError("update archive contains duplicate paths")
