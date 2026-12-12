@@ -496,6 +496,36 @@ jobs:
           if (-not $installer) { throw "Windows EXE installer was not generated." }
           $installerHash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "$($installer.FullName).sha256" -Value "$installerHash  $($installer.Name)"
+      - name: Validate signed-updater archive extraction (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          python - "dist/luma-$VERSION-macOS-ARM64.tar.gz" "$VERSION" <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          from luma.setup_manager import _extract_verified_macos_archive, _verify_package_tree
+          with tempfile.TemporaryDirectory() as temp:
+              package = _extract_verified_macos_archive(Path(sys.argv[1]), Path(temp) / "extract")
+              _verify_package_tree(package, sys.argv[2])
+          print("macOS updater archive extraction and package integrity passed")
+          PY
+      - name: Validate signed-updater archive extraction (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $manifest = Get-Content "dist\package\luma\luma-install.json" -Raw | ConvertFrom-Json
+          $archive = "dist\luma-$($manifest.version)-Windows-X64.zip"
+          @'
+          import sys, tempfile
+          from pathlib import Path
+          from luma.setup_manager import _extract_verified_windows_archive, _verify_package_tree
+          with tempfile.TemporaryDirectory() as temp:
+              package = _extract_verified_windows_archive(Path(sys.argv[1]), Path(temp) / "extract")
+              _verify_package_tree(package, sys.argv[2])
+          print("Windows updater archive extraction and package integrity passed")
+          '@ | python - $archive $manifest.version
       - uses: actions/upload-artifact@v4
         with:
           name: luma-${{ runner.os }}-${{ runner.arch }}
