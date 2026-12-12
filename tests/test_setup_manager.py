@@ -281,5 +281,19 @@ class SetupManagerTests(unittest.TestCase):
             self.assertTrue((extracted / "install.sh").is_file())
 
 
+
+    def test_macos_update_archive_rejects_escaping_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad-link.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("luma/escape")
+                item.type = tarfile.SYMTYPE
+                item.linkname = "../../outside"
+                bundle.addfile(item)
+            with self.assertRaisesRegex(ValueError, "symbolic link escapes"):
+                setup_manager._extract_verified_macos_archive(archive, root / "out")
+
+
 if __name__ == "__main__":
     unittest.main()
