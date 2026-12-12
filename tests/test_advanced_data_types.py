@@ -50,6 +50,20 @@ end
 '''
         self.assertEqual(self.execute(source),["finished"])
 
+    def test_finally_runs_when_runtime_error_propagates_without_catch(self):
+        source = '''try
+    say 1 / 0
+finally
+    say "cleanup"
+end
+'''
+        output = []
+        program = compile_source(source, "data-types.luma")
+        check_program(program, filename="data-types.luma", source=source)
+        with self.assertRaises(RuntimeLumaError):
+            Interpreter(output.append, source=source, filename="data-types.luma").run(program)
+        self.assertEqual(output, ["cleanup"])
+
     def test_empty_catch_handles_runtime_errors(self):
         source = '''try
     say 1 / 0
