@@ -341,8 +341,8 @@ def update_check() -> int:
                 print(f"Compatible package found, but its SHA-256 sidecar is missing: {package_name}")
             else:
                 print(f"Compatible package and SHA-256 sidecar found: {package_name}")
-    print("Automatic installation is disabled until signed release metadata and signature verification exist.")
-    print("Download only from the official GitHub Releases page and verify its published SHA-256 checksums.")
+    print("This legacy setup check does not authenticate release signatures.")
+    print("Use luma update --check to verify signed release metadata or luma update to install a verified update.")
     return 0
 
 
