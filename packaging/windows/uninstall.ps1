@@ -27,6 +27,24 @@ if (-not $Confirmed) {
 }
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path $PSScriptRoot).Path
+$rootItem = Get-Item -LiteralPath $Root -Force
+if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw "Refusing to uninstall through a symbolic link or junction: $Root"
+}
+$manifestPath = Join-Path $Root "luma-install.json"
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "This directory has no LUMA installation manifest; refusing to schedule deletion."
+}
+try {
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+}
+catch {
+    throw "The LUMA installation manifest is unreadable; refusing to schedule deletion."
+}
+if ($manifest.schema -ne 1 -or $manifest.product -ne "LUMA" -or
+    -not (Test-Path -LiteralPath (Join-Path $Root "luma.exe") -PathType Leaf)) {
+    throw "This directory is not a recognized LUMA installation; refusing to schedule deletion."
+}
 $statePath = Join-Path $Root "share\luma\windows-install-state.json"
 $state = $null
 if (Test-Path -LiteralPath $statePath) {
