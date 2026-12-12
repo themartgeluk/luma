@@ -740,10 +740,14 @@ def update_command(argv: list[str] | None = None) -> int:
         )
         if health.returncode:
             raise ValueError("downloaded package health check failed: " + (health.stderr or health.stdout)[-1200:])
-        answer = input(f"Install LUMA {tag} now? The current installation will be backed up. [y/N] ").strip().lower()
+        try:
+            answer = input(f"Install LUMA {tag} now? The current installation will be backed up. [y/N] ").strip().lower()
+        except EOFError:
+            answer = ""
         if answer not in ("y", "yes"):
             print("Update cancelled. No installed files were changed.")
             return 0
+        print("Starting the detached update helper...")
         if windows_update:
             _schedule_windows_activation(package_root, root, workspace)
         else:
