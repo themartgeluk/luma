@@ -265,10 +265,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Repair failed." }
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
           if ($LASTEXITCODE -ne 0) { throw "Upgrade failed." }
+          # If a previously installer-owned PATH entry disappears, a later
+          # reinstall must not retain stale ownership and remove a user entry.
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          $userParts = @($userPath -split ";" | Where-Object { $_ -and [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $install.TrimEnd('\') })
+          [Environment]::SetEnvironmentVariable("Path", ($userParts -join ";"), "User")
+          & "$package\install.ps1" -InstallDir $install -Yes -NoPrompt
+          if ($LASTEXITCODE -ne 0) { throw "No-prompt reinstall failed." }
+          $state = Get-Content "$install\share\luma\windows-install-state.json" -Raw | ConvertFrom-Json
+          if ($state.pathAdded) { throw "Reinstall retained stale PATH ownership after the entry was removed." }
+          # Simulate the user independently adding the same path after reinstall.
+          $userParts = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ })
+          [Environment]::SetEnvironmentVariable("Path", (@($userParts) + $install) -join ";", "User")
           & "$install\uninstall.ps1" -Confirmed
           for ($attempt = 0; $attempt -lt 25 -and (Test-Path $install); $attempt++) { Start-Sleep -Seconds 1 }
           if (Test-Path $install) { throw "Uninstall did not remove the managed installation." }
-          if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$install*") { throw "Uninstaller left its PATH entry behind." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -notlike "*$install*") { throw "Uninstaller removed a PATH entry it did not own." }
+          $remainingPath = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ -and [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $install.TrimEnd('\') })
+          [Environment]::SetEnvironmentVariable("Path", ($remainingPath -join ";"), "User")
           if (Test-Path "$classes\.luma") { throw "Uninstaller left the LUMA file association behind." }
           if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
