@@ -66,4 +66,4 @@ say counter.add()
 say counter.add(3)
 ```
 
-The interpreter supports method dispatch and positional arguments. Named method arguments and visibility modifiers are not implemented yet. The native compiler rejects structs (including their methods) explicitly.
+The interpreter supports method dispatch, positional and named arguments, typed parameters, defaults and return annotations. Visibility modifiers are not implemented yet. The native compiler rejects structs (including their methods) explicitly.
