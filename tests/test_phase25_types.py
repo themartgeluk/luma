@@ -75,6 +75,22 @@ class Phase25StaticTypeTests(unittest.TestCase):
         Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
         self.assertEqual(output, ["6"])
 
+    def test_cli_check_runs_static_checker(self):
+        import contextlib
+        import io
+        import tempfile
+        from pathlib import Path
+        from luma.cli import main
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "invalid.luma"
+            path.write_text('let age: Number = "sixteen"\\n', encoding="utf-8")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                status = main(["check", str(path)])
+        self.assertEqual(status, 1)
+        self.assertIn("Type error", errors.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
