@@ -18,7 +18,7 @@ For the ZIP fallback, the PowerShell installer asks before adding LUMA to the cu
 
 The installer records whether it created the PATH entry and whether it owns the file association. If a previously managed PATH entry has been removed before a later reinstall, that reinstall clears the old ownership flag; a subsequent uninstall will not remove a PATH entry that the user independently adds afterward. Existing .luma associations belonging to another editor are never overwritten. The installer and uninstaller notify Windows when the per-user PATH changes. The uninstaller checks the exact registered command before removing an association, and it leaves PATH and association settings alone if its ownership state cannot be read safely.
 
-The PowerShell installer validates the package manifest and SHA-256 digests before staging, rejects unmanaged install directories and reparse-point destinations, health-checks the staged executable, and retains the previous managed installation if activation fails.
+The PowerShell installer validates the package manifest and SHA-256 digests before staging, rejects packages containing symbolic links or junctions, rejects unmanaged install directories and reparse-point destinations, health-checks the staged executable, and retains the previous managed installation if activation fails.
 
 ```powershell
 .\install.ps1 -InstallDir "$env:LOCALAPPDATA\Programs\LUMA" -AddToPath
