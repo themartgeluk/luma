@@ -126,7 +126,7 @@ class Interpreter:
                     local.define(n.error_name,{"message":self.to_text(thrown.value),"kind":"ThrownError","line":getattr(thrown.node,"line",n.line)},True)
                     self.execute_block(n.catcher,local)
                 except RuntimeLumaError as exc:
-                    if not n.catcher: raise
+                    if not n.has_catch: raise
                     local=Environment(self.env)
                     local.define(n.error_name,{"message":exc.message,"kind":"RuntimeError","line":exc.line},True)
                     self.execute_block(n.catcher,local)
