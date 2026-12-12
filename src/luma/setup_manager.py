@@ -680,9 +680,6 @@ def update_command(argv: list[str] | None = None) -> int:
         current, available = _version_tuple(__version__), _version_tuple(tag)
         if current is None or available is None:
             raise ValueError("installed or release version is not a stable semantic version")
-        if available <= current:
-            print(f"LUMA {__version__} is already up to date (latest: {tag}).")
-            return 0
 
         assets = release["assets"]
         manifest_asset, signature_asset = assets.get(RELEASE_MANIFEST_NAME), assets.get(RELEASE_SIGNATURE_NAME)
@@ -698,6 +695,11 @@ def update_command(argv: list[str] | None = None) -> int:
         )
         if signed["tag"] != tag:
             raise ValueError("signed manifest tag does not match the selected release")
+        # Authenticate release metadata even when this installation is already
+        # current; --check must never report an unverified "up to date" result.
+        if available <= current:
+            print(f"LUMA {__version__} is already up to date (latest: {tag}).")
+            return 0
 
         if args.check:
             platform_suffix = (
