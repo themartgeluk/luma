@@ -615,6 +615,7 @@ def _schedule_macos_activation(package_root: Path, install_root: Path, workspace
     helper.write_text(
         "#!/bin/sh\nset -eu\n"
         f"parent_pid={os.getpid()}\n"
+        f"workspace={shlex.quote(str(workspace))}\n"
         "exec >> \"$workspace/activation.log\" 2>&1\n"
         "while kill -0 \"$parent_pid\" 2>/dev/null; do sleep 0.3; done\n"
         f"export LUMA_INSTALL_DIR={shlex.quote(str(install_root))}\n"
@@ -687,7 +688,7 @@ def update_command(argv: list[str] | None = None) -> int:
 
         if args.check:
             platform_suffix = (
-                "Windows-X64.zip" if os.name == "nt" else
+                "Windows-X64.zip" if os.name == "nt" and platform.machine().lower() in ("amd64", "x86_64") else
                 "macOS-ARM64.tar.gz" if sys.platform == "darwin" and platform.machine().lower() in ("arm64", "aarch64") else
                 "Linux-X64.tar.gz" if sys.platform.startswith("linux") and platform.machine().lower() in ("x86_64", "amd64") else
                 None
@@ -712,7 +713,7 @@ def update_command(argv: list[str] | None = None) -> int:
         package_record = next((item for item in signed["assets"] if item["name"] == package_name), None)
         package_api_asset = assets.get(package_name)
         if not package_record or not package_api_asset:
-            raise ValueError(f"signed release does not contain the Windows update package {package_name}")
+            raise ValueError(f"signed release does not contain the compatible update package {package_name}")
         if package_api_asset.get("size") not in (None, package_record["size"]):
             raise ValueError("GitHub asset size differs from the signed manifest")
 
