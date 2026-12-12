@@ -652,7 +652,14 @@ def update_command(argv: list[str] | None = None) -> int:
             raise ValueError("this installation is not managed by the official LUMA installer")
         key_path = _inside(root, "share/luma/update-public-key.bin")
         if not key_path.is_file():
-            raise ValueError("this installation predates signed updates. Download and run the latest official Windows installer once to enable verified self-updates.")
+            migration_hint = (
+                "download and run the latest official Windows installer once"
+                if os.name == "nt" else
+                "download and install the latest official macOS package once"
+                if sys.platform == "darwin" else
+                "install the latest official LUMA package manually once"
+            )
+            raise ValueError(f"this installation predates signed updates; {migration_hint} to enable verified self-updates")
         public_key = key_path.read_bytes()
         if len(public_key) != 32:
             raise ValueError("embedded release verification key is invalid")
