@@ -22,6 +22,17 @@ def _entry_point():
 
 def main(argv: list[str] | None = None) -> int:
     if argv is None: argv=sys.argv[1:]
+    if argv and argv[0] == "update":
+        from .setup_manager import update_command
+        return update_command(argv[1:])
+    try:
+        from .setup_manager import check_for_update_notice
+        available_update = check_for_update_notice()
+        if available_update:
+            print(f"\\nThere is a new LUMA update available: {available_update}")
+            print("Run `luma update` to see the update instructions.\\n")
+    except (OSError, ValueError):
+        pass
     if Path(sys.argv[0]).stem.lower() == "lpm":
         from .package_manager import main as package_main
         return package_main(argv)
