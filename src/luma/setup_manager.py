@@ -656,7 +656,8 @@ def update_command(argv: list[str] | None = None) -> int:
         if len(public_key) != 32:
             raise ValueError("embedded release verification key is invalid")
 
-        print("Checking for official LUMA updates...")\n        release, error = _release_details(args.version)
+        print("Checking for official LUMA updates...")
+        release, error = _release_details(args.version)
         if error or release is None:
             raise ValueError(f"could not retrieve official release metadata: {error}")
         tag = release["tag"]
@@ -677,7 +678,8 @@ def update_command(argv: list[str] | None = None) -> int:
         manifest_path, signature_path = workspace / RELEASE_MANIFEST_NAME, workspace / RELEASE_SIGNATURE_NAME
         _download_release_asset(manifest_asset["url"], manifest_path, 1024 * 1024)
         _download_release_asset(signature_asset["url"], signature_path, 4096)
-        print("Verifying signed release metadata...")\n        signed = _verify_release_manifest(
+        print("Verifying signed release metadata...")
+        signed = _verify_release_manifest(
             manifest_path.read_bytes(), signature_path.read_text(encoding="ascii"), public_key
         )
         if signed["tag"] != tag:
@@ -717,7 +719,8 @@ def update_command(argv: list[str] | None = None) -> int:
         archive = workspace / package_name
         print(f"Downloading and verifying LUMA {tag}...")
         _download_release_asset(package_api_asset["url"], archive)
-        print("Verifying downloaded package integrity...")\n        if archive.stat().st_size != package_record["size"] or _digest(archive) != package_record["sha256"]:
+        print("Verifying downloaded package integrity...")
+        if archive.stat().st_size != package_record["size"] or _digest(archive) != package_record["sha256"]:
             raise ValueError("downloaded update package failed signed size or SHA-256 verification")
         extraction = workspace / "extracted"
         extraction.mkdir()
@@ -730,7 +733,8 @@ def update_command(argv: list[str] | None = None) -> int:
         executable = package_root / ("luma.exe" if windows_update else "luma")
         env = dict(os.environ)
         env["LUMA_NO_UPDATE_CHECK"] = "1"
-        print("Running staged installation health check...")\n        health = subprocess.run(
+        print("Running staged installation health check...")
+        health = subprocess.run(
             [str(executable), "setup", "--check"], cwd=package_root,
             env=env, capture_output=True, text=True, timeout=45,
         )
