@@ -36,4 +36,4 @@ code --install-extension .\luma-language-support.vsix
 
 ## Remove
 
-Use luma setup --uninstall and type the confirmation phrase, or run uninstall.ps1 from the installation directory. The uninstaller removes only the LUMA installation, its exact PATH entry, and the .luma association if that association still points to this installation. It preserves user configuration and projects.
+Use luma setup --uninstall and type the confirmation phrase, or run uninstall.ps1 from the installation directory. The uninstaller verifies the LUMA installation manifest and refuses to schedule deletion from an unmanaged directory or through a junction. It removes only the LUMA installation, its exact PATH entry, and the .luma association if that association still points to this installation. It preserves user configuration and projects.
