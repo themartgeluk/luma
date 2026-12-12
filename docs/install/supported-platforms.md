@@ -1,6 +1,6 @@
 # Supported distribution platforms
 
-These Phase 24 targets have passed the packaging and isolated installation workflow on the current branch head (`4054166f3c87a2aabc4df532d4af180ea77c6d66`, CI run [48951949520](https://github.com/themartgeluk/luma/actions/runs/48951949520)).
+These Phase 24 targets have passed the packaging and isolated installation workflow on the current branch head (`3a262745e4b0e1e738297dce0e512b353f6bf3e0`, CI run [48954918129](https://github.com/themartgeluk/luma/actions/runs/48954918129)).
 
 | Target | Package | Status |
 |---|---|---|
