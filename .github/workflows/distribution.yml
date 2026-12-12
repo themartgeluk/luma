@@ -263,6 +263,17 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted an unmanaged destination." }
           if ((Get-Content "$unmanaged\marker.txt" -Raw).Trim() -ne "preserve unmanaged data") { throw "Installer modified an unmanaged destination." }
           Remove-Item -LiteralPath $unmanaged -Recurse -Force
+          # Refuse a package containing a junction before copying any payload.
+          $packageTarget = "$env:RUNNER_TEMP\luma-package-junction-target"
+          $packageJunction = Join-Path $package "test-package-junction"
+          New-Item -ItemType Directory -Path $packageTarget -Force | Out-Null
+          Set-Content -Path "$packageTarget\marker.txt" -Value "preserve package junction target"
+          New-Item -ItemType Junction -Path $packageJunction -Target $packageTarget | Out-Null
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir "$env:RUNNER_TEMP\luma-package-junction-install" -Yes -NoPrompt
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a package junction." }
+          if ((Get-Content "$packageTarget\marker.txt" -Raw).Trim() -ne "preserve package junction target") { throw "Installer modified a package junction target." }
+          Remove-Item -LiteralPath $packageJunction -Force
+          Remove-Item -LiteralPath $packageTarget -Recurse -Force
           $install = "$env:RUNNER_TEMP\luma install 'with spaces'"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
