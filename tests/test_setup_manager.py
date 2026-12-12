@@ -186,5 +186,43 @@ class SetupManagerTests(unittest.TestCase):
                 setup_manager._manifest(root)
 
 
+    def test_update_notice_is_throttled_and_only_reports_newer_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "update-check.json"
+            with (
+                patch.object(setup_manager, "_update_state_path", return_value=state),
+                patch.object(setup_manager, "latest_release", return_value=("v9.0.0", [], None)) as release,
+                patch.object(setup_manager, "__version__", "1.2.0"),
+                patch.object(setup_manager.sys, "frozen", True, create=True),
+                patch.dict(setup_manager.os.environ, {}, clear=True),
+            ):
+                notice = setup_manager.check_for_update_notice(now=100000)
+                self.assertEqual(notice, "v9.0.0")
+                self.assertIsNone(setup_manager.check_for_update_notice(now=100001))
+                release.assert_called_once()
+
+    def test_update_notice_skips_source_checkouts(self):
+        with (
+            patch.object(setup_manager.sys, "frozen", False, create=True),
+            patch.object(setup_manager, "latest_release") as release,
+        ):
+            self.assertIsNone(setup_manager.check_for_update_notice(now=100000))
+            release.assert_not_called()
+
+    def test_update_command_refuses_package_without_checksum_sidecar(self):
+        with (
+            patch.object(setup_manager, "latest_release", return_value=(
+                "v9.0.0", ["luma-9.0.0-Windows-X64-setup.exe"], None
+            )),
+            patch.object(setup_manager, "_release_asset_name", return_value="Windows-X64-setup.exe"),
+            patch.object(setup_manager, "__version__", "1.2.0"),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            status = setup_manager.update_command([])
+        self.assertEqual(status, 1)
+        self.assertIn("checksum is missing", output.getvalue())
+
+
+
 if __name__ == "__main__":
     unittest.main()
