@@ -21,6 +21,18 @@ def _entry_point():
 
 def main(argv: list[str] | None = None) -> int:
     if argv is None: argv=sys.argv[1:]
+    if Path(sys.argv[0]).stem.lower() == "lpm":
+        from .package_manager import main as package_main
+        return package_main(argv)
+    if argv and argv[0]=="package":
+        from .package_manager import main as package_main
+        return package_main(argv[1:])
+    if argv and argv[0]=="setup":
+        from .setup_manager import main as setup_main
+        return setup_main(argv[1:])
+    if argv and argv[0]=="doctor":
+        from .setup_manager import doctor
+        return doctor()
     if argv and argv[0]=="app":
         from .app import main as app_main
         return app_main(argv[1:])
@@ -28,7 +40,11 @@ def main(argv: list[str] | None = None) -> int:
         from .game import main as game_main
         return game_main(argv[1:])
     if argv and argv[0]=="studio":
-        from .studio import main as studio_main
+        try:
+            from .studio import main as studio_main
+        except ImportError:
+            print("LUMA Studio is not included in this portable distribution. Install the optional studio extra in a Python environment.", file=sys.stderr)
+            return 1
         return studio_main(argv[1:])
     if argv and argv[0]=="web":
         from .web import main as web_main
@@ -61,9 +77,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command_or_file",nargs="?");parser.add_argument("file",nargs="?")
     parser.add_argument("--version",action="store_true");parser.add_argument("-q","--quiet",action="store_true");parser.add_argument("-v","--verbose",action="store_true")
     args=parser.parse_args(argv)
-    if args.version or args.command_or_file=="version": print(f"LUMA {__version__}");return 0
+    if args.version or args.command_or_file=="version":
+        from .setup_manager import version_string
+        print(version_string());return 0
     if args.command_or_file=="help" or not args.command_or_file:
-        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, version");return 0
+        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, package (lpm), setup, doctor, version");return 0
     command=args.command_or_file;filename=args.file
     if command not in ("run","check","test"):command="run";filename=args.command_or_file
     if command=="test":return subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-v" if args.verbose else "-q"]).returncode

@@ -1,6 +1,7 @@
 """Native LUMA compiler: shared frontend -> IR -> native VM bytecode -> C11 host executable."""
 from __future__ import annotations
 
+import sys
 import json
 import os
 import re
@@ -508,8 +509,12 @@ def native_runtime_dir() -> Path:
     source_root = Path(__file__).resolve().parents[2]
     candidates = [
         source_root / "native" / "runtime",
+        Path(sys.executable).resolve().parent / "share" / "luma" / "native" / "runtime",
         Path(sysconfig.get_path("data")) / "share" / "luma" / "native" / "runtime",
     ]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.insert(0, Path(meipass) / "share" / "luma" / "native" / "runtime")
     for candidate in candidates:
         if (candidate / "luma_runtime.c").is_file() and (candidate / "luma_vm.c").is_file() and (candidate / "luma_stdlib.c").is_file():
             return candidate

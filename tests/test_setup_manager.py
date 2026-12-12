@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from luma import setup_manager
+
+
+class SetupManagerTests(unittest.TestCase):
+    def test_manifest_paths_reject_traversal_and_absolute_paths(self):
+        for value in ("../outside", "/etc/passwd", "C:/Windows/file", r"..\\outside"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                setup_manager._safe_relative(value)
+
+    def test_inside_rejects_symlink_components(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root.parent / (root.name + "-outside")
+            outside.mkdir()
+            try:
+                try:
+                    (root / "link").symlink_to(outside, target_is_directory=True)
+                except (OSError, NotImplementedError):
+                    self.skipTest("directory symlinks are unavailable on this runner")
+                with self.assertRaises(ValueError):
+                    setup_manager._inside(root, "link/secret.txt")
+            finally:
+                outside.rmdir()
+
+    def _portable_fixture(self, root: Path) -> tuple[Path, Path]:
+        runtime = root / "share" / "luma" / "native" / "runtime"
+        recovery = root / "share" / "luma" / "recovery" / "native" / "runtime"
+        runtime.mkdir(parents=True)
+        recovery.mkdir(parents=True)
+        files = []
+        for name in setup_manager.RUNTIME_FILES:
+            data = ("runtime source: " + name + "\n").encode()
+            target = runtime / name
+            backup = recovery / name
+            target.write_bytes(data)
+            backup.write_bytes(data)
+            files.append({
+                "path": target.relative_to(root).as_posix(),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "recovery": backup.relative_to(root).as_posix(),
+            })
+        (root / setup_manager.MANIFEST_NAME).write_text(json.dumps({
+            "schema": 1, "product": "LUMA", "version": "test", "files": files
+        }), encoding="utf-8")
+        return runtime, recovery
+
+    def test_check_reports_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, _ = self._portable_fixture(root)
+            damaged = runtime / setup_manager.RUNTIME_FILES[0]
+            damaged.write_text("tampered", encoding="utf-8")
+            with (
+                patch.object(setup_manager, "installation_root", return_value=root),
+                patch.object(setup_manager, "_runtime_directory", return_value=runtime),
+                patch.object(setup_manager.shutil, "which", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as errors,
+            ):
+                status = setup_manager.check()
+            self.assertEqual(status, 1)
+            self.assertIn("Checksum mismatch", errors.getvalue())
+
+    def test_repair_restores_only_manifest_managed_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, _ = self._portable_fixture(root)
+            damaged = runtime / setup_manager.RUNTIME_FILES[0]
+            damaged.write_text("corrupt", encoding="utf-8")
+            unrelated = root / "user-project.txt"
+            unrelated.write_text("keep me", encoding="utf-8")
+            with (
+                patch.object(setup_manager, "installation_root", return_value=root),
+                patch.object(setup_manager, "_runtime_directory", return_value=runtime),
+                patch.object(setup_manager.shutil, "which", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = setup_manager.repair()
+            self.assertEqual(status, 0)
+            self.assertEqual(damaged.read_text(encoding="utf-8"), "runtime source: " + damaged.name + chr(10))
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), "keep me")
+
+    def test_repair_preserves_unrelated_predictable_temp_filename(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, _ = self._portable_fixture(root)
+            damaged = runtime / setup_manager.RUNTIME_FILES[0]
+            damaged.write_text("corrupt", encoding="utf-8")
+            unrelated = Path(str(damaged) + ".luma-repair-tmp")
+            unrelated.write_text("user data", encoding="utf-8")
+            with (
+                patch.object(setup_manager, "installation_root", return_value=root),
+                patch.object(setup_manager, "_runtime_directory", return_value=runtime),
+                patch.object(setup_manager.shutil, "which", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = setup_manager.repair()
+            self.assertEqual(status, 0)
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), "user data")
+            self.assertEqual(
+                damaged.read_text(encoding="utf-8"),
+                "runtime source: " + damaged.name + chr(10),
+            )
+
+    def test_repair_refuses_missing_or_untrusted_recovery_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, recovery = self._portable_fixture(root)
+            damaged = runtime / setup_manager.RUNTIME_FILES[0]
+            damaged.write_text("corrupt", encoding="utf-8")
+            (recovery / damaged.name).write_text("untrusted", encoding="utf-8")
+            with patch.object(setup_manager, "installation_root", return_value=root), \
+                 contextlib.redirect_stdout(io.StringIO()), \
+                 contextlib.redirect_stderr(io.StringIO()) as errors:
+                status = setup_manager.repair()
+            self.assertEqual(status, 1)
+            self.assertEqual(damaged.read_text(encoding="utf-8"), "corrupt")
+            self.assertIn("failed its checksum", errors.getvalue())
+
+    def test_repair_restores_damaged_executable_from_recovery_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, recovery = self._portable_fixture(root)
+            executable = root / "luma"
+            executable_backup = recovery.parent.parent / "bin" / "luma"
+            executable_backup.parent.mkdir(parents=True)
+            executable_backup.write_bytes(b"known-good executable")
+            executable.write_bytes(b"damaged executable")
+            executable_backup.chmod(0o755)
+            executable.chmod(0o644)
+            manifest_path = root / setup_manager.MANIFEST_NAME
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            data["executable"] = {
+                "path": "luma",
+                "sha256": hashlib.sha256(b"known-good executable").hexdigest(),
+            }
+            data["files"].append({
+                "path": "luma",
+                "sha256": hashlib.sha256(b"known-good executable").hexdigest(),
+                "recovery": executable_backup.relative_to(root).as_posix(),
+            })
+            manifest_path.write_text(json.dumps(data), encoding="utf-8")
+            with (
+                patch.object(setup_manager, "installation_root", return_value=root),
+                patch.object(setup_manager, "_runtime_directory", return_value=runtime),
+                patch.object(setup_manager.shutil, "which", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = setup_manager.repair()
+            self.assertEqual(status, 0)
+            self.assertEqual(executable.read_bytes(), b"known-good executable")
+            self.assertEqual(
+                executable.stat().st_mode & 0o111,
+                executable_backup.stat().st_mode & 0o111,
+            )
+
+    def test_release_version_comparison_and_platform_asset_mapping(self):
+        self.assertEqual(setup_manager._version_tuple("v1.2.3"), (1, 2, 3))
+        self.assertIsNone(setup_manager._version_tuple("1.2.4-rc.1"))
+        self.assertIsNone(setup_manager._version_tuple("nightly"))
+        with (
+            patch.object(setup_manager.platform, "system", return_value="Linux"),
+            patch.object(setup_manager.platform, "machine", return_value="x86_64"),
+        ):
+            self.assertEqual(setup_manager._release_asset_name(), "Linux-X64.tar.gz")
+
+    def test_invalid_manifest_is_not_treated_as_empty_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / setup_manager.MANIFEST_NAME).write_text(
+                json.dumps({"schema": 1, "product": "LUMA", "files": ["bad"]}),
+                encoding="utf-8",
+            )
+            with self.assertRaises((ValueError, TypeError)):
+                setup_manager._manifest(root)
+
+
+if __name__ == "__main__":
+    unittest.main()

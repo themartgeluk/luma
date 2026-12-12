@@ -1,0 +1,65 @@
+param([switch]$Confirmed, [switch]$KeepInstallDirectory)
+if (-not $Confirmed) {
+    $answer = Read-Host "Type UNINSTALL LUMA to remove this application directory"
+    if ($answer -cne "UNINSTALL LUMA") { Write-Host "Uninstall cancelled."; exit 1 }
+}
+$ErrorActionPreference = "Stop"
+$Root = (Resolve-Path $PSScriptRoot).Path
+$statePath = Join-Path $Root "share\luma\windows-install-state.json"
+$state = $null
+if (Test-Path -LiteralPath $statePath) {
+    try { $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json }
+    catch { Write-Warning "Installer ownership state is unreadable; leaving PATH and file associations untouched." }
+}
+
+if ($state -and $state.pathAdded) {
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $remaining = @($userPath -split ";" | Where-Object {
+        if (-not $_) { return $false }
+        try { [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $Root.TrimEnd('\') }
+        catch { $true }
+    })
+    [Environment]::SetEnvironmentVariable("Path", ($remaining -join ";"), "User")
+}
+
+if ($state -and $state.associationOwned) {
+    $classes = "HKCU:\Software\Classes"
+    $openCommand = "$classes\LUMA.SourceFile\shell\open\command"
+    if (Test-Path -LiteralPath $openCommand) {
+        $registered = [string](Get-Item -LiteralPath $openCommand).GetValue("")
+        $expected = '"' + (Join-Path $Root "luma.exe") + '" "%1"'
+        if ($registered -ceq $expected) {
+            $extensionKey = Get-Item -LiteralPath "$classes\.luma" -ErrorAction SilentlyContinue
+            if ($extensionKey -and $extensionKey.GetValue("") -eq "LUMA.SourceFile") {
+                Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force
+                Remove-Item -LiteralPath "$classes\LUMA.SourceFile" -Recurse -Force
+            }
+        }
+    }
+}
+
+# Inno Setup invokes this helper before it removes its own uninstaller files.
+# LUMA's staged payload is installed by install.ps1 rather than Inno's [Files]
+# section, so Inno does not know about those payload files. Always schedule a
+# detached cleanup; it waits for Inno to finish, then removes the complete tree.
+# The same path is used by direct/ZIP uninstalls because this PowerShell process
+# cannot remove its own installation directory.
+# Launch a detached cleanup process using an encoded command so paths containing
+# spaces, quotes or shell metacharacters cannot alter the cleanup command.
+$cleanup = @"
+Start-Sleep -Seconds 2
+`$target = '$($Root.Replace("'", "''"))'
+for (`$attempt = 0; `$attempt -lt 12 -and (Test-Path -LiteralPath `$target); `$attempt++) {
+    try {
+        Remove-Item -LiteralPath `$target -Recurse -Force -ErrorAction Stop
+    }
+    catch {
+        Start-Sleep -Seconds 1
+    }
+}
+if (Test-Path -LiteralPath `$target) { exit 1 }
+"@
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanup))
+$powerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+Start-Process -FilePath $powerShell -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded"
+if ($KeepInstallDirectory) { Write-Host "LUMA installer-owned PATH and file association settings have been reverted; final directory cleanup is scheduled after Inno Setup exits." } else { Write-Host "LUMA removal scheduled. Only installer-owned PATH and association changes are reverted. User configuration and project files are preserved." }

@@ -6,9 +6,17 @@ LUMA 1.2.0 adds **LUMA AI**, a provider-independent AI and machine-learning foun
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
+## Portable installation
+
+LUMA's Phase 24 distribution workflow builds self-contained CLI archives for Windows x64 (Inno Setup EXE installer and ZIP fallback), macOS Apple Silicon and Linux x86_64. The portable CLI bundles its Python runtime, so end users do not need to install Python to run .luma programs. macOS/Linux are TAR.GZ archives; Windows also has a per-user EXE installer. No MSI/PKG/DEB/RPM packages are claimed. All three Phase 24 package targets and their isolated install/upgrade/repair/uninstall tests passed on the current CI head. See the [supported-platform matrix](docs/install/supported-platforms.md) for exact coverage and remaining limitations.
+
+See the [installation guide](docs/install/installation.md), [supported platforms](docs/install/supported-platforms.md), [updating](docs/install/updating.md), and [uninstalling](docs/install/uninstalling.md). No stable public release is implied by a branch build; use only artifacts from a successful packaging workflow or a future official GitHub Release.
+
+The native build command still invokes a system Clang or GCC compiler. Ordinary interpreter execution does not.
+
 ## Quick start
 
-Requires Python 3.10 or newer.
+Source/development installation requires Python 3.10 or newer.
 
 ```bash
 python -m venv .venv

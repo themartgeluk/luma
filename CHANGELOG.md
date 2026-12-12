@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Phase 24 installer and distribution
+
+- Added a PyInstaller-based portable CLI bundle that includes its private Python runtime and the native C runtime sources.
+- Added a per-user Inno Setup Windows EXE wrapper and ZIP/PowerShell fallback, plus macOS/Linux shell installers with package checksum checks, staging, rollback on failed activation, optional PATH integration and guarded file association handling.
+- Added a setup manager with installation diagnostics, managed-file integrity checks, local recovery-based repair, official release discovery and explicit uninstall confirmation.
+- Added platform installation guides, packaging architecture documentation, an optional bundled VS Code VSIX workflow, SHA-256 archive checksums and tag-gated release automation.
+- Automatic update installation remains disabled until signed release metadata and signature verification exist. Native luma build still requires a host C compiler; the optional PySide6 Studio app is not part of the portable core package.
+- Distribution and installation support is provisional until the Windows, macOS and Linux package workflows pass their isolated install/upgrade/repair/uninstall tests.
+
 ## Unreleased — Phase 23 native runtime integration
 
 - Selected the Phase 22 ABI v2 runtime/VM chain as the authoritative native execution implementation; documented the separate, unmerged Phase 13 ABI v1 branch and migration boundary.

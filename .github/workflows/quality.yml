@@ -4,7 +4,7 @@ on:
   push:
     branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification]
   pull_request:
-    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures]
+    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-15, windows-latest]
         python: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
     env:
@@ -37,9 +37,9 @@ jobs:
           msystem: MINGW64
           update: true
           install: mingw-w64-x86_64-gcc
-      - name: Install native compiler (Ubuntu)
+      - name: Verify native compiler (Ubuntu)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential
+        run: gcc --version && cmake --version
       - name: Install project
         run: python -m pip install --upgrade pip && python -m pip install -e .
       - name: Validate Python sources
@@ -63,7 +63,12 @@ jobs:
       - name: CLI smoke tests
         run: |
           luma --version
+          luma version
+          luma setup --check
+          luma doctor
           lpm version
+      - name: Setup manager and packaging safety tests
+        run: python -m unittest discover -s tests -p "test_setup_manager.py" -v && python -m unittest discover -s tests -p "test_package_portable.py" -v
       - name: LUMA formatter checks
         run: luma fmt --check examples/core.luma examples/collections.luma examples/native-builtins.luma
       - name: LUMA linter checks
@@ -92,7 +97,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install native build tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake
       - name: Configure AddressSanitizer and UndefinedBehaviorSanitizer
         run: cmake -S native/runtime -B build/native-sanitizers -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
       - name: Build sanitized runtime tests

@@ -1,0 +1,445 @@
+name: LUMA portable distributions
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: [phase-23-native-runtime-unification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luma-distribution-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vscode-extension:
+    name: Build portable VS Code extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build VS Code extension
+        shell: bash
+        working-directory: editors/vscode
+        run: |
+          npm install --omit=dev --no-audit --no-fund
+          npx --yes @vscode/vsce package --no-dependencies
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          VSIX="$(find . -maxdepth 1 -type f -name '*.vsix' -print -quit)"
+          test -n "$VSIX"
+          mv "$VSIX" "$GITHUB_WORKSPACE/dist/luma-language-support.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luma-vsix
+          path: dist/luma-language-support.vsix
+          if-no-files-found: error
+          retention-days: 30
+
+  package:
+    name: Package and install-test (${{ matrix.os }})
+    needs: vscode-extension
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archive: tar.gz
+            expected_arch: x86_64
+          - os: windows-2022
+            archive: zip
+            expected_arch: AMD64
+          - os: macos-15
+            archive: tar.gz
+            expected_arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: luma-vsix
+          path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify native compiler (Ubuntu)
+        if: runner.os == 'Linux'
+        run: gcc --version && cmake --version
+      - name: Install native compiler (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+      - name: Verify runner architecture
+        shell: bash
+        run: |
+          actual="$(uname -m)"
+          echo "Runner architecture: $actual"
+          if [ "${{ matrix.expected_arch }}" = "arm64" ] && [ "$actual" != "arm64" ]; then
+            echo "Expected Apple Silicon runner, got $actual" >&2
+            exit 1
+          fi
+          if [ "${{ matrix.expected_arch }}" = "x86_64" ] && [ "$actual" != "x86_64" ]; then
+            echo "Expected x86_64 runner, got $actual" >&2
+            exit 1
+          fi
+      - name: Install Python build tools and project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller
+          python -m pip install -e .
+      - name: Build portable LUMA distribution
+        run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows EXE installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $manifest = Get-Content "dist\package\luma\luma-install.json" -Raw | ConvertFrom-Json
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not installed." }
+          & $iscc "/DAppVersion=$($manifest.version)" "/DSourceDir=$((Resolve-Path 'dist\package\luma').Path)" "/DOutputDir=$((Resolve-Path 'dist').Path)" "packaging\windows\luma.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+      - name: Run setup manager unit tests
+        run: python -m unittest discover -s tests -p test_setup_manager.py -v
+      - name: Test portable executable and native compiler (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXE="$GITHUB_WORKSPACE/dist/package/luma/luma"
+          printf 'say "portable hello"\n' > "$RUNNER_TEMP/hello.luma"
+          test "$("$EXE" "$RUNNER_TEMP/hello.luma")" = "portable hello"
+          "$EXE" setup --check
+          "$GITHUB_WORKSPACE/dist/package/luma/lpm" --help
+          "$EXE" build examples/native-builtins.luma --release -o "$RUNNER_TEMP/native-builtins"
+          test "$("$RUNNER_TEMP/native-builtins")" = "$(printf 'list\n3\n3\n42\n5')"
+      - name: Test portable executable and native compiler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CC: gcc
+        run: |
+          $exe = "$env:GITHUB_WORKSPACE\dist\package\luma\luma.exe"
+          Set-Content -Path "$env:RUNNER_TEMP\hello.luma" -Value 'say "portable hello"' -Encoding utf8
+          $output = & $exe "$env:RUNNER_TEMP\hello.luma"
+          if ($output -ne "portable hello") { throw "Portable interpreter smoke test failed." }
+          & $exe setup --check
+          & "$env:GITHUB_WORKSPACE\dist\package\luma\lpm.cmd" --help
+          & $exe build examples/native-builtins.luma --release -o "$env:RUNNER_TEMP\native-builtins.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Native build failed." }
+          $nativeOutput = & "$env:RUNNER_TEMP\native-builtins.exe"
+          $expected = @("list","3","3","42","5")
+          if (($nativeOutput -join "|") -ne ($expected -join "|")) { throw "Native executable output mismatch: $nativeOutput" }
+      - name: Test isolated install, upgrade, repair and uninstall (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="$GITHUB_WORKSPACE/dist/package/luma"
+          INSTALL="$RUNNER_TEMP/luma install 'with spaces'"
+          BIN="$RUNNER_TEMP/luma bin 'with spaces'"
+          export LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$BIN"
+          printf 'keep unrelated data\n' > "$RUNNER_TEMP/do-not-delete.txt"
+          sh "$PKG/install.sh" --help >/dev/null
+          if sh "$PKG/install.sh" --unknown-option >/dev/null 2>&1; then
+            echo "Unix installer accepted an unknown option." >&2
+            exit 1
+          fi
+          if sh "$PKG/install.sh" --yes unexpected >/dev/null 2>&1; then
+            echo "Unix installer accepted unexpected trailing arguments." >&2
+            exit 1
+          fi
+          # Refuse unmanaged directories and destination symlinks without touching their targets.
+          UNMANAGED="$RUNNER_TEMP/luma-unmanaged"
+          mkdir -p "$UNMANAGED"
+          printf 'preserve this directory\n' > "$UNMANAGED/important.txt"
+          if LUMA_INSTALL_DIR="$UNMANAGED" sh "$PKG/install.sh" --yes; then
+            echo "Installer accepted an unmanaged destination." >&2
+            exit 1
+          fi
+          test "$(cat "$UNMANAGED/important.txt")" = "preserve this directory"
+          DEST_LINK="$RUNNER_TEMP/luma-destination-link"
+          ln -s "$UNMANAGED" "$DEST_LINK"
+          if LUMA_INSTALL_DIR="$DEST_LINK" sh "$PKG/install.sh" --yes; then
+            echo "Installer followed a destination symlink." >&2
+            exit 1
+          fi
+          test "$(cat "$UNMANAGED/important.txt")" = "preserve this directory"
+          # An unrelated executable name in the selected bin directory is never overwritten.
+          OTHER_BIN="$RUNNER_TEMP/luma-unrelated-bin"
+          mkdir -p "$OTHER_BIN"
+          printf 'not a LUMA launcher\n' > "$OTHER_BIN/luma"
+          if LUMA_INSTALL_DIR="$INSTALL" LUMA_BIN_DIR="$OTHER_BIN" sh "$PKG/install.sh" --yes; then
+            echo "Installer replaced an unrelated launcher." >&2
+            exit 1
+          fi
+          test "$(cat "$OTHER_BIN/luma")" = "not a LUMA launcher"
+          cd "$PKG"
+          sh install.sh --yes
+          "$BIN/luma" version
+          PATH="$BIN:$PATH" command -v luma
+          PATH="$BIN:$PATH" luma version
+          "$BIN/luma" setup --check
+          printf 'damaged\n' > "$INSTALL/share/luma/native/runtime/luma_runtime.c"
+          "$BIN/luma" setup --repair
+          "$BIN/luma" setup --check
+          sh install.sh --yes
+          "$BIN/luma" version
+          # Force a failure after the new directory is activated and the first
+          # command link is swapped. The rollback must restore both old links
+          # and preserve files that were in the previous install directory.
+          printf 'preserve after rollback\n' > "$INSTALL/rollback-marker.txt"
+          FAKE_TOOLS="$RUNNER_TEMP/luma-failing-tools"
+          mkdir -p "$FAKE_TOOLS"
+          export LUMA_FAIL_MV_ONCE="$RUNNER_TEMP/luma-mv-failed-once"
+          cat > "$FAKE_TOOLS/mv" <<'SH'
+          #!/bin/sh
+          last=
+          for arg do last=$arg; done
+          if [ "$last" = "$LUMA_BIN_DIR/lpm" ] && [ ! -e "$LUMA_FAIL_MV_ONCE" ]; then
+            : > "$LUMA_FAIL_MV_ONCE"
+            exit 42
+          fi
+          exec /bin/mv "$@"
+          SH
+          chmod +x "$FAKE_TOOLS/mv"
+          if PATH="$FAKE_TOOLS:$PATH" sh "$PKG/install.sh" --yes; then
+            echo "Installer did not report the injected activation failure." >&2
+            exit 1
+          fi
+          test "$(cat "$INSTALL/rollback-marker.txt")" = "preserve after rollback"
+          test -L "$BIN/luma" && test "$(readlink "$BIN/luma")" = "$INSTALL/luma"
+          test -L "$BIN/lpm" && test "$(readlink "$BIN/lpm")" = "$INSTALL/lpm"
+          "$BIN/luma" version
+          if printf 'NO\n' | sh "$INSTALL/uninstall.sh"; then
+            echo "Uninstaller accepted an incorrect confirmation phrase." >&2
+            exit 1
+          fi
+          test -d "$INSTALL"
+          sh "$INSTALL/uninstall.sh" --confirmed
+          for attempt in 1 2 3 4 5 6 7 8; do
+            [ ! -e "$INSTALL" ] && break
+            sleep 1
+          done
+          test ! -e "$INSTALL"
+          test ! -e "$BIN/luma"
+          test "$(cat "$RUNNER_TEMP/do-not-delete.txt")" = "keep unrelated data"
+      - name: Test isolated install, upgrade, repair and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $package = "$env:GITHUB_WORKSPACE\dist\package\luma"
+          # Refuse a junction destination before moving or replacing anything behind it.
+          $junctionTarget = "$env:RUNNER_TEMP\luma-junction-target"
+          $junction = "$env:RUNNER_TEMP\luma-junction-destination"
+          New-Item -ItemType Directory -Path $junctionTarget -Force | Out-Null
+          Set-Content -Path "$junctionTarget\marker.txt" -Value "preserve junction target"
+          New-Item -ItemType Junction -Path $junction -Target $junctionTarget | Out-Null
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $junction -Yes
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a junction destination." }
+          if ((Get-Content "$junctionTarget\marker.txt" -Raw).Trim() -ne "preserve junction target") { throw "Junction target was modified." }
+          Remove-Item -LiteralPath $junction -Force
+          $install = "$env:RUNNER_TEMP\luma install 'with spaces'"
+          $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
+          Set-Content -Path $unrelated -Value "keep unrelated data"
+          & "$package\install.ps1" -InstallDir $install -Yes -AddToPath -AssociateLumaFiles
+          if ($LASTEXITCODE -ne 0) { throw "Fresh install failed." }
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          if ($userPath -notlike "*$install*") { throw "Per-user PATH entry was not created." }
+          $env:PATH = "$install;$env:PATH"
+          luma version
+          $classes = "HKCU:\Software\Classes"
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "LUMA.SourceFile") { throw ".luma association was not registered." }
+          & "$install\luma.exe" setup --check
+          Set-Content -Path "$install\share\luma\native\runtime\luma_runtime.c" -Value "damaged"
+          & "$install\luma.exe" setup --repair
+          if ($LASTEXITCODE -ne 0) { throw "Repair failed." }
+          & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
+          if ($LASTEXITCODE -ne 0) { throw "Upgrade failed." }
+          & "$install\uninstall.ps1" -Confirmed
+          for ($attempt = 0; $attempt -lt 25 -and (Test-Path $install); $attempt++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $install) { throw "Uninstall did not remove the managed installation." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$install*") { throw "Uninstaller left its PATH entry behind." }
+          if (Test-Path "$classes\.luma") { throw "Uninstaller left the LUMA file association behind." }
+          if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
+          $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
+          if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
+          $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
+          # The Inno bootstrap must reject junctions before it writes uninstaller files.
+          $innoJunctionTarget = Join-Path $env:RUNNER_TEMP "luma-inno-junction-target"
+          New-Item -ItemType Directory -Path $innoJunctionTarget -Force | Out-Null
+          Set-Content -Path (Join-Path $innoJunctionTarget "marker.txt") -Value "preserve Inno junction target"
+          New-Item -ItemType Junction -Path $innoInstall -Target $innoJunctionTarget | Out-Null
+          $blockedArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$innoInstall")
+          $blockedProcess = Start-Process -FilePath $innoInstaller.FullName -ArgumentList $blockedArgs -Wait -PassThru
+          if ($blockedProcess.ExitCode -eq 0) { throw "Inno Setup accepted a junction destination." }
+          if ((Get-Content (Join-Path $innoJunctionTarget "marker.txt") -Raw).Trim() -ne "preserve Inno junction target") { throw "Inno Setup modified the junction target." }
+          Remove-Item -LiteralPath $innoInstall -Force
+          $setupArgs = @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
+            "/DIR=$innoInstall", "/TASKS=path,associate", "/LOG"
+          )
+          $setupProcess = Start-Process -FilePath $innoInstaller.FullName -ArgumentList $setupArgs -Wait -PassThru
+          Write-Host "Inno Setup process exit code: $($setupProcess.ExitCode)"
+          $installerTranscript = Join-Path $env:LOCALAPPDATA "Temp\luma-inno-installer.log"
+          if (Test-Path $installerTranscript) {
+            Write-Host "PowerShell installer transcript: $installerTranscript"
+            Get-Content $installerTranscript
+          }
+          else {
+            Write-Warning "No PowerShell installer transcript was created."
+          }
+          $setupLogs = @(Get-ChildItem $env:TEMP -Filter "Setup Log *.txt" -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending)
+          if ($setupLogs.Count -gt 0) {
+            $innoLog = $setupLogs[0].FullName
+            Write-Host "Inno Setup log: $innoLog"
+            Get-Content $innoLog
+          }
+          else {
+            Write-Warning "No Inno Setup log was created in $env:TEMP."
+          }
+          if ($setupProcess.ExitCode -ne 0) { throw "Inno Setup installation failed with exit code $($setupProcess.ExitCode)." }
+          if (-not (Test-Path "$innoInstall\luma.exe")) {
+            Write-Host "Expected install directory: $innoInstall"
+            if (Test-Path $innoInstall) { Get-ChildItem $innoInstall -Force | Format-List }
+            throw "Inno Setup did not install LUMA."
+          }
+          $env:PATH = "$innoInstall;$env:PATH"
+          luma version
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "LUMA.SourceFile") { throw "EXE installer did not register .luma." }
+          & "$innoInstall\luma.exe" setup --check
+          Set-Content -Path "$innoInstall\share\luma\native\runtime\luma_runtime.c" -Value "damaged"
+          & "$innoInstall\luma.exe" setup --repair
+          if ($LASTEXITCODE -ne 0) { throw "EXE-installed LUMA repair failed." }
+          & $innoInstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$innoInstall" /TASKS=path,associate
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup upgrade failed." }
+          $nativeUninstaller = Get-ChildItem "$innoInstall\unins*.exe" | Select-Object -First 1
+          if (-not $nativeUninstaller) { throw "Inno Setup did not create a native uninstaller." }
+          & $nativeUninstaller.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          if ($LASTEXITCODE -ne 0) { throw "Native Inno uninstaller failed." }
+          for ($attempt = 0; $attempt -lt 25 -and (Test-Path $innoInstall); $attempt++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $innoInstall) { throw "EXE-installed LUMA did not uninstall." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$innoInstall*") { throw "EXE uninstaller left PATH behind." }
+          if (Test-Path "$classes\.luma") { throw "EXE uninstaller left the file association behind." }
+          Get-ChildItem "$innoInstall.backup-*" -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+      - name: Create archive and SHA-256 checksum (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          ARCHIVE="luma-$VERSION-${{ runner.os }}-${{ runner.arch }}.tar.gz"
+          tar -czf "dist/$ARCHIVE" -C dist/package luma
+          python - "$ARCHIVE" <<'PY'
+          import hashlib, pathlib, sys
+          path = pathlib.Path("dist") / sys.argv[1]
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          (pathlib.Path("dist") / (path.name + ".sha256")).write_text(f"{digest}  {path.name}\n", encoding="utf-8")
+          PY
+      - name: Create archive and SHA-256 checksum (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $manifest = Get-Content "dist\package\luma\luma-install.json" -Raw | ConvertFrom-Json
+          $archive = "luma-$($manifest.version)-${{ runner.os }}-${{ runner.arch }}.zip"
+          Compress-Archive -Path "dist\package\luma" -DestinationPath "dist\$archive"
+          $hash = (Get-FileHash "dist\$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "dist\$archive.sha256" -Value "$hash  $archive"
+          $installer = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Windows EXE installer was not generated." }
+          $installerHash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "$($installer.FullName).sha256" -Value "$installerHash  $($installer.Name)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luma-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+            dist/*.zip
+            dist/*.zip.sha256
+            dist/*.exe
+            dist/*.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish verified GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: luma-*
+          merge-multiple: true
+      - name: Verify package checksums and create release metadata
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path("release-assets")
+          import re
+          tag = os.environ["RELEASE_TAG"]
+          if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag):
+              raise SystemExit(f"Refusing to publish a non-stable or invalid release tag: {tag}")
+          version = tag[1:]
+          packages = sorted(
+              path for path in root.iterdir()
+              if path.name.endswith((".zip", ".tar.gz", ".exe"))
+          )
+          if not packages:
+              raise SystemExit("No LUMA package archives were downloaded.")
+          required_targets = {
+              f"luma-{version}-Windows-X64-setup.exe",
+              f"luma-{version}-macOS-ARM64.tar.gz",
+              f"luma-{version}-Linux-X64.tar.gz",
+          }
+          missing_targets = required_targets - {path.name for path in packages}
+          if missing_targets:
+              raise SystemExit(f"Refusing incomplete release; missing platform packages: {sorted(missing_targets)}")
+          mismatched = [path.name for path in packages if not path.name.startswith(f"luma-{version}-")]
+          if mismatched:
+              raise SystemExit(f"Release tag {tag} does not match packaged project version {version}: {mismatched}")
+          assets = []
+          for package in packages:
+              sidecar = Path(str(package) + ".sha256")
+              if not sidecar.is_file():
+                  raise SystemExit(f"Missing SHA-256 sidecar: {sidecar.name}")
+              expected = sidecar.read_text(encoding="utf-8").split()[0].lower()
+              actual = hashlib.sha256(package.read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f"Checksum mismatch: {package.name}")
+              assets.append({"name": package.name, "sha256": actual, "size": package.stat().st_size})
+          manifest = {
+              "schema": 1,
+              "product": "LUMA",
+              "tag": os.environ["RELEASE_TAG"],
+              "assets": assets,
+              "signature": None,
+          }
+          (root / "luma-release.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+          PY
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
