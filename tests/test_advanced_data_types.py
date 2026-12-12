@@ -358,6 +358,19 @@ let point = Point(x = 1)
             with self.assertRaisesRegex(CompileError,"not yet supported"):
                 compile_file(path)
 
+    def test_struct_methods_accept_named_arguments(self):
+        source = '''struct Counter
+    value: Number
+    function add(amount: Number, scale: Number = 1) -> Number
+        set self.value += amount * scale
+        return self.value
+    end
+end
+let counter = Counter(value = 2)
+say counter.add(scale = 3, amount = 4)
+'''
+        self.assertEqual(self.execute(source), ["14"])
+
 
 if __name__ == "__main__":
     unittest.main()
