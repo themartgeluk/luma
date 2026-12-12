@@ -317,6 +317,36 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "Uninstaller accepted a junction path." }
           if (-not (Test-Path "$install\luma.exe")) { throw "Uninstaller through a junction removed the real installation." }
           Remove-Item -LiteralPath $uninstallJunction -Force
+          # Inject a failure between moving the old install to backup and activating the staged replacement.
+          $rollbackMarker = Join-Path $install "preserve-on-rollback.txt"
+          Set-Content -LiteralPath $rollbackMarker -Value "previous installation must survive"
+          $rollbackWrapper = Join-Path $env:RUNNER_TEMP "luma-injected-rollback.ps1"
+          @'
+          param([string]$Installer, [string]$InstallDir)
+          $ErrorActionPreference = "Stop"
+          $script:injectedFailure = $false
+          function Move-Item {
+              [CmdletBinding()]
+              param([string]$LiteralPath, [string]$Destination, [string]$Path, [switch]$Force)
+              if (-not $script:injectedFailure -and $LiteralPath -like "$InstallDir.stage-*" -and $Destination -eq $InstallDir) {
+                  $script:injectedFailure = $true
+                  throw "Injected activation failure for rollback test."
+              }
+              Microsoft.PowerShell.Management\Move-Item @PSBoundParameters
+          }
+          try {
+              & $Installer -InstallDir $InstallDir -Yes -NoPrompt
+              exit 0
+          }
+          catch {
+              Write-Error $_
+              exit 1
+          }
+          '@ | Set-Content -LiteralPath $rollbackWrapper
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File $rollbackWrapper -Installer "$package\install.ps1" -InstallDir $install
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer did not report the injected activation failure." }
+          if ((Get-Content -LiteralPath $rollbackMarker -Raw).Trim() -ne "previous installation must survive") { throw "Windows installer failed to restore the previous installation." }
+          & "$install\luma.exe" version
           $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
           if ($userPath -notlike "*$install*") { throw "Per-user PATH entry was not created." }
           $env:PATH = "$install;$env:PATH"
