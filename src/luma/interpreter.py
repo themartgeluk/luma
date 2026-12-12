@@ -150,6 +150,8 @@ class Interpreter:
             elif isinstance(n,A.Continue):
                 if not self.loop_depth:self.error("continue can only be used inside a loop",n)
                 raise _Continue()
+            elif isinstance(n,(A.Struct,A.Enum,A.Match,A.TryCatch,A.Throw)):
+                self.error(f"{type(n).__name__} is not yet supported by the integrated interpreter",n)
             else:self.error(f"Unknown statement {type(n).__name__}",n)
         except RuntimeLumaError as exc:
             if exc.filename == "<source>" and not exc.source: self.error(exc.message,n)
