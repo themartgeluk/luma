@@ -13,7 +13,7 @@ This document records verified repository structure, branch/PR relationships and
 3. Phase 14's type checker and advanced interpreter features are on a branch stacked on Phase 13. Phase 14's own PR states that its native backend rejects most new constructs.
 4. Phase 15 is based on `main`, not Phase 13/14. Phase 16 is based on Phase 15, so the Phase 16 branch does **not** contain the Phase 13/14 implementations.
 5. The latest Phase 15 and Phase 16 cross-platform Actions runs failed. The Phase 16 Windows 3.11 and 3.12 jobs fail in local file-registry package publishing because Windows 8.3 short-path spelling differs from the expanded path.
-6. This audit branch fixes that local-registry path inconsistency and adds a regression test. The fix is pending a fresh Windows CI run; it is not yet reported as verified.
+6. This audit branch fixes that local-registry path inconsistency and adds a regression test. The Phase 17 head's Windows 3.11 and 3.12 jobs both passed in Actions run [#48756865915](https://github.com/themartgeluk/luma/actions/runs/48756865915). Both macOS jobs were cancelled, so the complete six-cell matrix is still not green.
 7. The Cloudflare registry service is source code only. It has not been deployed and must not be described as a live public registry.
 
 ## Branch and pull-request dependency map
@@ -43,7 +43,7 @@ Status definitions: **Complete and tested** means the advertised scope is exerci
 | Interpreter/native compatibility | Implemented but incomplete | Phase 15 contract compares only supported scalar subset; not parity for collections, objects, modules or frameworks. |
 | Module resolver/imports | Implemented but incomplete | Main has module tests and examples; does not establish native module compilation. |
 | Standard library | Implemented but incomplete | Python-backed standard library and framework modules exist; not a single shared C/native runtime interface. |
-| CLI and LPM | Implemented but incomplete | CLI and local/remote package operations exist. Current Windows local registry path regression fixed in this branch; full CI confirmation pending. |
+| CLI and LPM | Implemented but incomplete | CLI and local/remote package operations exist. The Windows local-registry path regression is fixed in this branch and the Windows 3.11/3.12 jobs passed on the Phase 17 head; full macOS confirmation remains pending. |
 | Package manifests/lockfiles/resolution/cache | Implemented but incomplete | Manifest validation, semver ranges, lock pins, cache, install/uninstall and integrity checks exist. Resolver is not a full SAT solver and cannot install side-by-side versions of one dependency. |
 | Cloudflare package registry | Implemented but not deployed | Worker, D1 migrations and R2 binding configuration exist. No production deployment, domain, database/bucket provisioning or public publisher service. Server-side tar member inspection and moderation/signatures remain blockers. |
 | Plugin architecture | Documentation and metadata only | Phase 16 validates/indexes proposed metadata. No runtime loader, plugin lifecycle, host API, permission enforcement or native ABI contract implementation. |
@@ -70,13 +70,14 @@ Actions run [#48631952885](https://github.com/themartgeluk/luma/actions/runs/486
 
 The Windows traceback shows `Path.relative_to` comparing an expanded temporary path such as `C:\\Users\\runneradmin\\AppData\\Local\\Temp\\...` with a base path containing the short alias `C:Users\\RUNNER~1\\AppData\\Local\\Temp\\...`. `Registry._local_root()` already uses `urllib.request.url2pathname`, but write/search/index paths bypassed it.
 
-### Phase 17 changes pending validation
+### Phase 17 validation
 
 - `Registry._write_local()`, local search and local index writing now use the same canonical `_local_root()` conversion as local reads.
 - Added a regression test that publishes a real local package and searches the local registry.
 - Added Phase 17 push and Phase 16-base PR triggers to the cross-platform quality workflow.
+- On Phase 17 head `7ad58f73df1ca3e45f0062276552cd80b58c0b28`, Actions run [#48756865915](https://github.com/themartgeluk/luma/actions/runs/48756865915) passed Ubuntu Python 3.11/3.12 and Windows Python 3.11/3.12. Both macOS jobs were cancelled. The Windows regression is therefore verified on both supported Python versions; macOS is not verified by this run.
 
-Do not call this fixed on Windows until the new Windows jobs pass. Do not treat cancelled macOS jobs as passes.
+Do not treat cancelled macOS jobs as passes.
 
 ## Security and package-registry findings
 
