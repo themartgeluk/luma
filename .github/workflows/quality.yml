@@ -99,6 +99,8 @@ jobs:
           node-version: 20
       - name: Validate extension JavaScript
         run: node --check editors/vscode/extension.js
+      - name: Test Windows-safe Run and Debug commands
+        run: node --test editors/vscode/test/extension.test.js
       - name: Validate extension and grammar JSON
         run: node -e "const fs=require('fs'); JSON.parse(fs.readFileSync('editors/vscode/package.json','utf8')); JSON.parse(fs.readFileSync('editors/vscode/syntaxes/luma.tmLanguage.json','utf8'));"
 
