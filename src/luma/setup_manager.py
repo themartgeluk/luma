@@ -6,18 +6,22 @@ until release metadata is signed and a verified replacement flow is available.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
+import zipfile
 from pathlib import Path, PurePosixPath
 
 from . import __version__
@@ -339,92 +343,145 @@ def update_check() -> int:
     return 0
 
 
-UPDATE_CHECK_INTERVAL = 24 * 60 * 60
-RELEASES_URL = f"https://github.com/{REPOSITORY}/releases/latest"
+
+MAX_UPDATE_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024
+RELEASE_MANIFEST_NAME = "luma-release.json"
+RELEASE_SIGNATURE_NAME = "luma-release.json.sig"
 
 
-def _update_state_path() -> Path:
-    return user_config_dir() / "update-check.json"
-
-
-def check_for_update_notice(now: float | None = None) -> str | None:
-    """Perform a quiet, throttled release check for packaged installations.
-
-    The check is discovery-only: it never downloads, executes, or installs anything.
-    Network failures are cached for the normal interval to avoid slowing every launch.
-    """
-    if not (getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None)):
-        return None
-    if os.environ.get("LUMA_NO_UPDATE_CHECK") == "1" or os.environ.get("CI"):
-        return None
-
-    current_time = time.time() if now is None else now
-    state_path = _update_state_path()
+def _release_details(tag: str | None = None) -> tuple[dict | None, str | None]:
+    endpoint = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+    if tag:
+        safe_tag = urllib.parse.quote(tag, safe="")
+        endpoint = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{safe_tag}"
+    request = urllib.request.Request(
+        endpoint,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "LUMA-Updater"},
+    )
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-        last_checked = float(state.get("last_checked", 0))
-        if current_time - last_checked < UPDATE_CHECK_INTERVAL:
-            return None
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        pass
+        with urllib.request.urlopen(request, timeout=12) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("assets"), list):
+            raise ValueError("GitHub release metadata is incomplete")
+        assets = {}
+        for item in data["assets"]:
+            if not isinstance(item, dict):
+                continue
+            name, url = item.get("name"), item.get("browser_download_url")
+            if isinstance(name, str) and isinstance(url, str) and url.startswith("https://github.com/"):
+                assets[name] = {"url": url, "size": item.get("size")}
+        return {"tag": data.get("tag_name"), "assets": assets}, None
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
+        return None, str(exc)
 
-    tag, _assets, error = latest_release(timeout=2)
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = state_path.with_name(state_path.name + f".{os.getpid()}.tmp")
+
+def _download_release_asset(url: str, destination: Path, maximum: int = MAX_UPDATE_PACKAGE_BYTES) -> None:
+    if not url.startswith("https://github.com/"):
+        raise ValueError("release asset URL is not on the official GitHub host")
+    request = urllib.request.Request(url, headers={"User-Agent": "LUMA-Updater"})
+    total = 0
+    with urllib.request.urlopen(request, timeout=60) as response, destination.open("wb") as output:
+        declared = response.headers.get("Content-Length")
+        if declared and int(declared) > maximum:
+            raise ValueError("release asset exceeds the maximum permitted download size")
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > maximum:
+                raise ValueError("release asset exceeds the maximum permitted download size")
+            output.write(chunk)
+
+
+def _verify_release_manifest(raw: bytes, signature_text: str, public_key: bytes) -> dict:
+    from .update_security import verify_ed25519
+
     try:
-        temporary.write_text(json.dumps({
-            "schema": 1,
-            "last_checked": current_time,
-            "latest_tag": tag,
-            "error": bool(error),
-        }), encoding="utf-8")
-        os.replace(temporary, state_path)
-    finally:
-        temporary.unlink(missing_ok=True)
+        signature = base64.b64decode(signature_text.strip(), validate=True)
+        manifest = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("release manifest or signature encoding is invalid") from exc
+    if not verify_ed25519(public_key, raw, signature):
+        raise ValueError("release manifest signature verification failed")
+    if not isinstance(manifest, dict) or manifest.get("schema") != 1 or manifest.get("product") != "LUMA":
+        raise ValueError("signed release manifest has an unsupported schema or product")
+    if not isinstance(manifest.get("tag"), str) or not isinstance(manifest.get("assets"), list):
+        raise ValueError("signed release manifest is incomplete")
+    seen = set()
+    for asset in manifest["assets"]:
+        if not isinstance(asset, dict):
+            raise ValueError("signed release asset entry is invalid")
+        name, digest, size = asset.get("name"), asset.get("sha256"), asset.get("size")
+        if not isinstance(name, str) or name in seen or not re.fullmatch(r"[0-9a-f]{64}", str(digest)):
+            raise ValueError("signed release asset name or digest is invalid")
+        if not isinstance(size, int) or size < 0:
+            raise ValueError("signed release asset size is invalid")
+        seen.add(name)
+    return manifest
 
-    installed = _version_tuple(__version__)
-    available = _version_tuple(tag) if tag else None
-    if installed is not None and available is not None and available > installed:
-        return tag
-    return None
+
+def _verify_package_tree(package_root: Path, expected_version: str) -> None:
+    manifest = _manifest(package_root)
+    if manifest is None or manifest.get("version") != expected_version:
+        raise ValueError("downloaded package version does not match the signed release tag")
+    for item in manifest["files"]:
+        target = _inside(package_root, item["path"])
+        if not target.is_file() or _digest(target) != item["sha256"]:
+            raise ValueError(f"downloaded package failed managed-file verification: {item['path']}")
+    executable = manifest.get("executable")
+    if not executable:
+        raise ValueError("downloaded package has no executable integrity record")
+    executable_path = _inside(package_root, executable["path"])
+    if not executable_path.is_file() or _digest(executable_path) != executable["sha256"]:
+        raise ValueError("downloaded LUMA executable failed integrity verification")
 
 
-def update_command(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="luma update", description="Check for official LUMA updates.")
-    parser.add_argument("--check", action="store_true", help="check without offering installation")
-    args = parser.parse_args(argv)
-    tag, assets, error = latest_release()
-    if error:
-        print(f"Could not check GitHub Releases: {error}", file=sys.stderr)
-        return 1
-    if not tag:
-        print("No published stable LUMA release is available.")
-        return 0
-    installed = _version_tuple(__version__)
-    available = _version_tuple(tag)
-    if installed is None or available is None:
-        print(f"Found release {tag}, but its version cannot be compared safely.")
-        return 1
-    if available <= installed:
-        print(f"LUMA {__version__} is already up to date.")
-        return 0
+def _extract_verified_windows_archive(archive: Path, destination: Path) -> Path:
+    with zipfile.ZipFile(archive) as bundle:
+        members = bundle.infolist()
+        if not members or len(members) > 50000:
+            raise ValueError("update archive has an invalid number of entries")
+        for member in members:
+            relative = member.filename.replace("\\", "/")
+            if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative):
+                raise ValueError("update archive contains an absolute path")
+            if any(part in ("", ".", "..") for part in PurePosixPath(relative).parts if part != ""):
+                raise ValueError("update archive contains a path traversal")
+            mode = (member.external_attr >> 16) & 0o170000
+            if mode == stat.S_IFLNK:
+                raise ValueError("update archive contains a symbolic link")
+        bundle.extractall(destination)
+    package_root = destination / "luma"
+    if not package_root.is_dir():
+        raise ValueError("Windows update archive does not contain the expected luma/ directory")
+    return package_root
 
-    expected = _release_asset_name()
-    matching = [name for name in assets if expected and name.endswith(expected)]
-    if not matching:
-        print(f"LUMA {tag} is available, but no compatible package was published for this device.")
-        return 1
-    package = matching[0]
-    if package + ".sha256" not in assets:
-        print(f"LUMA {tag} is available, but its package checksum is missing. Refusing installation.")
-        return 1
 
-    print(f"A new LUMA version is available: {tag} (installed: {__version__}).")
-    print(f"Release: {RELEASES_URL}")
-    print("This build can check for updates, but verified in-place installation is not enabled yet.")
-    print("Download the matching official installer from the release page; do not extract it over your existing installation.")
-    print("Automatic installation is disabled until signed release metadata and signature verification are implemented.")
-    return 0
+def _schedule_windows_activation(package_root: Path, install_root: Path, workspace: Path) -> None:
+    installer = package_root / "install.ps1"
+    if not installer.is_file():
+        raise ValueError("verified update package is missing install.ps1")
+    quote = lambda value: "'" + str(value).replace("'", "''") + "'"
+    script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        f"$parentPid = {os.getpid()}\n"
+        f"$installer = {quote(installer)}\n"
+        f"$installRoot = {quote(install_root)}\n"
+        f"$workspace = {quote(workspace)}\n"
+        "while (Get-Process -Id $parentPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }\n"
+        "& $installer -InstallDir $installRoot -Yes -NoPrompt\n"
+        "if ($LASTEXITCODE -ne 0) { throw 'LUMA staged installer failed; its rollback handler should have restored the previous installation.' }\n"
+        "Start-Sleep -Seconds 2\n"
+        "Remove-Item -LiteralPath $workspace -Recurse -Force -ErrorAction SilentlyContinue\n"
+    )
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+    subprocess.Popen(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        close_fds=True, creationflags=flags,
+    )
 
 
 def uninstall() -> int:
