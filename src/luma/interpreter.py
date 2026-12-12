@@ -274,6 +274,9 @@ class Interpreter:
                     if missing:
                         self.error(f"Struct {fn.name} is missing field '{missing[0]}'",n)
                     return fn.construct({name:supplied[name] for name in parameters})
+                if isinstance(fn,BoundMethod) and fn.declaration is not None:
+                    try:return self._invoke_struct_method(fn.declaration,fn.receiver,args,dict(named))
+                    except RuntimeLumaError as exc:self.error(exc.message,n)
                 if isinstance(fn,LumaFunction):
                     decl=fn.declaration
                     parameters=[name for name,_ in decl.params]
@@ -332,17 +335,26 @@ class Interpreter:
             if index not in obj:self.error(f"Object has no key {index!r}",n)
             return obj[index]
         self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
-    def _invoke_struct_method(self,fn,receiver,args):
+    def _invoke_struct_method(self,fn,receiver,args,named=None):
         declaration=fn.declaration
-        if len(args)>len(declaration.params):
-            raise RuntimeLumaError(f"Method '{declaration.name}' received too many arguments")
-        required=sum(1 for _,default in declaration.params if default is None)
-        if len(args)<required:
-            raise RuntimeLumaError(f"Method '{declaration.name}' is missing required arguments")
+        named={} if named is None else dict(named)
+        parameters=[name for name,_ in declaration.params]
+        if len(args)>len(parameters):
+            raise RuntimeLumaError(f"Method '{declaration.name}' received too many positional arguments")
+        supplied={parameters[index]:value for index,value in enumerate(args)}
+        for name,value in named.items():
+            if name not in parameters:
+                raise RuntimeLumaError(f"Method '{declaration.name}' has no parameter '{name}'")
+            if name in supplied:
+                raise RuntimeLumaError(f"Parameter '{name}' was supplied more than once")
+            supplied[name]=value
+        missing=[name for name,default in declaration.params if default is None and name not in supplied]
+        if missing:
+            raise RuntimeLumaError(f"Method '{declaration.name}' is missing argument '{missing[0]}'")
         local=Environment(fn.closure)
         local.define("self",receiver,True)
-        for index,(name,default) in enumerate(declaration.params):
-            value=args[index] if index<len(args) else self.evaluate_in(default,local)
+        for name,default in declaration.params:
+            value=supplied[name] if name in supplied else self.evaluate_in(default,local)
             local.define(name,value)
         self.function_depth+=1
         enclosing_loop_depth=self.loop_depth
@@ -360,7 +372,7 @@ class Interpreter:
             method=obj.methods[name]
             declaration=method.declaration
             required=sum(1 for _,default in declaration.params if default is None)
-            return BoundMethod(name,obj,lambda receiver,*args:self._invoke_struct_method(method,receiver,args),required,len(declaration.params))
+            return BoundMethod(name,obj,lambda receiver,*args:self._invoke_struct_method(method,receiver,args),required,len(declaration.params),method)
         if isinstance(obj,(LumaStructInstance,LumaEnumType)):
             try:return obj.luma_property(name)
             except AttributeError as exc:self.error(str(exc),n)
