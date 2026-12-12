@@ -107,6 +107,9 @@ class Interpreter:
                 for original,alias in n.names:
                     if original not in module:self.error(f"Missing export {original} in module {n.module}",n)
                     self.env.define(alias,module[original],True)
+            elif isinstance(n,(A.TypeAlias,A.Interface)):
+                # Compile-time declarations are consumed by the static checker.
+                pass
             elif isinstance(n,A.Let): self.env.define(n.name,self.evaluate(n.value))
             elif isinstance(n,A.Constant): self.env.define(n.name,self.evaluate(n.value),True)
             elif isinstance(n,A.Assign): self.assign_target(n.target,n.op,self.evaluate(n.value),n)
@@ -208,12 +211,28 @@ class Interpreter:
             if isinstance(n,A.Get):return self.get_property(self.evaluate(n.obj),n.name,n)
             if isinstance(n,A.Index):return self.get_index(self.evaluate(n.obj),self.evaluate(n.index),n)
             if isinstance(n,A.Call):
-                fn=self.evaluate(n.callee); args=[self.evaluate(a) for a in n.args]
+                fn=self.evaluate(n.callee)
+                args=[self.evaluate(a) for a in n.args]
+                named=[(name,self.evaluate(value)) for name,value in n.named_args]
                 if isinstance(fn,LumaFunction):
-                    decl=fn.declaration; required=sum(1 for _,d in decl.params if d is None)
-                    if not required<=len(args)<=len(decl.params):self.error(f"Function '{decl.name}' expects {required}..{len(decl.params)} argument(s), got {len(args)}",n)
+                    decl=fn.declaration
+                    parameters=[name for name,_ in decl.params]
+                    if len(args)>len(parameters):
+                        self.error(f"Function '{decl.name}' received too many positional arguments",n)
+                    supplied={parameters[index]:value for index,value in enumerate(args)}
+                    for name,value in named:
+                        if name not in parameters:
+                            self.error(f"Function '{decl.name}' has no parameter '{name}'",n)
+                        if name in supplied:
+                            self.error(f"Parameter '{name}' was supplied more than once",n)
+                        supplied[name]=value
+                    missing=[name for name,default in decl.params if default is None and name not in supplied]
+                    if missing:
+                        self.error(f"Function '{decl.name}' is missing argument '{missing[0]}'",n)
                     local=Environment(fn.closure)
-                    for i,(name,default) in enumerate(decl.params):local.define(name,args[i] if i<len(args) else self.evaluate_in(default,local))
+                    for name,default in decl.params:
+                        value=supplied[name] if name in supplied else self.evaluate_in(default,local)
+                        local.define(name,value)
                     self.function_depth+=1
                     enclosing_loop_depth=self.loop_depth
                     self.loop_depth=0
@@ -224,6 +243,8 @@ class Interpreter:
                     finally:
                         self.loop_depth=enclosing_loop_depth
                         self.function_depth-=1
+                if named:
+                    self.error(f"Named arguments are only supported for user-defined LUMA functions, not {self.type_name(fn)}",n)
                 if isinstance(fn,(NativeFunction,BoundMethod)):
                     try:return fn.call(args)
                     except Exception as exc:self.error(str(exc),n)
