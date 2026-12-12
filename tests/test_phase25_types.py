@@ -84,7 +84,7 @@ class Phase25StaticTypeTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "invalid.luma"
-            path.write_text('let age: Number = "sixteen"\\n', encoding="utf-8")
+            path.write_text('let age: Number = "sixteen"\n', encoding="utf-8")
             errors = io.StringIO()
             with contextlib.redirect_stderr(errors):
                 status = main(["check", str(path)])
