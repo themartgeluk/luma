@@ -126,6 +126,16 @@ class TypeChecker:
         return value
 
     def check(self, program: A.Program):
+        # The interpreter stores top-level values and declarations in one global
+        # environment. Detect collisions here instead of deferring them to runtime.
+        declarations={}
+        for original in program.statements:
+            node=original.statement if isinstance(original,A.Export) else original
+            if isinstance(node,(A.Function,A.Struct,A.Enum,A.TypeAlias,A.Interface,A.Let,A.Constant)):
+                previous=declarations.get(node.name)
+                if previous is not None:
+                    self.fail(f"'{node.name}' is declared more than once at top level",node)
+                declarations[node.name]=node
         for node in program.statements:
             if isinstance(node,A.Export):
                 node=node.statement
