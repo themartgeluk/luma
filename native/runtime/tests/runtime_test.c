@@ -1,0 +1,129 @@
+#include "luma_runtime.h"
+#include "luma_vm.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static LumaValue collect_and_return(LumaRuntime *rt, const LumaValue *args, size_t count) {
+    assert(count == 1);
+    luma_runtime_collect(rt);
+    return args[0];
+}
+
+static LumaValue plugin_add(LumaRuntime *rt,const LumaValue *args,size_t count) {
+    (void)rt;
+    assert(count==2);
+    assert(args[0].type==LUMA_NUMBER && args[1].type==LUMA_NUMBER);
+    return luma_number(args[0].as.number+args[1].as.number);
+}
+
+static LumaValue plugin_sum(LumaRuntime *rt,const LumaValue *args,size_t count) {
+    (void)rt;
+    double total=0;
+    for (size_t i=0;i<count;i++) {
+        assert(args[i].type==LUMA_NUMBER);
+        total+=args[i].as.number;
+    }
+    return luma_number(total);
+}
+
+static bool sample_plugin_init(const LumaPluginAPI *api) {
+    if (!api || api->api_version!=LUMA_PLUGIN_API_VERSION ||
+        api->struct_size<(uint32_t)sizeof(LumaPluginAPI) || !api->runtime) return false;
+    return api->register_function(api->runtime,"math_tools","add",plugin_add,2,2,"math.add");
+}
+
+int main(void) {
+    LumaRuntime *rt=luma_runtime_new(); assert(rt);
+    LumaValue text=luma_string(rt,"hello");
+    assert(strcmp(luma_type_name(text),"string")==0);
+    LumaValue list=luma_list(rt);
+    assert(luma_root_push(rt,&list));
+    assert(luma_root_push(rt,&text));
+    assert(luma_list_push(rt,list,luma_number(42)));
+    assert(luma_list_push(rt,list,text));
+    assert(luma_list_length(list)==2);
+    LumaValue item=luma_nil();
+    assert(luma_list_get(rt,list,0,&item) && item.type==LUMA_NUMBER && item.as.number==42);
+    LumaValue map=luma_object(rt);
+    assert(luma_root_push(rt,&map));
+    assert(luma_object_set(rt,map,"message",text));
+    assert(luma_object_set(rt,map,"count",luma_number(2)));
+    assert(luma_object_length(map)==2);
+    assert(luma_object_get(rt,map,"message",&item) && luma_equal(item,text));
+    assert(luma_truthy(list) && !luma_truthy(luma_nil()));
+    assert(luma_runtime_object_count(rt)==4);
+
+    /* The native plugin ABI registers explicit host callbacks, not shared-library code. */
+    assert(luma_runtime_grant_capability(rt,"math.add"));
+    assert(luma_runtime_has_capability(rt,"math.add"));
+    LumaPluginAPI plugin_api=luma_plugin_api(rt);
+    assert(plugin_api.api_version==LUMA_PLUGIN_API_VERSION);
+    assert(sample_plugin_init(&plugin_api));
+    assert(plugin_api.register_function(rt,"math_tools","sum",plugin_sum,0,LUMA_PLUGIN_ARITY_UNBOUNDED,NULL));
+    LumaValue plugins=luma_runtime_plugins(rt),math_namespace=luma_nil(),add=luma_nil(),sum_fn=luma_nil();
+    assert(luma_object_get(rt,plugins,"math_tools",&math_namespace));
+    assert(luma_object_get(rt,math_namespace,"add",&add));
+    assert(add.type==LUMA_PLUGIN_FUNCTION);
+    LumaValue add_args[2]={luma_number(19),luma_number(23)},sum=luma_nil();
+    assert(luma_call(rt,add,add_args,2,&sum));
+    assert(sum.type==LUMA_NUMBER && sum.as.number==42);
+    assert(luma_object_get(rt,math_namespace,"sum",&sum_fn));
+    LumaValue sum_args[3]={luma_number(1),luma_number(2),luma_number(3)};
+    assert(luma_call(rt,sum_fn,sum_args,3,&sum));
+    assert(sum.type==LUMA_NUMBER && sum.as.number==6);
+    luma_runtime_clear_error(rt);
+    assert(!luma_call(rt,add,add_args,1,&sum));
+    assert(strstr(luma_runtime_error(rt),"invalid number of arguments")!=NULL);
+    luma_runtime_clear_error(rt);
+    assert(luma_runtime_revoke_capability(rt,"math.add"));
+    assert(!luma_runtime_has_capability(rt,"math.add"));
+    assert(!luma_call(rt,add,add_args,2,&sum));
+    assert(strstr(luma_runtime_error(rt),"revoked")!=NULL);
+    luma_runtime_clear_error(rt);
+    assert(!plugin_api.register_function(rt,"untrusted","run",plugin_add,2,2,"filesystem.write"));
+    luma_runtime_clear_error(rt);
+    assert(!plugin_api.register_function(rt,"math_tools","add",plugin_add,2,2,NULL));
+    luma_runtime_clear_error(rt);
+    assert(luma_runtime_grant_capability(rt,"math.add"));
+    assert(luma_runtime_seal_plugins(rt));
+    assert(!luma_object_set(rt,plugins,"other",luma_object(rt)));
+    assert(strstr(luma_runtime_error(rt),"read-only")!=NULL);
+    luma_runtime_clear_error(rt);
+    assert(!luma_object_set(rt,math_namespace,"replace",luma_nil()));
+    assert(strstr(luma_runtime_error(rt),"read-only")!=NULL);
+    luma_runtime_clear_error(rt);
+    assert(luma_runtime_seal_plugins(rt));
+    assert(!plugin_api.register_function(rt,"late_plugin","run",plugin_add,0,2,NULL));
+    luma_runtime_clear_error(rt);
+
+    /* Compiler-style bytecode can call a host-registered native plugin. */
+    const LumaInstruction plugin_program[] = {
+        {LUMA_OP_LOAD,0,0.0,"plugins",7,1},
+        {LUMA_OP_GET_PROPERTY,0,0.0,"math_tools",10,1},
+        {LUMA_OP_GET_PROPERTY,0,0.0,"add",3,1},
+        {LUMA_OP_PUSH_NUMBER,0,19.0,NULL,0,1},
+        {LUMA_OP_PUSH_NUMBER,0,23.0,NULL,0,1},
+        {LUMA_OP_CALL,2,0.0,NULL,0,1},
+        {LUMA_OP_PRINT,0,0.0,NULL,0,1},
+        {LUMA_OP_HALT,0,0.0,NULL,0,1}
+    };
+    assert(luma_vm_execute(rt,plugin_program,
+                           sizeof(plugin_program)/sizeof(plugin_program[0]))==0);
+    luma_runtime_clear_error(rt);
+
+    /* Native-call arguments must remain GC roots for the full callback. */
+    LumaValue unrooted=luma_string(rt,"survives call");
+    LumaValue echo=luma_native(collect_and_return), echoed=luma_nil();
+    assert(luma_call(rt,echo,&unrooted,1,&echoed));
+    assert(echoed.type==LUMA_STRING);
+    assert(luma_root_push(rt,&echoed));
+    luma_runtime_clear_error(rt);
+    luma_root_pop(rt,4);
+    luma_runtime_collect(rt);
+    assert(luma_runtime_object_count(rt)==2); /* persistent plugin root + namespace */
+    assert(luma_runtime_heap_bytes(rt)>0);
+    luma_runtime_free(rt);
+    puts("native runtime tests passed");
+    return 0;
+}

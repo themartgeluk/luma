@@ -26,3 +26,11 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/luma/native/runtime" = [
+  "native/runtime/luma_runtime.c",
+  "native/runtime/luma_runtime.h",
+  "native/runtime/luma_vm.c",
+  "native/runtime/luma_vm.h",
+]

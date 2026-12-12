@@ -14,7 +14,7 @@ class _Continue(Exception): pass
 
 class Interpreter:
     MAX_ITERATIONS=1_000_000
-    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None,trace_hook=None):
+    def __init__(self,output:Callable[[object],None]=print,input_fn:Callable[[str],str]=input,*,source:str="",filename:str="<source>",module_loader=None,trace_hook=None,plugin_host=None):
         from pathlib import Path
         self.output=output; self.input_fn=input_fn; self.source=source; self.filename=filename
         source_dir=Path(filename).resolve().parent if filename!="<source>" else Path.cwd()
@@ -27,6 +27,11 @@ class Interpreter:
         self.exports={}
         self.globals=Environment(); self.env=self.globals; self.loop_depth=0; self.function_depth=0
         self._install_builtins()
+        if plugin_host is not None:
+            from .plugin_api import PluginHost
+            if not isinstance(plugin_host, PluginHost):
+                raise TypeError("plugin_host must be a PluginHost instance")
+            plugin_host.install(self)
     def _install(self,name,fn,minimum,maximum=None): self.globals.define(name,NativeFunction(name,fn,minimum,maximum),True)
     def _install_builtins(self):
         self._install("say",self._builtin_say,0,None)
