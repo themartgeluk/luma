@@ -6,6 +6,8 @@ import io
 import json
 import tempfile
 import zipfile
+import tarfile
+import io
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -250,6 +252,33 @@ class SetupManagerTests(unittest.TestCase):
             extracted = setup_manager._extract_verified_windows_archive(archive, root / "out")
             self.assertEqual(extracted, root / "out" / "luma")
             self.assertTrue((extracted / "install.ps1").is_file())
+
+
+
+    def test_macos_update_archive_rejects_links_and_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("../outside.txt")
+                payload = b"no"
+                item.size = len(payload)
+                bundle.addfile(item, io.BytesIO(payload))
+            with self.assertRaisesRegex(ValueError, "unsafe path"):
+                setup_manager._extract_verified_macos_archive(archive, root / "out")
+
+    def test_macos_update_archive_extracts_expected_package_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "good.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("luma/install.sh")
+                payload = b"#!/bin/sh\\nexit 0\\n"
+                item.size = len(payload)
+                bundle.addfile(item, io.BytesIO(payload))
+            extracted = setup_manager._extract_verified_macos_archive(archive, root / "out")
+            self.assertEqual(extracted, root / "out" / "luma")
+            self.assertTrue((extracted / "install.sh").is_file())
 
 
 if __name__ == "__main__":
