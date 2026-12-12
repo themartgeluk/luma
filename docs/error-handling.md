@@ -15,7 +15,7 @@ end
 
 A caught thrown value is exposed as an error object with `message`, `kind` and `line` fields. Runtime errors raised inside the try block are also catchable and are exposed with the same fields. The catch binding is scoped to the catch block.
 
-The `finally` block runs after successful execution, after a handled error, and while an unhandled error propagates. A thrown value that is not caught becomes a source-located runtime error.
+The `catch` clause handles both thrown values and runtime errors even when its body is empty; whether a catch exists is distinct from whether it contains statements. Without a catch, a `finally`-only construct runs cleanup and then lets the error propagate. The `finally` block runs after successful execution, after a handled error, and while an unhandled error propagates. A thrown value that is not caught becomes a source-located runtime error.
 
 ## Current boundaries
 
