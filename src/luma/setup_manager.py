@@ -1,7 +1,7 @@
 """Installation diagnostics and safe maintenance for LUMA distributions.
 
-The setup manager never downloads or executes installers. Updates are discovery-only
-until release metadata is signed and a verified replacement flow is available.
+The setup manager verifies signed releases before delegating Windows activation to the
+existing staged installer and rollback path.
 """
 from __future__ import annotations
 
@@ -537,6 +537,22 @@ def update_command(argv: list[str] | None = None) -> int:
         if signed["tag"] != tag:
             raise ValueError("signed manifest tag does not match the selected release")
 
+        if args.check:
+            platform_suffix = (
+                "Windows-X64.zip" if os.name == "nt" else
+                "macOS-ARM64.tar.gz" if sys.platform == "darwin" and platform.machine().lower() in ("arm64", "aarch64") else
+                "Linux-X64.tar.gz" if sys.platform.startswith("linux") and platform.machine().lower() in ("x86_64", "amd64") else
+                None
+            )
+            if platform_suffix is None or not any(
+                item["name"].endswith(platform_suffix) and item["name"] in assets
+                for item in signed["assets"]
+            ):
+                raise ValueError("the signed release has no package for this platform")
+            print(f"Verified update available: LUMA {tag}. No files were downloaded or changed.")
+            if os.name != "nt":
+                print("In-place installation is not enabled for this platform yet.")
+            return 0
         if os.name != "nt":
             raise ValueError("verified in-place installation is currently enabled on Windows only; macOS/Linux remain check-only")
         package_name = f"luma-{tag[1:]}-Windows-X64.zip"
@@ -565,10 +581,6 @@ def update_command(argv: list[str] | None = None) -> int:
         )
         if health.returncode:
             raise ValueError("downloaded package health check failed: " + (health.stderr or health.stdout)[-1200:])
-        if args.check:
-            print(f"Verified update available: LUMA {tag}. No installed files were changed.")
-            return 0
-
         answer = input(f"Install LUMA {tag} now? The current installation will be backed up. [y/N] ").strip().lower()
         if answer not in ("y", "yes"):
             print("Update cancelled. No installed files were changed.")
