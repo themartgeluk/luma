@@ -83,6 +83,19 @@ function Get-ContainedPackagePath([string]$Directory, [string]$RelativePath) {
     return $candidate
 }
 
+function Assert-PackageHasNoReparsePoints([string]$Directory) {
+    $root = Get-Item -LiteralPath $Directory -Force
+    if (($root.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing a package root that is a symbolic link or junction: $Directory"
+    }
+    $links = @(Get-ChildItem -LiteralPath $Directory -Force -Recurse -ErrorAction Stop | Where-Object {
+        ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+    })
+    if ($links.Count -gt 0) {
+        throw "Refusing a package containing a symbolic link or junction: $($links[0].FullName)"
+    }
+}
+
 function Verify-Package([string]$Directory) {
     $manifestPath = Join-Path $Directory "luma-install.json"
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
@@ -140,6 +153,7 @@ if ($InstallDir -eq $PackageDir -or
     throw "Installation directory must be outside the extracted package."
 }
 
+Assert-PackageHasNoReparsePoints $PackageDir
 Verify-Package $PackageDir
 
 $hadManagedInstall = $false
