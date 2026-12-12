@@ -295,5 +295,31 @@ class SetupManagerTests(unittest.TestCase):
                 setup_manager._extract_verified_macos_archive(archive, root / "out")
 
 
+
+    def test_update_asset_redirect_rejects_non_github_hosts_and_http(self):
+        handler = setup_manager._GitHubAssetRedirectHandler()
+        with self.assertRaisesRegex(ValueError, "trusted HTTPS GitHub hosts"):
+            handler.redirect_request(None, None, 302, "Found", {}, "https://example.com/payload.zip")
+        with self.assertRaisesRegex(ValueError, "trusted HTTPS GitHub hosts"):
+            handler.redirect_request(None, None, 302, "Found", {}, "http://release-assets.githubusercontent.com/payload.zip")
+
+    def test_macos_update_archive_preserves_contained_symlinks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "symlink.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("luma/real.txt")
+                payload = b"safe"
+                item.size = len(payload)
+                bundle.addfile(item, io.BytesIO(payload))
+                link = tarfile.TarInfo("luma/alias.txt")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "real.txt"
+                bundle.addfile(link)
+            extracted = setup_manager._extract_verified_macos_archive(archive, root / "out")
+            self.assertTrue((extracted / "alias.txt").is_symlink())
+            self.assertEqual((extracted / "alias.txt").read_text(encoding="utf-8"), "safe")
+
+
 if __name__ == "__main__":
     unittest.main()
