@@ -12,7 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: luma-distribution-${{ github.ref }}
+  # Give every event its own group: GitHub otherwise replaces older pending runs
+  # even when cancel-in-progress is false.
+  group: luma-distribution-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
