@@ -26,11 +26,11 @@ if (-not $Confirmed) {
     if ($answer -cne "UNINSTALL LUMA") { Write-Host "Uninstall cancelled."; exit 1 }
 }
 $ErrorActionPreference = "Stop"
-$Root = (Resolve-Path $PSScriptRoot).Path
-$rootItem = Get-Item -LiteralPath $Root -Force
+$rootItem = Get-Item -LiteralPath $PSScriptRoot -Force
 if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-    throw "Refusing to uninstall through a symbolic link or junction: $Root"
+    throw "Refusing to uninstall through a symbolic link or junction: $PSScriptRoot"
 }
+$Root = $rootItem.FullName
 $manifestPath = Join-Path $Root "luma-install.json"
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "This directory has no LUMA installation manifest; refusing to schedule deletion."
