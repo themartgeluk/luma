@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         from .setup_manager import version_string
         print(version_string());return 0
     if args.command_or_file=="help" or not args.command_or_file:
-        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, package (lpm), setup, doctor, version");return 0
+        parser.print_help();print("\nCommands: run, check, fmt, lint, test, build, clean, debug, docs, web, server, ai, app, game, studio, package (lpm), setup, update, doctor, version");return 0
     command=args.command_or_file;filename=args.file
     if command not in ("run","check","test"):command="run";filename=args.command_or_file
     if command=="test":return subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-v" if args.verbose else "-q"]).returncode
