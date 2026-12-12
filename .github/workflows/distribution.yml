@@ -4,7 +4,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    branches: [phase-23-native-runtime-unification]
+    branches: [phase-23-native-runtime-unification, phase-25-language-feature-reconciliation]
   workflow_dispatch:
 
 permissions:
