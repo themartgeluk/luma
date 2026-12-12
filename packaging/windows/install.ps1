@@ -33,6 +33,28 @@ function Get-Sha256([string]$Path) {
     }
 }
 
+function Notify-EnvironmentChanged {
+    if (-not ("LumaEnvironmentBroadcast" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaEnvironmentBroadcast {
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+    public static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd, uint message, IntPtr wParam, string lParam,
+        uint flags, uint timeout, out IntPtr result);
+}
+"@
+    }
+    $result = [IntPtr]::Zero
+    $sent = [LumaEnvironmentBroadcast]::SendMessageTimeout(
+        [IntPtr]0xffff, 0x001A, [IntPtr]::Zero, "Environment",
+        0x0002, 5000, [ref]$result)
+    if ($sent -eq [IntPtr]::Zero) {
+        Write-Warning "Windows did not acknowledge the PATH-change notification. New processes may need a sign-out or restart to see the updated PATH."
+    }
+}
+
 function Confirm-Action([string]$Message) {
     if ($NoPrompt) { return $false }
     if ($Yes) { return $true }
@@ -225,6 +247,7 @@ if ($AddToPath -or ($already.Count -eq 0 -and (Confirm-Action "Add LUMA to your 
     if (-not $already) {
         [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
         $pathAdded = $true
+        Notify-EnvironmentChanged
         Write-Host "Added LUMA to per-user PATH. Open a new terminal."
     }
 }
