@@ -1,0 +1,47 @@
+name: LUMA release signing validation
+
+on:
+  push:
+    branches: [phase-25-language-feature-reconciliation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Do not let a later push replace an earlier validation run.
+  group: luma-signing-validation-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify-signing-configuration:
+    name: Verify Ed25519 signing keys (no publish)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Match keys and perform a temporary sign/verify
+        shell: bash
+        env:
+          LUMA_RELEASE_SIGNING_KEY: ${{ secrets.LUMA_RELEASE_SIGNING_KEY }}
+          LUMA_RELEASE_PUBLIC_KEY: ${{ vars.LUMA_RELEASE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "${LUMA_RELEASE_SIGNING_KEY:-}" || { echo "Missing LUMA_RELEASE_SIGNING_KEY repository secret." >&2; exit 1; }
+          test -n "${LUMA_RELEASE_PUBLIC_KEY:-}" || { echo "Missing LUMA_RELEASE_PUBLIC_KEY repository variable." >&2; exit 1; }
+          private_key="$RUNNER_TEMP/luma-signing-check-private.pem"
+          public_key="$RUNNER_TEMP/luma-signing-check-public.pem"
+          payload="$RUNNER_TEMP/luma-signing-check.json"
+          signature="$RUNNER_TEMP/luma-signing-check.sig"
+          trap 'rm -f "$private_key" "$public_key" "$payload" "$signature"' EXIT
+          umask 077
+          printf '%s' "$LUMA_RELEASE_SIGNING_KEY" > "$private_key"
+          openssl pkey -in "$private_key" -pubout -out "$public_key"
+          derived_public="$(openssl pkey -pubin -in "$public_key" -outform DER | tail -c 32 | base64 -w0)"
+          test "$derived_public" = "$LUMA_RELEASE_PUBLIC_KEY" || {
+            echo "Signing private key does not match LUMA_RELEASE_PUBLIC_KEY." >&2
+            exit 1
+          }
+          printf '%s\\n' '{"purpose":"LUMA signing configuration validation","publish":false}' > "$payload"
+          openssl pkeyutl -sign -inkey "$private_key" -rawin -in "$payload" -out "$signature"
+          openssl pkeyutl -verify -pubin -inkey "$public_key" -rawin -in "$payload" -sigfile "$signature"
+          echo "Ed25519 private/public key match and temporary signature verification passed."
+          echo "No release assets were uploaded or published."
