@@ -278,6 +278,12 @@ if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?"))
     else {
         New-Item -Path "$classes\.luma" -Force | Out-Null
         Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
+        $iconPath = Join-Path $InstallDir "share\luma\icons\luma-file.ico"
+        if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
+            throw "The LUMA source-file icon is missing: $iconPath"
+        }
+        New-Item -Path "$classes\LUMA.SourceFile\DefaultIcon" -Force | Out-Null
+        Set-Item -Path "$classes\LUMA.SourceFile\DefaultIcon" -Value ('"' + $iconPath + '",0')
         New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
         Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
         $associationOwned = $true
