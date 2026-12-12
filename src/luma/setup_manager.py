@@ -651,12 +651,12 @@ def update_command(argv: list[str] | None = None) -> int:
             raise ValueError("this installation is not managed by the official LUMA installer")
         key_path = _inside(root, "share/luma/update-public-key.bin")
         if not key_path.is_file():
-            raise ValueError("this build has no release verification key; refusing unsigned updates")
+            raise ValueError("this installation predates signed updates. Download and run the latest official Windows installer once to enable verified self-updates.")
         public_key = key_path.read_bytes()
         if len(public_key) != 32:
             raise ValueError("embedded release verification key is invalid")
 
-        release, error = _release_details(args.version)
+        print("Checking for official LUMA updates...")\n        release, error = _release_details(args.version)
         if error or release is None:
             raise ValueError(f"could not retrieve official release metadata: {error}")
         tag = release["tag"]
@@ -677,7 +677,7 @@ def update_command(argv: list[str] | None = None) -> int:
         manifest_path, signature_path = workspace / RELEASE_MANIFEST_NAME, workspace / RELEASE_SIGNATURE_NAME
         _download_release_asset(manifest_asset["url"], manifest_path, 1024 * 1024)
         _download_release_asset(signature_asset["url"], signature_path, 4096)
-        signed = _verify_release_manifest(
+        print("Verifying signed release metadata...")\n        signed = _verify_release_manifest(
             manifest_path.read_bytes(), signature_path.read_text(encoding="ascii"), public_key
         )
         if signed["tag"] != tag:
@@ -717,7 +717,7 @@ def update_command(argv: list[str] | None = None) -> int:
         archive = workspace / package_name
         print(f"Downloading and verifying LUMA {tag}...")
         _download_release_asset(package_api_asset["url"], archive)
-        if archive.stat().st_size != package_record["size"] or _digest(archive) != package_record["sha256"]:
+        print("Verifying downloaded package integrity...")\n        if archive.stat().st_size != package_record["size"] or _digest(archive) != package_record["sha256"]:
             raise ValueError("downloaded update package failed signed size or SHA-256 verification")
         extraction = workspace / "extracted"
         extraction.mkdir()
@@ -730,7 +730,7 @@ def update_command(argv: list[str] | None = None) -> int:
         executable = package_root / ("luma.exe" if windows_update else "luma")
         env = dict(os.environ)
         env["LUMA_NO_UPDATE_CHECK"] = "1"
-        health = subprocess.run(
+        print("Running staged installation health check...")\n        health = subprocess.run(
             [str(executable), "setup", "--check"], cwd=package_root,
             env=env, capture_output=True, text=True, timeout=45,
         )
