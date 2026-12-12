@@ -296,7 +296,7 @@ jobs:
           finally {
             Set-Content -LiteralPath $manifestPath -Value $originalManifest -Encoding UTF8
           }
-          $install = "$env:RUNNER_TEMP\luma install 'with spaces'"
+          $install = "$env:RUNNER_TEMP\luma install 'with spaces' & (test)"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath -AssociateLumaFiles
