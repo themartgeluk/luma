@@ -1,12 +1,11 @@
 # Functional programming — design note
 
-**Status: not implemented.** LUMA currently supports ordinary functions and list values, but functions are not yet first-class closures.
+**Status: function values and lexical closures are implemented; higher-order collection APIs are not.**
 
-The intended functional layer should build on predictable transformations rather than introduce a second collection model.
+The ABI v2 native runtime and VM support function values and closures, and the interpreter supports named calls and ordinary functions. The current parser does not yet accept anonymous function expressions, and lists do not expose callback-driven `map`, `filter` or `reduce` operations.
 
-Proposed standard operations:
+Proposed API sketch (not executable yet):
 
-    # Future API sketch — not executable yet:
     let doubled = values.map(function(value)
         return value * 2
     end)
@@ -19,12 +18,11 @@ Proposed standard operations:
         return sum + value
     end)
 
-Before implementation, LUMA needs:
-- First-class function values and anonymous-function syntax.
-- Lexical closures with well-defined capture semantics.
-- Stable map, filter and reduce behavior for empty and nested lists.
+Before adding these APIs, LUMA needs:
+- Anonymous-function syntax and exact closure-capture semantics in the interpreter.
+- Stable map/filter/reduce behavior for empty and nested lists.
 - Clear mutation rules and an immutable collection option.
-- Function composition semantics and useful type inference.
+- Function type contracts that can describe callback inputs and outputs.
 - Matching interpreter/native behavior for supported callbacks.
 
-These APIs are design sketches only. The current parser does not accept anonymous functions, and the standard library does not expose these operations.
+These APIs are design sketches only. Do not treat them as implemented because ordinary functions and closures are available.
