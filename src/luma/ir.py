@@ -25,6 +25,8 @@ def lower(node) -> IR:
         # Static declarations have no runtime representation.
         return IR("block", children=[], line=line, column=column)
     if isinstance(node, (A.Struct, A.Enum, A.Match, A.TryCatch, A.Throw)):
+        if isinstance(node, (A.TryCatch, A.Throw)):
+            raise ValueError("structured error-handling is not yet supported by the native compiler")
         raise ValueError(f"{type(node).__name__} is not yet supported by the native compiler")
     if isinstance(node,A.Program): return IR("module",children=[lower(x) for x in node.statements])
     if isinstance(node,(A.Let,A.Constant)): return IR("const" if isinstance(node,A.Constant) else "define",(node.name,),[lower(node.value)],line,column)
