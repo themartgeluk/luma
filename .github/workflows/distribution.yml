@@ -310,6 +310,13 @@ jobs:
           Set-Content -Path $unrelated -Value "keep unrelated data"
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath -AssociateLumaFiles
           if ($LASTEXITCODE -ne 0) { throw "Fresh install failed." }
+          # Running the uninstaller through a junction must not delete its target.
+          $uninstallJunction = "$env:RUNNER_TEMP\luma-uninstall-junction"
+          New-Item -ItemType Junction -Path $uninstallJunction -Target $install | Out-Null
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$uninstallJunction\uninstall.ps1" -Confirmed
+          if ($LASTEXITCODE -eq 0) { throw "Uninstaller accepted a junction path." }
+          if (-not (Test-Path "$install\luma.exe")) { throw "Uninstaller through a junction removed the real installation." }
+          Remove-Item -LiteralPath $uninstallJunction -Force
           $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
           if ($userPath -notlike "*$install*") { throw "Per-user PATH entry was not created." }
           $env:PATH = "$install;$env:PATH"
