@@ -96,9 +96,10 @@ The checker runs before CLI execution and native compilation. It reports source-
 Current limitations:
 - Struct and enum types are supported by the interpreter; their declarations are rejected by the native compiler with an explicit diagnostic.
 - Generic functions and inference are supported for direct type parameters and nested generic annotations such as `List<T>`. Generic structs, generic aliases, constraints/bounds and explicit type arguments are not implemented.
-- Function types, generic user-defined structs, interfaces/traits and richer destructuring patterns are not implemented yet. Basic non-generic structs, payload-free enums and enum exhaustiveness for the supported match syntax are implemented in the interpreter.
+- Function values and closures exist in the ABI v2 runtime/VM; explicit callable type signatures, generic structs and richer destructuring patterns are not implemented.
+- Explicit interfaces and exact struct-method conformance are supported by the interpreter; there are no runtime interface objects, inheritance or dynamic interface dispatch.
 - Property access and imported/dynamic values conservatively infer as `Any`.
-- Async/await tokens are reserved groundwork only; no asynchronous scheduler or task runtime exists.
+- Async/await syntax, task values and a scheduler are not implemented.
 - The ABI v2 native VM supports ordinary functions/closures, collections and the documented native built-ins, but does not yet compile generic functions, structs, enums, match, try/catch/throw or named calls. Those constructs are rejected explicitly.
 - Type aliases and interfaces are compile-time declarations and are erased during native lowering.
 - Native module imports are not yet supported; the compiler rejects them rather than pretending the interpreter module resolver is available natively.
