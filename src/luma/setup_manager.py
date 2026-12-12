@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import posixpath
 import platform
 import re
 import shutil
@@ -511,21 +512,69 @@ def _extract_verified_macos_archive(archive: Path, destination: Path) -> Path:
         if sum(member.size for member in members if member.isfile()) > MAX_UPDATE_PACKAGE_BYTES:
             raise ValueError("update archive expands beyond the maximum permitted size")
         seen = set()
+        symlinks = []
+        regular_files = []
+        directories = []
         for member in members:
-            relative = member.name.replace("\\", "/")
+            relative = member.name
+            if "\\" in relative:
+                raise ValueError("update archive contains a non-portable path")
             parts = PurePosixPath(relative).parts
             if relative.startswith("/") or ":" in relative or any(
                 part in ("", ".", "..") or part.endswith((" ", ".")) for part in parts
             ):
                 raise ValueError("update archive contains an unsafe path")
+            if not (relative == "luma" or relative.startswith("luma/")):
+                raise ValueError("update archive contains files outside the luma/ directory")
             if relative in seen:
                 raise ValueError("update archive contains duplicate paths")
             seen.add(relative)
-            if not (member.isfile() or member.isdir()):
-                raise ValueError("update archive contains a link or special file")
-            if not (relative == "luma" or relative.startswith("luma/")):
-                raise ValueError("update archive contains files outside the luma/ directory")
-        bundle.extractall(destination)
+            if member.isdir():
+                directories.append((member, parts))
+            elif member.isfile():
+                regular_files.append((member, parts))
+            elif member.issym():
+                link_target = member.linkname
+                if not link_target or link_target.startswith("/") or "\\" in link_target:
+                    raise ValueError("update archive contains an unsafe symbolic link")
+                resolved_target = posixpath.normpath(posixpath.join(posixpath.dirname(relative), link_target))
+                if resolved_target == relative or not (
+                    resolved_target == "luma" or resolved_target.startswith("luma/")
+                ):
+                    raise ValueError("update archive symbolic link escapes the package directory")
+                symlinks.append((member, parts))
+            else:
+                raise ValueError("update archive contains a hard link or special file")
+
+        destination.mkdir(parents=True, exist_ok=True)
+        for member, parts in directories:
+            target = destination.joinpath(*parts)
+            target.mkdir(parents=True, exist_ok=True)
+        for member, parts in regular_files:
+            target = destination.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            current = destination
+            for part in parts[:-1]:
+                current = current / part
+                if current.is_symlink():
+                    raise ValueError("update archive would write through a symbolic link")
+            source = bundle.extractfile(member)
+            if source is None:
+                raise ValueError("update archive contains an unreadable file")
+            with source, target.open("wb") as output:
+                shutil.copyfileobj(source, output)
+            os.chmod(target, member.mode & 0o777)
+        # Create links only after all regular files have been written, so an
+        # archive cannot redirect a later extraction write through a link.
+        for member, parts in symlinks:
+            target = destination.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            current = destination
+            for part in parts[:-1]:
+                current = current / part
+                if current.is_symlink():
+                    raise ValueError("update archive would create a link through another symbolic link")
+            os.symlink(member.linkname, target)
     package_root = destination / "luma"
     if not package_root.is_dir():
         raise ValueError("macOS update archive does not contain the expected luma/ directory")
