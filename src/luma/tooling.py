@@ -6,8 +6,9 @@ from .parser import parse
 from . import ast_nodes as A
 from .errors import LumaError
 from .cli import compile_source
+from .type_checker import check_program
 
-KEYWORDS = sorted({"let","set","constant","say","if","otherwise","end","function","return","repeat","times","while","break","continue","true","false","nil","and","or","not","import","from","as","export"})
+KEYWORDS = sorted({"let","set","constant","say","if","otherwise","end","function","return","repeat","times","while","break","continue","true","false","nil","and","or","not","import","from","as","export","struct","enum","match","case","interface","implements","try","catch","finally","throw"})
 BUILTINS = {"say":"Write a value to standard output.","input":"Read a line of input.","length":"Return the length of a string, list, or object.","type":"Return the LUMA type name.","number":"Convert a value to a number.","text":"Convert a value to text.","random":"Generate a random number.","range":"Create a list of integers.","clock":"Return the current Unix timestamp."}
 
 def nodes(value):
@@ -205,7 +206,12 @@ class LanguageServer:
         source=self.documents.get(uri,"")
         try:
             tree=parse_safe(source,uri)
-            return tree,lint_source(source,uri)
+            diagnostics=lint_source(source,uri)
+            try:
+                check_program(tree,filename=uri,source=source)
+            except LumaError as exc:
+                diagnostics.append({"rule":"type","message":exc.message,"severity":"error","line":exc.line,"column":exc.column})
+            return tree,diagnostics
         except LumaError as exc:return None,[{"rule":"syntax","message":exc.message,"severity":"error","line":exc.line,"column":exc.column}]
     def publish(self,uri,write):
         _,items=self.analyze(uri)
