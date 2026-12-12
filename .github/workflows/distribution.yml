@@ -253,7 +253,8 @@ jobs:
           $unmanaged = "$env:RUNNER_TEMP\luma-unmanaged-install"
           New-Item -ItemType Directory -Path $unmanaged -Force | Out-Null
           Set-Content -Path "$unmanaged\marker.txt" -Value "preserve unmanaged data"
-          & "$package\install.ps1" -InstallDir $unmanaged -Yes -NoPrompt
+          $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $unmanaged -Yes -NoPrompt
           if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted an unmanaged destination." }
           if ((Get-Content "$unmanaged\marker.txt" -Raw).Trim() -ne "preserve unmanaged data") { throw "Installer modified an unmanaged destination." }
           Remove-Item -LiteralPath $unmanaged -Recurse -Force
