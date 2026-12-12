@@ -4,7 +4,7 @@
 
 The Phase 24 workflow targets Windows x64. The preferred download is an Inno Setup `.exe` installer; a ZIP containing the same self-contained PyInstaller folder and PowerShell scripts is also provided as a fallback. It is not an MSI.
 
-Run `luma-<version>-Windows-X64-setup.exe` and follow its per-user setup wizard (the exact filename includes the packaged version). The default destination is `%LOCALAPPDATA%\\Programs\\LUMA`. PATH and `.luma` association are optional, unchecked tasks; select them only if you want LUMA available from a new terminal or want Windows to open `.luma` files with LUMA. The VS Code extension is offered only when the task is selected and VS Code is available. The installer does not require administrator privileges.
+Run `luma-<version>-Windows-X64-setup.exe` and follow its per-user setup wizard (the exact filename includes the packaged version). The default destination is `%LOCALAPPDATA%\Programs\LUMA`. PATH and `.luma` association are optional, unchecked tasks; select them only if you want LUMA available from a new terminal or want Windows to open `.luma` files with LUMA. The VS Code extension is offered only when the task is selected and VS Code is available. The installer does not require administrator privileges.
 
 For the ZIP fallback, extract it, then run PowerShell in the extracted directory:
 
