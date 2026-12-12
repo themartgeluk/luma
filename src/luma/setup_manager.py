@@ -442,6 +442,8 @@ def _extract_verified_windows_archive(archive: Path, destination: Path) -> Path:
         members = bundle.infolist()
         if not members or len(members) > 50000:
             raise ValueError("update archive has an invalid number of entries")
+        if sum(member.file_size for member in members) > MAX_UPDATE_PACKAGE_BYTES:
+            raise ValueError("update archive expands beyond the maximum permitted size")
         for member in members:
             relative = member.filename.replace("\\", "/")
             if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative):
@@ -469,9 +471,11 @@ def _schedule_windows_activation(package_root: Path, install_root: Path, workspa
         f"$installer = {quote(installer)}\n"
         f"$installRoot = {quote(install_root)}\n"
         f"$workspace = {quote(workspace)}\n"
+        "Start-Transcript -Path (Join-Path $workspace 'activation.log') -Force | Out-Null\n"
         "while (Get-Process -Id $parentPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }\n"
         "& $installer -InstallDir $installRoot -Yes -NoPrompt -FromInnoSetup\n"
         "if (-not $?) { throw 'LUMA staged installer failed; its rollback handler should have restored the previous installation.' }\n"
+        "Stop-Transcript | Out-Null\n"
         "Start-Sleep -Seconds 2\n"
         "Remove-Item -LiteralPath $workspace -Recurse -Force -ErrorAction SilentlyContinue\n"
     )
@@ -549,7 +553,7 @@ def update_command(argv: list[str] | None = None) -> int:
                 for item in signed["assets"]
             ):
                 raise ValueError("the signed release has no package for this platform")
-            print(f"Verified update available: LUMA {tag}. No files were downloaded or changed.")
+            print(f"Verified update available: LUMA {tag}. No update package was downloaded or installed.")
             if os.name != "nt":
                 print("In-place installation is not enabled for this platform yet.")
             return 0
