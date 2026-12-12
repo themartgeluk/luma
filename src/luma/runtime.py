@@ -26,6 +26,7 @@ class BoundMethod:
     function: Callable[..., Any]
     minimum: int=0
     maximum: int|None=0
+    declaration: object | None = None
     def call(self,args):
         if len(args)<self.minimum or (self.maximum is not None and len(args)>self.maximum):
             raise ValueError(f"{self.name} received an invalid number of arguments")
