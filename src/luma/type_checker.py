@@ -127,6 +127,8 @@ class TypeChecker:
 
     def check(self, program: A.Program):
         for node in program.statements:
+            if isinstance(node,A.Export):
+                node=node.statement
             if isinstance(node,A.Interface):
                 if node.name in self.interfaces or node.name in self.aliases or node.name in self.structs or node.name in self.enums:
                     self.fail(f"Type '{node.name}' is already declared",node)
