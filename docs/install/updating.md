@@ -18,3 +18,17 @@ Run luma setup --update. This checks the official GitHub Releases endpoint and r
 Automatic updating is deliberately disabled. Releases do not yet provide signed update metadata or a complete signature-verification and rollback protocol. SHA-256 checksums detect accidental corruption but do not independently authenticate a publisher. Download packages only from the official LUMA repository and verify checksums published with that release.
 
 No background updater is installed.
+
+
+## Terminal update notifications
+
+Packaged LUMA installations quietly check the official GitHub Releases endpoint at most once every 24 hours. If a newer stable version is found, the next LUMA command prints a notice such as:
+
+```text
+There is a new LUMA update available: v1.3.0
+Run `luma update` to see the update instructions.
+```
+
+Run `luma update --check` to check manually or `luma update` to inspect the available release and platform package. The check is skipped for source checkouts and CI environments. Set `LUMA_NO_UPDATE_CHECK=1` to disable background release checks.
+
+**Important:** this release of the updater is notification-only. It does not install updates. A signed release manifest, embedded public-key verification, and a tested Windows-first replacement/rollback flow are still required before `luma update` can safely replace the running installation. Until then, follow the official release page instructions and use the new release's installer; never extract over an existing installation.
