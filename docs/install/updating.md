@@ -28,7 +28,7 @@ If verification fails, the update is cancelled before the installed directory is
 
 ## macOS and Linux
 
-Signed update metadata can be checked with `luma update --check` on supported macOS ARM64 and Linux x64 builds. In-place installation is currently Windows-only; on macOS and Linux, download the matching signed official release and use its installer. Native updater activation for macOS is the next platform milestone.
+On macOS Apple Silicon, `luma update` uses the signed ARM64 archive and the existing staged shell installer. It waits for the running LUMA process to exit, preserves the existing install and executable-link directories, then activates the verified package with the installer's rollback behavior. Linux x64 currently supports signed `luma update --check` only; in-place Linux activation remains a later milestone.
 
 ## Release signing configuration (maintainers)
 
