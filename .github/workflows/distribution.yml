@@ -274,6 +274,28 @@ jobs:
           if ((Get-Content "$packageTarget\marker.txt" -Raw).Trim() -ne "preserve package junction target") { throw "Installer modified a package junction target." }
           Remove-Item -LiteralPath $packageJunction -Force
           Remove-Item -LiteralPath $packageTarget -Recurse -Force
+          # Manifest paths and hashes are untrusted input: reject traversal and tampering before staging.
+          $manifestPath = Join-Path $package "luma-install.json"
+          $originalManifest = Get-Content -LiteralPath $manifestPath -Raw
+          try {
+            $manifest = $originalManifest | ConvertFrom-Json
+            $manifest.files[0].path = "..\luma-outside.txt"
+            $manifest | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+            $traversalInstall = "$env:RUNNER_TEMP\luma-manifest-traversal"
+            & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $traversalInstall -Yes -NoPrompt
+            if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a package path traversal." }
+            if (Test-Path $traversalInstall) { throw "Path traversal test created an installation directory." }
+            $manifest = $originalManifest | ConvertFrom-Json
+            $manifest.files[0].sha256 = "0" * 64
+            $manifest | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+            $tamperedInstall = "$env:RUNNER_TEMP\luma-manifest-tampered"
+            & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $tamperedInstall -Yes -NoPrompt
+            if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a mismatched package checksum." }
+            if (Test-Path $tamperedInstall) { throw "Checksum test created an installation directory." }
+          }
+          finally {
+            Set-Content -LiteralPath $manifestPath -Value $originalManifest -Encoding UTF8
+          }
           $install = "$env:RUNNER_TEMP\luma install 'with spaces'"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
