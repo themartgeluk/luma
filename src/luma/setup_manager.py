@@ -378,12 +378,23 @@ def _release_details(tag: str | None = None) -> tuple[dict | None, str | None]:
         return None, str(exc)
 
 
+class _GitHubAssetRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        parsed = urllib.parse.urlparse(new_url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not (
+            host == "github.com" or host.endswith(".githubusercontent.com")
+        ):
+            raise ValueError("release asset redirected outside the trusted HTTPS GitHub hosts")
+        return super().redirect_request(request, response, code, message, headers, new_url)
+
+
 def _download_release_asset(url: str, destination: Path, maximum: int = MAX_UPDATE_PACKAGE_BYTES) -> None:
     if not url.startswith("https://github.com/"):
         raise ValueError("release asset URL is not on the official GitHub host")
     request = urllib.request.Request(url, headers={"User-Agent": "LUMA-Updater"})
     total = 0
-    with urllib.request.urlopen(request, timeout=60) as response, destination.open("wb") as output:
+    opener = urllib.request.build_opener(_GitHubAssetRedirectHandler())\n    with opener.open(request, timeout=60) as response, destination.open("wb") as output:
         declared = response.headers.get("Content-Length")
         if declared and int(declared) > maximum:
             raise ValueError("release asset exceeds the maximum permitted download size")
