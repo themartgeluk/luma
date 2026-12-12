@@ -75,6 +75,26 @@ class Phase25StaticTypeTests(unittest.TestCase):
         Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
         self.assertEqual(output, ["6"])
 
+    def test_duplicate_top_level_functions_are_rejected(self):
+        source = '''function value() -> Number
+    return 1
+end
+function value() -> Number
+    return 2
+end
+'''
+        with self.assertRaisesRegex(TypeCheckError, "declared more than once"):
+            self.checked(source)
+
+    def test_top_level_function_and_variable_name_collision_is_rejected(self):
+        source = '''function value() -> Number
+    return 1
+end
+let value = 2
+'''
+        with self.assertRaisesRegex(TypeCheckError, "declared more than once"):
+            self.checked(source)
+
     def test_exported_typed_function_is_registered_before_call_check(self):
         source = '''export function double(value: Number) -> Number
     return value * 2
