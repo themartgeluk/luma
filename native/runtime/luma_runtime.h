@@ -80,6 +80,7 @@ LumaValue luma_number(double);
 LumaValue luma_string(LumaRuntime *, const char *);
 LumaValue luma_string_n(LumaRuntime *, const char *, size_t);
 const char *luma_string_data(LumaValue);
+size_t luma_string_byte_length(LumaValue);
 int luma_string_compare(LumaValue, LumaValue);
 size_t luma_string_length(LumaValue);
 LumaValue luma_string_concat(LumaRuntime *, LumaValue, LumaValue);

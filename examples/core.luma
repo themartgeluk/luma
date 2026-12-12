@@ -18,6 +18,7 @@ let result = factorial(5)
 say "Factorial: {result}"
 
 let count = 0
+
 while count < 3
     set count += 1
     say count

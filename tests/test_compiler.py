@@ -70,13 +70,25 @@ int main(void) {
         output=exe.parent/("host.exe" if __import__("os").name=="nt" else "host")
         command=[find_c_compiler(),"-std=c11","-DLUMA_NO_MAIN","-I",str(runtime),
                  str(generated),str(harness),str(runtime/"luma_vm.c"),
-                 str(runtime/"luma_runtime.c"),"-lm","-o",str(output)]
+                 str(runtime/"luma_runtime.c"),str(runtime/"luma_stdlib.c"),"-lm","-o",str(output)]
         built=subprocess.run(command,capture_output=True,text=True)
         self.assertEqual(built.returncode,0,built.stderr)
         result=subprocess.run([str(output)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"42\n")
 
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_input_builtin_matches_interpreter(self):
+        source = 'let answer = input("Name? ")\nsay answer\n'
+        interpreted=[]
+        program=parse(lex(source),source)
+        Interpreter(source=source,output=interpreted.append,input_fn=lambda prompt: "LUMA").run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],input="LUMA\n",capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"Name? LUMA\n")
+        self.assertEqual(result.stdout,"Name? "+"".join(str(value)+"\n" for value in interpreted))
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
     def test_native_user_functions_and_local_scope(self):
@@ -439,5 +451,32 @@ say state.outer
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout,"".join(str(x)+"\n" for x in interpreted))
         self.assertEqual(result.stdout,"21\n11\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_core_builtins_match_interpreter(self):
+        source = """let values = range(1, 7, 2)
+say type(values)
+say length(values)
+say values[1]
+say number("42")
+say length("héllo")
+"""
+        program=parse(lex(source),source)
+        interpreted=[]
+        Interpreter(source=source,output=interpreted.append).run(program)
+        exe=self.compile_text(source)
+        result=subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"".join(str(value)+"\n" for value in interpreted))
+        self.assertEqual(result.stdout,"list\n3\n3\n42\n5\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("clang") or shutil.which("gcc"),"C compiler unavailable")
+    def test_native_builtin_example_builds_and_runs(self):
+        example = Path(__file__).resolve().parents[1] / "examples" / "native-builtins.luma"
+        source = example.read_text(encoding="utf-8")
+        exe = self.compile_text(source)
+        result = subprocess.run([str(exe)],capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,"list\n3\n3\n42\n5\n")
 
 if __name__=="__main__":unittest.main()

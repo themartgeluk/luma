@@ -2,9 +2,9 @@ name: LUMA cross-platform quality
 
 on:
   push:
-    branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures]
+    branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification]
   pull_request:
-    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib]
+    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures]
   workflow_dispatch:
 
 permissions:
@@ -64,7 +64,41 @@ jobs:
         run: |
           luma --version
           lpm version
+      - name: LUMA formatter checks
+        run: luma fmt --check examples/core.luma examples/collections.luma examples/native-builtins.luma
+      - name: LUMA linter checks
+        run: luma lint examples/core.luma examples/collections.luma examples/native-builtins.luma
       - name: Documentation link checks
         run: python scripts/check_docs.py
       - name: Build and test native C11 runtime
         run: cmake -S native/runtime -B build/native-runtime && cmake --build build/native-runtime --config Release && ctest --test-dir build/native-runtime -C Release --output-on-failure
+
+  editor-checks:
+    name: VS Code extension checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate extension JavaScript
+        run: node --check editors/vscode/extension.js
+      - name: Validate extension and grammar JSON
+        run: node -e "const fs=require('fs'); JSON.parse(fs.readFileSync('editors/vscode/package.json','utf8')); JSON.parse(fs.readFileSync('editors/vscode/syntaxes/luma.tmLanguage.json','utf8'));"
+
+  native-sanitizers:
+    name: Native runtime sanitizers (Ubuntu)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake
+      - name: Configure AddressSanitizer and UndefinedBehaviorSanitizer
+        run: cmake -S native/runtime -B build/native-sanitizers -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build sanitized runtime tests
+        run: cmake --build build/native-sanitizers --config Debug
+      - name: Run sanitized runtime tests
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir build/native-sanitizers -C Debug --output-on-failure

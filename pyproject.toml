@@ -33,4 +33,6 @@ where = ["src"]
   "native/runtime/luma_runtime.h",
   "native/runtime/luma_vm.c",
   "native/runtime/luma_vm.h",
+  "native/runtime/luma_stdlib.c",
+  "native/runtime/luma_stdlib.h",
 ]

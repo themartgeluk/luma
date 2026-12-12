@@ -160,6 +160,7 @@ LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, 
 - [Control flow](docs/control-flow.md)
 - [Errors](docs/errors.md)
 - [Architecture](docs/architecture.md)
+- [Native runtime unification audit](docs/native-runtime-unification-phase23.md)
 - [Modules](docs/modules.md)
 - [Imports](docs/imports.md)
 - [Standard library](docs/standard-library.md)
@@ -213,21 +214,22 @@ LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, 
 
 ## Native compilation
 
-LUMA 0.8.0 includes an optional native compiler for a deliberately limited scalar subset. It lowers the shared parser AST into an intermediate representation, applies conservative constant folding, emits C11, and invokes Clang or GCC to produce a standalone host executable.
+LUMA includes a C11 native compiler and standalone runtime. It lowers the shared frontend into verified VM bytecode, then links the generated program with the C11 value runtime, VM and native core builtin layer. Executables run without Python or the LUMA package after compilation.
 
 ```bash
 luma build examples/hello.luma
+luma build examples/native-builtins.luma
 luma build examples/hello.luma --release
 luma build examples/hello.luma --debug
 luma run hello
 luma clean
 ```
 
-Install a C compiler (GCC on Linux, Apple Clang on macOS, or a compatible Windows toolchain). The native backend supports numeric/boolean/string/nil scalar values, scalar bindings, arithmetic, comparisons, logical operators, output, branches and loops. Collections, user functions, modules, standard-library calls and LUMA Web remain interpreter-only and produce compiler diagnostics. Native builds target the current host; cross-compilation is not implemented. See [compiler documentation](docs/compiler/architecture.md).
+The native backend supports scalar values, arithmetic and control flow, list/object literals and mutation, named functions, recursion, function values and lexical closures. [The native builtin example](examples/native-builtins.luma) demonstrates `type`, `length`, `number` and `range`. Its current core builtins are `type`, `length`, `number`, `range`, `clock` and `input`; the `say expression` statement is supported. Imports and `std.*` modules, `text`, `random`, callable `say(...)`, default/named parameters and other unsupported constructs remain interpreter-only and are rejected or reported rather than silently approximated. See [compiler architecture](docs/compiler/architecture.md), [native backend](docs/compiler/native-backend.md), and [runtime unification audit](docs/native-runtime-unification-phase23.md).
 
 ## Project status
 
-LUMA is an experimental language. The interpreter supports the documented language runtime; LUMA Web, LPM, developer tooling, the scalar native compiler and the first Tk desktop UI backend are separate features with their own documented compatibility boundaries. Read the relevant guides for platform and feature support rather than assuming every backend supports every language feature.
+LUMA is an experimental language. The interpreter supports the documented language runtime; LUMA Web, LPM, developer tooling, the native compiler and the first Tk desktop UI backend are separate features with their own documented compatibility boundaries. Read the relevant guides for platform and feature support rather than assuming every backend supports every language feature.
 
 ## License
 

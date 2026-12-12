@@ -65,7 +65,9 @@ LumaValue luma_number(double x) { LumaValue v=value_of(LUMA_NUMBER); v.as.number
 LumaValue luma_native(LumaNativeFn fn) { LumaValue v=value_of(LUMA_NATIVE); v.as.native=fn; return v; }
 
 static char *copy_text(const char *text) {
-    size_t length = strlen(text) + 1;
+    size_t length = strlen(text);
+    if (length == SIZE_MAX) return NULL;
+    length++;
     char *copy = (char *)malloc(length);
     if (copy) memcpy(copy, text, length);
     return copy;
@@ -101,6 +103,7 @@ static bool valid_capability(const char *text) {
 }
 
 static bool reserve(void **ptr, size_t *capacity, size_t needed, size_t item_size) {
+    if (item_size && needed > SIZE_MAX / item_size) return false;
     if (*capacity >= needed) return true;
     size_t next = *capacity ? *capacity : 8;
     while (next < needed) {
@@ -128,17 +131,29 @@ LumaRuntime *luma_runtime_new(void) {
 
 static LumaObject *allocate_object(LumaRuntime *rt, ObjectKind kind, size_t bytes) {
     if (!rt) return NULL;
-    if (rt->heap_bytes + bytes > rt->next_collection) luma_runtime_collect(rt);
+    if (bytes > SIZE_MAX - sizeof(LumaObject)) {
+        luma_runtime_set_error(rt,"managed object is too large");
+        return NULL;
+    }
+    size_t total_bytes = sizeof(LumaObject) + bytes;
+    if (rt->heap_bytes > rt->next_collection ||
+        total_bytes > rt->next_collection - rt->heap_bytes)
+        luma_runtime_collect(rt);
+    if (rt->heap_bytes > SIZE_MAX - total_bytes || rt->object_count == SIZE_MAX) {
+        luma_runtime_set_error(rt,"managed heap size overflow");
+        return NULL;
+    }
     LumaObject *obj=(LumaObject *)calloc(1,sizeof(*obj));
     if (!obj) { luma_runtime_set_error(rt,"out of memory"); return NULL; }
-    obj->kind=kind; obj->bytes=sizeof(*obj)+bytes;
+    obj->kind=kind; obj->bytes=total_bytes;
     obj->next=rt->objects; rt->objects=obj;
-    rt->heap_bytes+=obj->bytes; rt->object_count++;
+    rt->heap_bytes+=total_bytes; rt->object_count++;
     return obj;
 }
 
 LumaValue luma_string_n(LumaRuntime *rt, const char *text, size_t length) {
     if (!text && length) { luma_runtime_set_error(rt, "string source is null"); return luma_nil(); }
+    if (length == SIZE_MAX) { luma_runtime_set_error(rt, "string is too large"); return luma_nil(); }
     LumaObject *obj=allocate_object(rt,OBJ_STRING,length+1);
     if (!obj) return luma_nil();
     obj->as.string.data=(char *)malloc(length+1);
@@ -155,6 +170,11 @@ const char *luma_string_data(LumaValue value) {
         value.as.object->kind != OBJ_STRING) return NULL;
     return value.as.object->as.string.data;
 }
+size_t luma_string_byte_length(LumaValue value) {
+    if (value.type != LUMA_STRING || !value.as.object ||
+        value.as.object->kind != OBJ_STRING) return 0;
+    return value.as.object->as.string.length;
+}
 size_t luma_string_length(LumaValue value) {
     if (value.type != LUMA_STRING || !value.as.object || value.as.object->kind != OBJ_STRING) return 0;
     const unsigned char *data=(const unsigned char *)value.as.object->as.string.data;
@@ -168,7 +188,7 @@ LumaValue luma_string_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
         luma_runtime_set_error(rt,"string concatenation requires two strings"); return luma_nil();
     }
     size_t n=left.as.object->as.string.length, m=right.as.object->as.string.length;
-    if (m>SIZE_MAX-n) { luma_runtime_set_error(rt,"string concatenation is too large"); return luma_nil(); }
+    if (m>=SIZE_MAX-n) { luma_runtime_set_error(rt,"string concatenation is too large"); return luma_nil(); }
     size_t roots=luma_root_count(rt);
     if (!luma_root_push(rt,&left) || !luma_root_push(rt,&right)) {
         luma_root_pop(rt,luma_root_count(rt)-roots); return luma_nil();
@@ -264,11 +284,33 @@ bool luma_list_push(LumaRuntime *rt,LumaValue list,LumaValue value) {
     if (list.type!=LUMA_LIST || !valid_object(rt,list,OBJ_LIST)) return false;
     LumaObject *o=list.as.object;
     size_t old_capacity=o->as.list.capacity;
-    if (!reserve((void **)&o->as.list.items,&o->as.list.capacity,o->as.list.length+1,sizeof(LumaValue))) {
+    if (o->as.list.length == SIZE_MAX) {
+        luma_runtime_set_error(rt,"list is too large");
+        return false;
+    }
+    size_t needed=o->as.list.length+1;
+    size_t next_capacity=old_capacity ? old_capacity : 8;
+    while (next_capacity<needed) {
+        if (next_capacity>SIZE_MAX/2) {
+            luma_runtime_set_error(rt,"list capacity overflow");
+            return false;
+        }
+        next_capacity*=2;
+    }
+    if (next_capacity>SIZE_MAX/sizeof(LumaValue)) {
+        luma_runtime_set_error(rt,"list capacity overflow");
+        return false;
+    }
+    size_t delta=(next_capacity-old_capacity)*sizeof(LumaValue);
+    if (delta>SIZE_MAX-o->bytes || delta>SIZE_MAX-rt->heap_bytes) {
+        luma_runtime_set_error(rt,"list allocation size overflow");
+        return false;
+    }
+    if (!reserve((void **)&o->as.list.items,&o->as.list.capacity,needed,sizeof(LumaValue))) {
         luma_runtime_set_error(rt,"out of memory growing list"); return false;
     }
-    o->bytes+=(o->as.list.capacity-old_capacity)*sizeof(LumaValue);
-    rt->heap_bytes+=(o->as.list.capacity-old_capacity)*sizeof(LumaValue);
+    o->bytes+=delta;
+    rt->heap_bytes+=delta;
     o->as.list.items[o->as.list.length++]=value; return true;
 }
 LumaValue luma_list_concat(LumaRuntime *rt,LumaValue left,LumaValue right) {
@@ -307,6 +349,16 @@ static size_t hash_key(const char *s) {
 }
 static bool map_resize(LumaRuntime *rt,LumaObject *o,size_t capacity) {
     size_t old_capacity=o->as.map.capacity;
+    if (!capacity || capacity<old_capacity || (capacity&(capacity-1))!=0 ||
+        capacity>SIZE_MAX/sizeof(MapEntry)) {
+        luma_runtime_set_error(rt,"object capacity overflow");
+        return false;
+    }
+    size_t delta=(capacity-old_capacity)*sizeof(MapEntry);
+    if (delta>SIZE_MAX-o->bytes || delta>SIZE_MAX-rt->heap_bytes) {
+        luma_runtime_set_error(rt,"object allocation size overflow");
+        return false;
+    }
     MapEntry *entries=(MapEntry *)calloc(capacity,sizeof(MapEntry));
     if (!entries) { luma_runtime_set_error(rt,"out of memory growing object"); return false; }
     for (size_t i=0;i<o->as.map.capacity;i++) {
@@ -316,14 +368,25 @@ static bool map_resize(LumaRuntime *rt,LumaObject *o,size_t capacity) {
         entries[slot]=old;
     }
     free(o->as.map.entries); o->as.map.entries=entries; o->as.map.capacity=capacity;
-    size_t delta=(capacity-old_capacity)*sizeof(MapEntry); o->bytes+=delta; rt->heap_bytes+=delta; return true;
+    o->bytes+=delta; rt->heap_bytes+=delta; return true;
 }
 bool luma_object_set(LumaRuntime *rt,LumaValue object,const char *key,LumaValue value) {
     if (object.type!=LUMA_OBJECT || !key || !valid_object(rt,object,OBJ_MAP)) return false;
     LumaObject *o=object.as.object;
     if (o->frozen) { luma_runtime_set_error(rt,"object is read-only"); return false; }
-    if (!o->as.map.capacity || (o->as.map.length+1)*10>=o->as.map.capacity*7) {
-        size_t cap=o->as.map.capacity ? o->as.map.capacity*2 : 8;
+    if (o->as.map.length == SIZE_MAX) {
+        luma_runtime_set_error(rt,"object has too many properties");
+        return false;
+    }
+    size_t needed=o->as.map.length+1;
+    size_t capacity=o->as.map.capacity;
+    size_t threshold=capacity ? (capacity/10)*7+(((capacity%10)*7+9)/10) : 0;
+    if (!capacity || needed>=threshold) {
+        if (capacity>SIZE_MAX/2) {
+            luma_runtime_set_error(rt,"object capacity overflow");
+            return false;
+        }
+        size_t cap=capacity ? capacity*2 : 8;
         if (!map_resize(rt,o,cap)) return false;
     }
     size_t slot=hash_key(key)&(o->as.map.capacity-1);
@@ -331,7 +394,14 @@ bool luma_object_set(LumaRuntime *rt,LumaValue object,const char *key,LumaValue 
         if (strcmp(o->as.map.entries[slot].key,key)==0) { o->as.map.entries[slot].value=value; return true; }
         slot=(slot+1)&(o->as.map.capacity-1);
     }
-    size_t n=strlen(key)+1; char *copy=(char *)malloc(n);
+    size_t key_length=strlen(key);
+    if (key_length==SIZE_MAX) { luma_runtime_set_error(rt,"object key is too large"); return false; }
+    size_t n=key_length+1;
+    if (n>SIZE_MAX-o->bytes || n>SIZE_MAX-rt->heap_bytes) {
+        luma_runtime_set_error(rt,"object key allocation size overflow");
+        return false;
+    }
+    char *copy=(char *)malloc(n);
     if (!copy) { luma_runtime_set_error(rt,"out of memory copying object key"); return false; }
     memcpy(copy,key,n); o->as.map.entries[slot]=(MapEntry){copy,value,true}; o->as.map.length++;
     o->bytes+=n; rt->heap_bytes+=n; return true;
@@ -357,8 +427,13 @@ bool luma_object_freeze(LumaRuntime *rt,LumaValue object) {
 }
 
 bool luma_root_push(LumaRuntime *rt,LumaValue *slot) {
-    if (!rt || !slot || !reserve((void **)&rt->roots,&rt->root_capacity,rt->root_count+1,sizeof(LumaValue *))) {
-        if (rt) luma_runtime_set_error(rt,"out of memory growing root stack");
+    if (!rt || !slot) return false;
+    if (rt->root_count==SIZE_MAX) {
+        luma_runtime_set_error(rt,"root stack capacity overflow");
+        return false;
+    }
+    if (!reserve((void **)&rt->roots,&rt->root_capacity,rt->root_count+1,sizeof(LumaValue *))) {
+        luma_runtime_set_error(rt,"out of memory growing root stack");
         return false;
     }
     rt->roots[rt->root_count++]=slot; return true;
@@ -398,7 +473,8 @@ void luma_runtime_collect(LumaRuntime *rt) {
         }
         rt->heap_bytes-=o->bytes; rt->object_count--; free(o);
     }
-    rt->next_collection=rt->heap_bytes<32768 ? 65536 : rt->heap_bytes*2;
+    rt->next_collection=rt->heap_bytes<32768 ? 65536 :
+        (rt->heap_bytes>SIZE_MAX/2 ? SIZE_MAX : rt->heap_bytes*2);
 }
 size_t luma_runtime_heap_bytes(const LumaRuntime *rt) { return rt ? rt->heap_bytes : 0; }
 size_t luma_runtime_object_count(const LumaRuntime *rt) { return rt ? rt->object_count : 0; }
@@ -421,7 +497,8 @@ bool luma_runtime_grant_capability(LumaRuntime *rt,const char *capability) {
         return false;
     }
     if (luma_runtime_has_capability(rt,capability)) return true;
-    if (!reserve((void **)&rt->capabilities,&rt->capability_capacity,
+    if (rt->capability_count==SIZE_MAX ||
+        !reserve((void **)&rt->capabilities,&rt->capability_capacity,
                  rt->capability_count+1,sizeof(char *))) {
         luma_runtime_set_error(rt,"out of memory granting capability");
         return false;
@@ -600,7 +677,7 @@ bool luma_equal(LumaValue a,LumaValue b) {
     return false;
 }
 const char *luma_type_name(LumaValue v) {
-    static const char *names[]={"null","boolean","number","string","list","object","function","plugin function","function"};
+    static const char *names[]={"null","boolean","number","string","list","object","function","function","function"};
     return (unsigned)v.type<sizeof(names)/sizeof(names[0]) ? names[v.type] : "unknown";
 }
 LumaValue luma_to_string(LumaRuntime *rt,LumaValue v) {
@@ -639,6 +716,10 @@ bool luma_call(LumaRuntime *rt,LumaValue callee,const LumaValue *args,size_t cou
     }
     if (!callback) {
         luma_runtime_set_error(rt,"value is not a callable native function");
+        return false;
+    }
+    if (count > SIZE_MAX / sizeof(LumaValue)) {
+        luma_runtime_set_error(rt,"native call has too many arguments");
         return false;
     }
     if (rt->call_depth >= 1024u) {

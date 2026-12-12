@@ -1,4 +1,5 @@
 #include "luma_vm.h"
+#include "luma_stdlib.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -787,6 +788,13 @@ int luma_vm_execute(LumaRuntime *runtime, const LumaInstruction *instructions,
     if (vm.globals.type != LUMA_OBJECT || !luma_root_push(runtime, &vm.globals)) {
         free(vm.stack);
         luma_runtime_set_error(runtime, "unable to initialize native VM globals");
+        return 70;
+    }
+    if (!luma_stdlib_install(runtime, vm.globals)) {
+        if (!luma_runtime_error(runtime))
+            luma_runtime_set_error(runtime, "unable to install native standard library");
+        luma_root_pop(runtime, 1);
+        free(vm.stack);
         return 70;
     }
     vm.root_base = luma_root_count(runtime);

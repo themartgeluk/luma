@@ -73,6 +73,8 @@ class CBackend:
         "REPEAT_DECREMENT": "LUMA_OP_REPEAT_DECREMENT",
         "HALT": "LUMA_OP_HALT",
     }
+    NATIVE_BUILTINS = {"input", "length", "type", "number", "range", "clock"}
+
     BINARY = {
         "PLUS": "ADD", "MINUS": "SUBTRACT", "STAR": "MULTIPLY",
         "SLASH": "DIVIDE", "PERCENT": "REMAINDER", "POWER": "POWER",
@@ -157,6 +159,8 @@ class CBackend:
             if name == "plugins":
                 self.emit("LOAD", node, text="plugins")
             elif name in self.function_nodes and not any(name in scope for scope in self.scopes):
+                self.emit("LOAD", node, text=name)
+            elif name in self.NATIVE_BUILTINS and not any(name in scope for scope in self.scopes):
                 self.emit("LOAD", node, text=name)
             else:
                 scope, internal = self.lookup(name, node)
@@ -507,7 +511,7 @@ def native_runtime_dir() -> Path:
         Path(sysconfig.get_path("data")) / "share" / "luma" / "native" / "runtime",
     ]
     for candidate in candidates:
-        if (candidate / "luma_runtime.c").is_file() and (candidate / "luma_vm.c").is_file():
+        if (candidate / "luma_runtime.c").is_file() and (candidate / "luma_vm.c").is_file() and (candidate / "luma_stdlib.c").is_file():
             return candidate
     raise CompileError(
         "The LUMA native runtime sources are missing. Reinstall LUMA with native runtime "
@@ -546,6 +550,7 @@ def compile_file(source_path, output=None, mode="debug", target="native"):
         command = [
             compiler, *flags, "-I", str(runtime_dir), str(c_file),
             str(runtime_dir / "luma_vm.c"), str(runtime_dir / "luma_runtime.c"),
+            str(runtime_dir / "luma_stdlib.c"),
             "-lm", "-o", str(destination.resolve()),
         ]
         result = subprocess.run(command, capture_output=True, text=True)
@@ -556,7 +561,7 @@ def compile_file(source_path, output=None, mode="debug", target="native"):
             command = [
                 compiler, *flags, "-I", str(runtime_dir), str(c_file),
                 str(runtime_dir / "luma_vm.c"), str(runtime_dir / "luma_runtime.c"),
-                "-lm", "-o", str(destination.resolve()),
+                str(runtime_dir / "luma_stdlib.c"), "-lm", "-o", str(destination.resolve()),
             ]
             result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode:
