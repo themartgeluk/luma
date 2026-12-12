@@ -210,19 +210,16 @@ class SetupManagerTests(unittest.TestCase):
             self.assertIsNone(setup_manager.check_for_update_notice(now=100000))
             release.assert_not_called()
 
-    def test_update_command_refuses_package_without_checksum_sidecar(self):
+    def test_update_command_refuses_source_checkout_without_network_access(self):
         with (
-            patch.object(setup_manager, "latest_release", return_value=(
-                "v9.0.0", ["luma-9.0.0-Windows-X64-setup.exe"], None
-            )),
-            patch.object(setup_manager, "_release_asset_name", return_value="Windows-X64-setup.exe"),
-            patch.object(setup_manager, "__version__", "1.2.0"),
-            contextlib.redirect_stdout(io.StringIO()) as output,
+            patch.object(setup_manager.sys, "frozen", False, create=True),
+            patch.object(setup_manager, "_release_details") as release,
+            contextlib.redirect_stderr(io.StringIO()) as errors,
         ):
             status = setup_manager.update_command([])
         self.assertEqual(status, 1)
-        self.assertIn("checksum is missing", output.getvalue())
-
+        self.assertIn("official managed portable installation", errors.getvalue())
+        release.assert_not_called()
 
 
 
