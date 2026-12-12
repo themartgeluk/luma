@@ -4,7 +4,10 @@ import contextlib
 import hashlib
 import io
 import json
+import io
+import tarfile
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -184,6 +187,138 @@ class SetupManagerTests(unittest.TestCase):
             )
             with self.assertRaises((ValueError, TypeError)):
                 setup_manager._manifest(root)
+
+
+    def test_update_notice_is_throttled_and_only_reports_newer_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "update-check.json"
+            with (
+                patch.object(setup_manager, "_update_state_path", return_value=state),
+                patch.object(setup_manager, "latest_release", return_value=("v9.0.0", [], None)) as release,
+                patch.object(setup_manager, "__version__", "1.2.0"),
+                patch.object(setup_manager.sys, "frozen", True, create=True),
+                patch.dict(setup_manager.os.environ, {}, clear=True),
+            ):
+                notice = setup_manager.check_for_update_notice(now=100000)
+                self.assertEqual(notice, "v9.0.0")
+                self.assertIsNone(setup_manager.check_for_update_notice(now=100001))
+                release.assert_called_once()
+
+    def test_update_notice_skips_source_checkouts(self):
+        with (
+            patch.object(setup_manager.sys, "frozen", False, create=True),
+            patch.object(setup_manager, "latest_release") as release,
+        ):
+            self.assertIsNone(setup_manager.check_for_update_notice(now=100000))
+            release.assert_not_called()
+
+    def test_update_command_refuses_source_checkout_without_network_access(self):
+        with (
+            patch.object(setup_manager.sys, "frozen", False, create=True),
+            patch.object(setup_manager, "_release_details") as release,
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            status = setup_manager.update_command([])
+        self.assertEqual(status, 1)
+        self.assertIn("official managed portable installation", errors.getvalue())
+        release.assert_not_called()
+
+
+
+    def test_release_manifest_rejects_bad_signature(self):
+        manifest = json.dumps({
+            "schema": 1, "product": "LUMA", "tag": "v1.3.0",
+            "assets": [{"name": "luma.zip", "sha256": "0" * 64, "size": 1}],
+        }).encode()
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            setup_manager._verify_release_manifest(manifest, "A" * 88, b"\\x01" * 32)
+
+    def test_windows_update_archive_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("../outside.txt", "not allowed")
+            with self.assertRaisesRegex(ValueError, "path traversal"):
+                setup_manager._extract_verified_windows_archive(archive, root / "out")
+
+    def test_windows_update_archive_extracts_expected_package_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "good.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("luma/luma-install.json", "{}")
+                bundle.writestr("luma/install.ps1", "Write-Host ready")
+            extracted = setup_manager._extract_verified_windows_archive(archive, root / "out")
+            self.assertEqual(extracted, root / "out" / "luma")
+            self.assertTrue((extracted / "install.ps1").is_file())
+
+
+
+    def test_macos_update_archive_rejects_links_and_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("../outside.txt")
+                payload = b"no"
+                item.size = len(payload)
+                bundle.addfile(item, io.BytesIO(payload))
+            with self.assertRaisesRegex(ValueError, "unsafe path"):
+                setup_manager._extract_verified_macos_archive(archive, root / "out")
+
+    def test_macos_update_archive_extracts_expected_package_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "good.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("luma/install.sh")
+                payload = b"#!/bin/sh\\nexit 0\\n"
+                item.size = len(payload)
+                bundle.addfile(item, io.BytesIO(payload))
+            extracted = setup_manager._extract_verified_macos_archive(archive, root / "out")
+            self.assertEqual(extracted, root / "out" / "luma")
+            self.assertTrue((extracted / "install.sh").is_file())
+
+
+
+    def test_macos_update_archive_rejects_escaping_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad-link.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("luma/escape")
+                item.type = tarfile.SYMTYPE
+                item.linkname = "../../outside"
+                bundle.addfile(item)
+            with self.assertRaisesRegex(ValueError, "symbolic link escapes"):
+                setup_manager._extract_verified_macos_archive(archive, root / "out")
+
+
+
+    def test_update_asset_redirect_rejects_non_github_hosts_and_http(self):
+        handler = setup_manager._GitHubAssetRedirectHandler()
+        with self.assertRaisesRegex(ValueError, "trusted HTTPS GitHub hosts"):
+            handler.redirect_request(None, None, 302, "Found", {}, "https://example.com/payload.zip")
+        with self.assertRaisesRegex(ValueError, "trusted HTTPS GitHub hosts"):
+            handler.redirect_request(None, None, 302, "Found", {}, "http://release-assets.githubusercontent.com/payload.zip")
+
+    def test_macos_update_archive_preserves_contained_symlinks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "symlink.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                item = tarfile.TarInfo("luma/real.txt")
+                payload = b"safe"
+                item.size = len(payload)
+                bundle.addfile(item, io.BytesIO(payload))
+                link = tarfile.TarInfo("luma/alias.txt")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "real.txt"
+                bundle.addfile(link)
+            extracted = setup_manager._extract_verified_macos_archive(archive, root / "out")
+            self.assertTrue((extracted / "alias.txt").is_symlink())
+            self.assertEqual((extracted / "alias.txt").read_text(encoding="utf-8"), "safe")
 
 
 if __name__ == "__main__":

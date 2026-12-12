@@ -1,10 +1,64 @@
 param([switch]$Confirmed, [switch]$KeepInstallDirectory)
+function Notify-ShellAssociationChanged {
+    if (-not ("LumaShellAssociationBroadcast" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaShellAssociationBroadcast {
+    [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+    public static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
+}
+"@
+    }
+    [LumaShellAssociationBroadcast]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+}
+
+function Notify-EnvironmentChanged {
+    if (-not ("LumaEnvironmentBroadcast" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaEnvironmentBroadcast {
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+    public static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd, uint message, IntPtr wParam, string lParam,
+        uint flags, uint timeout, out IntPtr result);
+}
+"@
+    }
+    $result = [IntPtr]::Zero
+    $sent = [LumaEnvironmentBroadcast]::SendMessageTimeout(
+        [IntPtr]0xffff, 0x001A, [IntPtr]::Zero, "Environment",
+        0x0002, 5000, [ref]$result)
+    if ($sent -eq [IntPtr]::Zero) {
+        Write-Warning "Windows did not acknowledge the PATH-change notification. New processes may need a sign-out or restart to see the updated PATH."
+    }
+}
+
 if (-not $Confirmed) {
     $answer = Read-Host "Type UNINSTALL LUMA to remove this application directory"
     if ($answer -cne "UNINSTALL LUMA") { Write-Host "Uninstall cancelled."; exit 1 }
 }
 $ErrorActionPreference = "Stop"
-$Root = (Resolve-Path $PSScriptRoot).Path
+$rootItem = Get-Item -LiteralPath $PSScriptRoot -Force
+if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw "Refusing to uninstall through a symbolic link or junction: $PSScriptRoot"
+}
+$Root = $rootItem.FullName
+$manifestPath = Join-Path $Root "luma-install.json"
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "This directory has no LUMA installation manifest; refusing to schedule deletion."
+}
+try {
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+}
+catch {
+    throw "The LUMA installation manifest is unreadable; refusing to schedule deletion."
+}
+if ($manifest.schema -ne 1 -or $manifest.product -ne "LUMA" -or
+    -not (Test-Path -LiteralPath (Join-Path $Root "luma.exe") -PathType Leaf)) {
+    throw "This directory is not a recognized LUMA installation; refusing to schedule deletion."
+}
 $statePath = Join-Path $Root "share\luma\windows-install-state.json"
 $state = $null
 if (Test-Path -LiteralPath $statePath) {
@@ -20,6 +74,7 @@ if ($state -and $state.pathAdded) {
         catch { $true }
     })
     [Environment]::SetEnvironmentVariable("Path", ($remaining -join ";"), "User")
+    Notify-EnvironmentChanged
 }
 
 if ($state -and $state.associationOwned) {
@@ -33,6 +88,7 @@ if ($state -and $state.associationOwned) {
             if ($extensionKey -and $extensionKey.GetValue("") -eq "LUMA.SourceFile") {
                 Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force
                 Remove-Item -LiteralPath "$classes\LUMA.SourceFile" -Recurse -Force
+                Notify-ShellAssociationChanged
             }
         }
     }

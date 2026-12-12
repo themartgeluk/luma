@@ -20,14 +20,31 @@ async function activate(context){
   const clientOptions={documentSelector:[{scheme:"file",language:"luma"}],outputChannel:output};
   if(vscode.workspace.getConfiguration("luma").get("enableLanguageServer",true)){
     client=new LanguageClient("luma","LUMA Language Server",serverOptions,clientOptions);
-    context.subscriptions.push({dispose:()=>client?.stop()});client.start();
+    context.subscriptions.push({dispose:()=>client?.stop()});
+    try{
+      await client.start();
+    }catch(error){
+      output.appendLine("Failed to start the LUMA language server: "+String(error));
+      vscode.window.showErrorMessage("LUMA language server could not start. See the LUMA output channel.");
+      client=undefined;
+    }
   }
+  const openLumaTerminal=(name,command)=>{
+    const file=vscode.window.activeTextEditor?.document.uri.fsPath;
+    if(!file)return;
+    const cwd=vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    // Launch the executable directly instead of composing a shell command.
+    // This preserves paths with spaces, apostrophes and shell metacharacters
+    // on Windows, macOS and Linux, and keeps stdin available for input/debug.
+    const terminal=vscode.window.createTerminal({name,shellPath:executable(),shellArgs:[command,file],cwd});
+    terminal.show();
+  };
   context.subscriptions.push(
-    vscode.commands.registerCommand("luma.runFile",async()=>{const f=vscode.window.activeTextEditor?.document.uri.fsPath;if(!f)return;const terminal=vscode.window.createTerminal("LUMA");terminal.show();terminal.sendText(executable()+" run "+JSON.stringify(f));}),
+    vscode.commands.registerCommand("luma.runFile",()=>openLumaTerminal("LUMA","run")),
     vscode.commands.registerCommand("luma.format",()=>vscode.commands.executeCommand("editor.action.formatDocument")),
     vscode.commands.registerCommand("luma.checkProject",async()=>{try{const r=await run("lint",["."],vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);output.appendLine(r.stdout||"LUMA: no issues found.");vscode.window.showInformationMessage("LUMA project check completed.");}catch(e){output.appendLine(String(e));vscode.window.showErrorMessage("LUMA project check found errors. See the LUMA output channel.");}}),
     vscode.commands.registerCommand("luma.restartServer",async()=>{if(client){await client.restart();vscode.window.showInformationMessage("LUMA Language Server restarted.");}}),
-    vscode.commands.registerCommand("luma.debugFile",()=>{const f=vscode.window.activeTextEditor?.document.uri.fsPath;if(!f)return;const terminal=vscode.window.createTerminal("LUMA Debugger");terminal.show();terminal.sendText(executable()+" debug "+JSON.stringify(f));})
+    vscode.commands.registerCommand("luma.debugFile",()=>openLumaTerminal("LUMA Debugger","debug"))
   );
 }
 async function deactivate(){if(client)await client.stop();}

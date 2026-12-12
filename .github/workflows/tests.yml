@@ -1,9 +1,9 @@
 name: LUMA tests
 on:
   push:
-    branches: [main, phase-10-luma-studio, phase-23-native-runtime-unification]
+    branches: [main, phase-10-luma-studio, phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation]
   pull_request:
-    branches: [main, phase-22-function-values-closures, phase-23-native-runtime-unification]
+    branches: [main, phase-22-function-values-closures, phase-23-native-runtime-unification, phase-25-language-feature-reconciliation]
 jobs:
   test:
     runs-on: ubuntu-24.04

@@ -79,9 +79,46 @@ def main() -> int:
     }]
     runtime_target = share / "native" / "runtime"
     docs_target = share / "docs"
+    icons_target = share / "icons"
     extension_target = share / "vscode-extension"
     runtime_target.mkdir(parents=True, exist_ok=True)
     docs_target.mkdir(parents=True, exist_ok=True)
+    icons_target.mkdir(parents=True, exist_ok=True)
+
+    if os.name == "nt":
+        # Windows Explorer's .luma document icon; never the setup or EXE icon.
+        icon_source = ROOT / "assets" / "icons" / "luma-file.ico"
+        icon_target = icons_target / "luma-file.ico"
+        icon_backup = recovery / "icons" / "luma-file.ico"
+        shutil.copy2(icon_source, icon_target)
+        icon_backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(icon_source, icon_backup)
+        entries.append({
+            "path": icon_target.relative_to(package).as_posix(),
+            "sha256": sha256(icon_target),
+            "recovery": icon_backup.relative_to(package).as_posix(),
+        })
+    # Embed only the public verification key; the private signing key never enters packages.
+    encoded_public_key = os.environ.get("LUMA_RELEASE_PUBLIC_KEY", "").strip()
+    if encoded_public_key:
+        import base64
+        try:
+            public_key = base64.b64decode(encoded_public_key, validate=True)
+        except Exception as exc:
+            raise SystemExit("LUMA_RELEASE_PUBLIC_KEY must be base64-encoded raw Ed25519 public-key bytes.") from exc
+        if len(public_key) != 32:
+            raise SystemExit("LUMA_RELEASE_PUBLIC_KEY must decode to exactly 32 bytes.")
+        key_target = share / "update-public-key.bin"
+        key_backup = recovery / "update-public-key.bin"
+        key_target.write_bytes(public_key)
+        key_backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(key_target, key_backup)
+        entries.append({
+            "path": key_target.relative_to(package).as_posix(),
+            "sha256": sha256(key_target),
+            "recovery": key_backup.relative_to(package).as_posix(),
+        })
+
     for name in RUNTIME_FILES:
         source = ROOT / "native" / "runtime" / name
         target = runtime_target / name

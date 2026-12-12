@@ -164,6 +164,13 @@ LUMA 1.0.0 includes a stdio Language Server Protocol implementation, formatter, 
 
 - [Syntax](docs/syntax.md)
 - [Types and values](docs/types.md)
+- [Advanced language features](docs/advanced-language.md)
+- [Structs and enums](docs/structs-and-enums.md)
+- [Pattern matching](docs/pattern-matching.md)
+- [Interfaces](docs/interfaces.md)
+- [Structured error handling](docs/error-handling.md)
+- [Async design (not implemented)](docs/async-design.md)
+- [Phase 25 reconciliation status](docs/phase25-language-feature-reconciliation.md)
 - [Functions and built-ins](docs/functions.md)
 - [Control flow](docs/control-flow.md)
 - [Errors](docs/errors.md)

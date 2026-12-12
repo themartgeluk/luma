@@ -154,7 +154,7 @@ echo "LUMA installed at $DEST"
 echo "Executable link: $LINK"
 case ":${PATH:-}:" in
   *":$BIN_DIR:"*) echo "PATH already contains $BIN_DIR." ;;
-  *) echo "Add to your shell profile: export PATH=\"$BIN_DIR:\\$PATH\"" ;;
+  *) echo "Add to your shell profile: export PATH=\"$BIN_DIR:\$PATH\"" ;;
 esac
 
 VSIX=$(find "$DEST/share/luma/vscode" -maxdepth 1 -name '*.vsix' -print -quit 2>/dev/null || true)
