@@ -2,7 +2,6 @@ name: LUMA portable distributions
 
 on:
   push:
-    branches: [phase-25-language-feature-reconciliation]
     tags: ["v*"]
   pull_request:
     branches: [phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation]
@@ -543,7 +542,7 @@ jobs:
 
   verify-signing-configuration:
     name: Verify release signing configuration (no publish)
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/phase-25-language-feature-reconciliation') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: package
     runs-on: ubuntu-24.04
     steps:
