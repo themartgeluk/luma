@@ -96,6 +96,8 @@ jobs:
           python -m pip install pyinstaller
           python -m pip install -e .
       - name: Build portable LUMA distribution
+        env:
+          LUMA_RELEASE_PUBLIC_KEY: ${{ vars.LUMA_RELEASE_PUBLIC_KEY }}
         run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
       - name: Install Inno Setup
         if: runner.os == 'Windows'
@@ -520,37 +522,41 @@ jobs:
           path: release-assets
           pattern: luma-*
           merge-multiple: true
-      - name: Verify package checksums and create release metadata
+      - name: Verify packages and sign release metadata
         shell: bash
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          LUMA_RELEASE_SIGNING_KEY: ${{ secrets.LUMA_RELEASE_SIGNING_KEY }}
+          LUMA_RELEASE_PUBLIC_KEY: ${{ vars.LUMA_RELEASE_PUBLIC_KEY }}
         run: |
+          set -euo pipefail
+          test -n "${LUMA_RELEASE_SIGNING_KEY:-}" || { echo "Missing LUMA_RELEASE_SIGNING_KEY repository secret." >&2; exit 1; }
+          test -n "${LUMA_RELEASE_PUBLIC_KEY:-}" || { echo "Missing LUMA_RELEASE_PUBLIC_KEY repository variable." >&2; exit 1; }
+          printf '%s' "$LUMA_RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/luma-release-private.pem"
+          chmod 600 "$RUNNER_TEMP/luma-release-private.pem"
+          openssl pkey -in "$RUNNER_TEMP/luma-release-private.pem" -pubout -out "$RUNNER_TEMP/luma-release-public.pem"
+          DER_PUBLIC="$(openssl pkey -pubin -in "$RUNNER_TEMP/luma-release-public.pem" -outform DER | tail -c 32 | base64 -w0)"
+          test "$DER_PUBLIC" = "$LUMA_RELEASE_PUBLIC_KEY" || { echo "Signing private key does not match LUMA_RELEASE_PUBLIC_KEY." >&2; exit 1; }
           python - <<'PY'
-          import hashlib, json, os
+          import hashlib, json, os, re
           from pathlib import Path
           root = Path("release-assets")
-          import re
           tag = os.environ["RELEASE_TAG"]
           if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag):
               raise SystemExit(f"Refusing to publish a non-stable or invalid release tag: {tag}")
           version = tag[1:]
-          packages = sorted(
-              path for path in root.iterdir()
-              if path.name.endswith((".zip", ".tar.gz", ".exe"))
-          )
+          packages = sorted(path for path in root.iterdir() if path.name.endswith((".zip", ".tar.gz", ".exe")))
           if not packages:
               raise SystemExit("No LUMA package archives were downloaded.")
-          required_targets = {
+          required = {
               f"luma-{version}-Windows-X64-setup.exe",
+              f"luma-{version}-Windows-X64.zip",
               f"luma-{version}-macOS-ARM64.tar.gz",
               f"luma-{version}-Linux-X64.tar.gz",
           }
-          missing_targets = required_targets - {path.name for path in packages}
-          if missing_targets:
-              raise SystemExit(f"Refusing incomplete release; missing platform packages: {sorted(missing_targets)}")
-          mismatched = [path.name for path in packages if not path.name.startswith(f"luma-{version}-")]
-          if mismatched:
-              raise SystemExit(f"Release tag {tag} does not match packaged project version {version}: {mismatched}")
+          missing = required - {path.name for path in packages}
+          if missing:
+              raise SystemExit(f"Refusing incomplete release; missing packages: {sorted(missing)}")
           assets = []
           for package in packages:
               sidecar = Path(str(package) + ".sha256")
@@ -561,18 +567,12 @@ jobs:
               if actual != expected:
                   raise SystemExit(f"Checksum mismatch: {package.name}")
               assets.append({"name": package.name, "sha256": actual, "size": package.stat().st_size})
-          manifest = {
-              "schema": 1,
-              "product": "LUMA",
-              "tag": os.environ["RELEASE_TAG"],
-              "assets": assets,
-              "signature": None,
-          }
-          (root / "luma-release.json").write_text(
-              json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-              encoding="utf-8",
-          )
+          manifest = {"schema": 1, "product": "LUMA", "tag": tag, "assets": assets}
+          (root / "luma-release.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
           PY
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/luma-release-private.pem" -rawin -in release-assets/luma-release.json -out "$RUNNER_TEMP/luma-release.sig"
+          base64 -w0 "$RUNNER_TEMP/luma-release.sig" > release-assets/luma-release.json.sig
+          rm -f "$RUNNER_TEMP/luma-release-private.pem" "$RUNNER_TEMP/luma-release-public.pem" "$RUNNER_TEMP/luma-release.sig"
       - uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
