@@ -17,7 +17,7 @@ Run luma setup --update. This checks the official GitHub Releases endpoint and r
 
 Automatic updating is deliberately disabled. Releases do not yet provide signed update metadata or a complete signature-verification and rollback protocol. SHA-256 checksums detect accidental corruption but do not independently authenticate a publisher. Download packages only from the official LUMA repository and verify checksums published with that release.
 
-No background updater is installed.
+No background updater process or scheduled task is installed; the packaged CLI performs a throttled check when it is launched.
 
 
 ## Terminal update notifications
