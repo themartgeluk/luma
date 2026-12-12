@@ -69,9 +69,6 @@ def main(argv: list[str] | None = None) -> int:
         args=parser.parse_args(argv[1:]);filename=args.file or _entry_point()
         if not filename: parser.error("provide a .luma file or configure [project].entry-point in luma.toml")
         try:
-            source = Path(filename).read_text(encoding="utf-8")
-            program = compile_source(source, str(filename))
-            check_program(program, filename=str(filename), source=source)
             from .compiler import compile_file, CompileError
             output=compile_file(filename,args.output,"release" if args.release else "debug",args.target)
             print(f"Built {output}");return 0
