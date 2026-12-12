@@ -6,6 +6,7 @@ from .lexer import lex
 from .parser import parse
 from .interpreter import Interpreter
 from .errors import LumaError
+from .type_checker import check_program
 
 def compile_source(source: str, filename: str = "<source>"):
     return parse(lex(source, filename), source, filename)
@@ -68,6 +69,9 @@ def main(argv: list[str] | None = None) -> int:
         args=parser.parse_args(argv[1:]);filename=args.file or _entry_point()
         if not filename: parser.error("provide a .luma file or configure [project].entry-point in luma.toml")
         try:
+            source = Path(filename).read_text(encoding="utf-8")
+            program = compile_source(source, str(filename))
+            check_program(program, filename=str(filename), source=source)
             from .compiler import compile_file, CompileError
             output=compile_file(filename,args.output,"release" if args.release else "debug",args.target)
             print(f"Built {output}");return 0
@@ -94,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     path=Path(filename)
     try:
         source=path.read_text(encoding="utf-8");program=compile_source(source,str(path))
+        check_program(program, filename=str(path), source=source)
         if command=="run":Interpreter(source=source,filename=str(path)).run(program)
         elif not args.quiet:print(f"OK: {path}")
         return 0
