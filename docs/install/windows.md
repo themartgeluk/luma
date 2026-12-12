@@ -16,7 +16,7 @@ The default location is %LOCALAPPDATA%\Programs\LUMA. Administrator privileges a
 
 For the ZIP fallback, the PowerShell installer asks before adding LUMA to the current user's PATH or registering .luma files. Both operations are scoped to the current user. Use -AddToPath or -AssociateLumaFiles to opt in from a scripted installation. The -Yes switch confirms the installation; combine it with -NoPrompt to suppress optional prompts unless the corresponding switch is supplied. The EXE wizard exposes these choices as unchecked tasks.
 
-The installer records whether it created the PATH entry and whether it owns the file association. If a previously managed PATH entry has been removed before a later reinstall, that reinstall clears the old ownership flag; a subsequent uninstall will not remove a PATH entry that the user independently adds afterward. Existing .luma associations belonging to another editor are never overwritten. The uninstaller checks the exact registered command before removing an association, and it leaves PATH and association settings alone if its ownership state cannot be read safely.
+The installer records whether it created the PATH entry and whether it owns the file association. If a previously managed PATH entry has been removed before a later reinstall, that reinstall clears the old ownership flag; a subsequent uninstall will not remove a PATH entry that the user independently adds afterward. Existing .luma associations belonging to another editor are never overwritten. The installer and uninstaller notify Windows when the per-user PATH changes. The uninstaller checks the exact registered command before removing an association, and it leaves PATH and association settings alone if its ownership state cannot be read safely.
 
 The PowerShell installer validates the package manifest and SHA-256 digests before staging, rejects unmanaged install directories and reparse-point destinations, health-checks the staged executable, and retains the previous managed installation if activation fails.
 
@@ -24,7 +24,7 @@ The PowerShell installer validates the package manifest and SHA-256 digests befo
 .\install.ps1 -InstallDir "$env:LOCALAPPDATA\Programs\LUMA" -AddToPath
 ```
 
-Open a new terminal after a PATH change. Then run luma version and luma hello.luma.
+The installer broadcasts the PATH change to Windows so Explorer can refresh its environment. Open a new terminal after installation. Then run luma version and luma hello.luma.
 
 ## VS Code
 
