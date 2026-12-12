@@ -4,13 +4,15 @@ import time
 from typing import Callable
 from . import ast_nodes as A
 from .environment import Environment
-from .runtime import LumaFunction, NativeFunction, BoundMethod
+from .runtime import LumaFunction, NativeFunction, BoundMethod, LumaStructType, LumaStructInstance, LumaEnumType, LumaEnumValue
 from .errors import RuntimeLumaError
 
 class _Return(Exception):
     def __init__(self,value): self.value=value
 class _Break(Exception): pass
 class _Continue(Exception): pass
+class _Thrown(Exception):
+    def __init__(self,value,node): self.value=value; self.node=node
 
 class Interpreter:
     MAX_ITERATIONS=1_000_000
@@ -73,17 +75,25 @@ class Interpreter:
         if isinstance(x,dict):return "object"
         if isinstance(x,LumaFunction):return "function"
         if isinstance(x,(NativeFunction,BoundMethod)):return "function"
+        if isinstance(x,LumaStructInstance):return x.name
+        if isinstance(x,LumaEnumValue):return x.enum_name
         return "unknown"
     def to_text(self,x):
         if x is None:return "nil"
         if x is True:return "true"
         if x is False:return "false"
+        if isinstance(x,LumaStructInstance): return x.name + "(" + ", ".join(f"{k} = {self.to_text(v)}" for k,v in x.fields.items()) + ")"
+        if isinstance(x,LumaEnumValue): return str(x)
         if isinstance(x,dict): return "{" + ", ".join(f"{k}: {self.to_text(v)}" for k,v in x.items()) + "}"
         if isinstance(x,list): return "[" + ", ".join(self.to_text(v) for v in x) + "]"
         return str(x)
     def error(self,msg,node):
         raise RuntimeLumaError(msg,filename=self.filename,line=getattr(node,"line",1),column=getattr(node,"column",1),source=self.source)
-    def run(self,program): self.execute_block(program.statements,self.env)
+    def run(self,program):
+        try:
+            self.execute_block(program.statements,self.env)
+        except _Thrown as thrown:
+            self.error(f"Uncaught error: {self.to_text(thrown.value)}",thrown.node)
     def execute_block(self,statements,env):
         old=self.env; self.env=env
         try:
@@ -107,6 +117,39 @@ class Interpreter:
                 for original,alias in n.names:
                     if original not in module:self.error(f"Missing export {original} in module {n.module}",n)
                     self.env.define(alias,module[original],True)
+            elif isinstance(n,A.TryCatch):
+                try:
+                    self.execute_block(n.body,Environment(self.env))
+                except _Thrown as thrown:
+                    if not n.has_catch: raise
+                    local=Environment(self.env)
+                    local.define(n.error_name,{"message":self.to_text(thrown.value),"kind":"ThrownError","line":getattr(thrown.node,"line",n.line)},True)
+                    self.execute_block(n.catcher,local)
+                except RuntimeLumaError as exc:
+                    if not n.catcher: raise
+                    local=Environment(self.env)
+                    local.define(n.error_name,{"message":exc.message,"kind":"RuntimeError","line":exc.line},True)
+                    self.execute_block(n.catcher,local)
+                finally:
+                    self.execute_block(n.finalizer,Environment(self.env))
+            elif isinstance(n,A.Throw):
+                raise _Thrown(self.evaluate(n.value),n)
+            elif isinstance(n,A.Match):
+                value=self.evaluate(n.value)
+                matched=False
+                for case in n.cases:
+                    wildcard=isinstance(case.pattern,A.Variable) and case.pattern.name=="_"
+                    if wildcard or value==self.evaluate(case.pattern):
+                        self.execute_block(case.body,Environment(self.env))
+                        matched=True
+                        break
+                if not matched:
+                    self.execute_block(n.otherwise,Environment(self.env))
+            elif isinstance(n,A.Struct):
+                methods={method.name:LumaFunction(method,self.env) for method in n.methods}
+                self.env.define(n.name,LumaStructType(n.name,n.fields,methods),True)
+            elif isinstance(n,A.Enum):
+                self.env.define(n.name,LumaEnumType(n.name,tuple(n.variants)),True)
             elif isinstance(n,(A.TypeAlias,A.Interface)):
                 # Compile-time declarations are consumed by the static checker.
                 pass
@@ -216,6 +259,21 @@ class Interpreter:
                 fn=self.evaluate(n.callee)
                 args=[self.evaluate(a) for a in n.args]
                 named=[(name,self.evaluate(value)) for name,value in n.named_args]
+                if isinstance(fn,LumaStructType):
+                    parameters=[name for name,_ in fn.fields]
+                    if len(args)>len(parameters):
+                        self.error(f"Struct {fn.name} received too many positional field values",n)
+                    supplied={parameters[index]:value for index,value in enumerate(args)}
+                    for name,value in named:
+                        if name not in parameters:
+                            self.error(f"Struct {fn.name} has no field '{name}'",n)
+                        if name in supplied:
+                            self.error(f"Field '{name}' was supplied more than once",n)
+                        supplied[name]=value
+                    missing=[name for name in parameters if name not in supplied]
+                    if missing:
+                        self.error(f"Struct {fn.name} is missing field '{missing[0]}'",n)
+                    return fn.construct({name:supplied[name] for name in parameters})
                 if isinstance(fn,LumaFunction):
                     decl=fn.declaration
                     parameters=[name for name,_ in decl.params]
@@ -274,7 +332,38 @@ class Interpreter:
             if index not in obj:self.error(f"Object has no key {index!r}",n)
             return obj[index]
         self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
+    def _invoke_struct_method(self,fn,receiver,args):
+        declaration=fn.declaration
+        if len(args)>len(declaration.params):
+            raise RuntimeLumaError(f"Method '{declaration.name}' received too many arguments")
+        required=sum(1 for _,default in declaration.params if default is None)
+        if len(args)<required:
+            raise RuntimeLumaError(f"Method '{declaration.name}' is missing required arguments")
+        local=Environment(fn.closure)
+        local.define("self",receiver,True)
+        for index,(name,default) in enumerate(declaration.params):
+            value=args[index] if index<len(args) else self.evaluate_in(default,local)
+            local.define(name,value)
+        self.function_depth+=1
+        enclosing_loop_depth=self.loop_depth
+        self.loop_depth=0
+        try:
+            try:self.execute_block(declaration.body,local)
+            except _Return as result:return result.value
+            return None
+        finally:
+            self.loop_depth=enclosing_loop_depth
+            self.function_depth-=1
+
     def get_property(self,obj,name,n):
+        if isinstance(obj,LumaStructInstance) and name in obj.methods:
+            method=obj.methods[name]
+            declaration=method.declaration
+            required=sum(1 for _,default in declaration.params if default is None)
+            return BoundMethod(name,obj,lambda receiver,*args:self._invoke_struct_method(method,receiver,args),required,len(declaration.params))
+        if isinstance(obj,(LumaStructInstance,LumaEnumType)):
+            try:return obj.luma_property(name)
+            except AttributeError as exc:self.error(str(exc),n)
         if isinstance(obj,dict):
             if name not in obj:self.error(f"Object has no property '{name}'",n)
             return obj[name]
