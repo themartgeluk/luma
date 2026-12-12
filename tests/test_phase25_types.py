@@ -75,6 +75,25 @@ class Phase25StaticTypeTests(unittest.TestCase):
         Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
         self.assertEqual(output, ["6"])
 
+    def test_exported_typed_function_is_registered_before_call_check(self):
+        source = '''export function double(value: Number) -> Number
+    return value * 2
+end
+say double("two")
+'''
+        with self.assertRaises(TypeCheckError):
+            self.checked(source)
+
+    def test_exported_typed_function_executes(self):
+        source = '''export function double(value: Number) -> Number
+    return value * 2
+end
+say double(21)
+'''
+        output = []
+        Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
+        self.assertEqual(output, ["42"])
+
     def test_cli_check_runs_static_checker(self):
         import contextlib
         import io
