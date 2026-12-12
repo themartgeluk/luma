@@ -541,7 +541,7 @@ jobs:
 
   verify-signing-configuration:
     name: Verify release signing configuration (no publish)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/phase-25-language-feature-reconciliation'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/phase-25-language-feature-reconciliation') || github.event_name == 'workflow_dispatch'
     needs: package
     runs-on: ubuntu-24.04
     steps:
