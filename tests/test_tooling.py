@@ -90,6 +90,7 @@ class ToolingTests(unittest.TestCase):
         self.assertIn("->",operator_pattern)
         self.assertIn("|",operator_pattern)
         self.assertIn("?",operator_pattern)
+
     def test_lsp_applies_multiple_incremental_changes_in_order(self):
         server=LanguageServer();uri="file:///incremental.luma";server.documents[uri]="say 1"
         server.request("textDocument/didChange",{"textDocument":{"uri":uri},"contentChanges":[
