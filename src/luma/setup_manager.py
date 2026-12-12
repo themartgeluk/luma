@@ -427,6 +427,10 @@ def _verify_package_tree(package_root: Path, expected_version: str) -> None:
     manifest = _manifest(package_root)
     if manifest is None or manifest.get("version") != expected_version:
         raise ValueError("downloaded package version does not match the signed release tag")
+    if manifest.get("platform") != platform.system().lower():
+        raise ValueError("downloaded package targets a different operating system")
+    if manifest.get("architecture") != platform.machine().lower():
+        raise ValueError("downloaded package targets a different CPU architecture")
     for item in manifest["files"]:
         target = _inside(package_root, item["path"])
         if not target.is_file() or _digest(target) != item["sha256"]:
@@ -512,7 +516,7 @@ def _extract_verified_macos_archive(archive: Path, destination: Path) -> Path:
                 raise ValueError("update archive contains a link or special file")
             if not (relative == "luma" or relative.startswith("luma/")):
                 raise ValueError("update archive contains files outside the luma/ directory")
-        bundle.extractall(destination, filter="data")
+        bundle.extractall(destination)
     package_root = destination / "luma"
     if not package_root.is_dir():
         raise ValueError("macOS update archive does not contain the expected luma/ directory")
@@ -612,9 +616,14 @@ def update_command(argv: list[str] | None = None) -> int:
             if os.name != "nt":
                 print("In-place installation is not enabled for this platform yet.")
             return 0
-        if os.name != "nt":
-            raise ValueError("verified in-place installation is currently enabled on Windows only; macOS/Linux remain check-only")
-        package_name = f"luma-{tag[1:]}-Windows-X64.zip"
+        windows_update = os.name == "nt" and platform.machine().lower() in ("amd64", "x86_64")
+        macos_update = sys.platform == "darwin" and platform.machine().lower() in ("arm64", "aarch64")
+        if not (windows_update or macos_update):
+            raise ValueError("verified in-place installation is currently supported on Windows x64 and macOS Apple Silicon")
+        package_name = (
+            f"luma-{tag[1:]}-Windows-X64.zip" if windows_update
+            else f"luma-{tag[1:]}-macOS-ARM64.tar.gz"
+        )
         package_record = next((item for item in signed["assets"] if item["name"] == package_name), None)
         package_api_asset = assets.get(package_name)
         if not package_record or not package_api_asset:
@@ -629,13 +638,17 @@ def update_command(argv: list[str] | None = None) -> int:
             raise ValueError("downloaded update package failed signed size or SHA-256 verification")
         extraction = workspace / "extracted"
         extraction.mkdir()
-        package_root = _extract_verified_windows_archive(archive, extraction)
+        package_root = (
+            _extract_verified_windows_archive(archive, extraction) if windows_update
+            else _extract_verified_macos_archive(archive, extraction)
+        )
         _verify_package_tree(package_root, tag[1:])
 
+        executable = package_root / ("luma.exe" if windows_update else "luma")
         env = dict(os.environ)
         env["LUMA_NO_UPDATE_CHECK"] = "1"
         health = subprocess.run(
-            [str(package_root / "luma.exe"), "setup", "--check"], cwd=package_root,
+            [str(executable), "setup", "--check"], cwd=package_root,
             env=env, capture_output=True, text=True, timeout=45,
         )
         if health.returncode:
@@ -644,7 +657,10 @@ def update_command(argv: list[str] | None = None) -> int:
         if answer not in ("y", "yes"):
             print("Update cancelled. No installed files were changed.")
             return 0
-        _schedule_windows_activation(package_root, root, workspace)
+        if windows_update:
+            _schedule_windows_activation(package_root, root, workspace)
+        else:
+            _schedule_macos_activation(package_root, root, workspace)
         keep_workspace = True
         print(f"Verified LUMA {tag} is staged. Activation starts after this process exits.")
         return 0
