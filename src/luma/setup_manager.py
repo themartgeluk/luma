@@ -470,8 +470,8 @@ def _schedule_windows_activation(package_root: Path, install_root: Path, workspa
         f"$installRoot = {quote(install_root)}\n"
         f"$workspace = {quote(workspace)}\n"
         "while (Get-Process -Id $parentPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }\n"
-        "& $installer -InstallDir $installRoot -Yes -NoPrompt\n"
-        "if ($LASTEXITCODE -ne 0) { throw 'LUMA staged installer failed; its rollback handler should have restored the previous installation.' }\n"
+        "& $installer -InstallDir $installRoot -Yes -NoPrompt -FromInnoSetup\n"
+        "if (-not $?) { throw 'LUMA staged installer failed; its rollback handler should have restored the previous installation.' }\n"
         "Start-Sleep -Seconds 2\n"
         "Remove-Item -LiteralPath $workspace -Recurse -Force -ErrorAction SilentlyContinue\n"
     )
