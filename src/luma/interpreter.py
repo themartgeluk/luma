@@ -275,7 +275,7 @@ class Interpreter:
                         self.error(f"Struct {fn.name} is missing field '{missing[0]}'",n)
                     return fn.construct({name:supplied[name] for name in parameters})
                 if isinstance(fn,BoundMethod) and fn.declaration is not None:
-                    try:return self._invoke_struct_method(fn.declaration,fn.receiver,args,dict(named))
+                    try:return self._invoke_struct_method(fn.declaration,fn.receiver,args,named)
                     except RuntimeLumaError as exc:self.error(exc.message,n)
                 if isinstance(fn,LumaFunction):
                     decl=fn.declaration
@@ -337,12 +337,12 @@ class Interpreter:
         self.error(f"Values of type {self.type_name(obj)} cannot be indexed",n)
     def _invoke_struct_method(self,fn,receiver,args,named=None):
         declaration=fn.declaration
-        named={} if named is None else dict(named)
+        named_items=[] if named is None else (list(named.items()) if isinstance(named,dict) else list(named))
         parameters=[name for name,_ in declaration.params]
         if len(args)>len(parameters):
             raise RuntimeLumaError(f"Method '{declaration.name}' received too many positional arguments")
         supplied={parameters[index]:value for index,value in enumerate(args)}
-        for name,value in named.items():
+        for name,value in named_items:
             if name not in parameters:
                 raise RuntimeLumaError(f"Method '{declaration.name}' has no parameter '{name}'")
             if name in supplied:
