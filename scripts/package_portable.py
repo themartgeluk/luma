@@ -85,18 +85,19 @@ def main() -> int:
     docs_target.mkdir(parents=True, exist_ok=True)
     icons_target.mkdir(parents=True, exist_ok=True)
 
-    # This is the Windows source-file icon, not the setup or executable icon.
-    icon_source = ROOT / "assets" / "icons" / "luma-file.ico"
-    icon_target = icons_target / "luma-file.ico"
-    icon_backup = recovery / "icons" / "luma-file.ico"
-    shutil.copy2(icon_source, icon_target)
-    icon_backup.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(icon_source, icon_backup)
-    entries.append({
-        "path": icon_target.relative_to(package).as_posix(),
-        "sha256": sha256(icon_target),
-        "recovery": icon_backup.relative_to(package).as_posix(),
-    })
+    if os.name == "nt":
+        # Windows Explorer's .luma document icon; never the setup or EXE icon.
+        icon_source = ROOT / "assets" / "icons" / "luma-file.ico"
+        icon_target = icons_target / "luma-file.ico"
+        icon_backup = recovery / "icons" / "luma-file.ico"
+        shutil.copy2(icon_source, icon_target)
+        icon_backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(icon_source, icon_backup)
+        entries.append({
+            "path": icon_target.relative_to(package).as_posix(),
+            "sha256": sha256(icon_target),
+            "recovery": icon_backup.relative_to(package).as_posix(),
+        })
     for name in RUNTIME_FILES:
         source = ROOT / "native" / "runtime" / name
         target = runtime_target / name
