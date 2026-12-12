@@ -1,4 +1,18 @@
 param([switch]$Confirmed, [switch]$KeepInstallDirectory)
+function Notify-ShellAssociationChanged {
+    if (-not ("LumaShellAssociationBroadcast" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaShellAssociationBroadcast {
+    [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+    public static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
+}
+"@
+    }
+    [LumaShellAssociationBroadcast]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+}
+
 function Notify-EnvironmentChanged {
     if (-not ("LumaEnvironmentBroadcast" -as [type])) {
         Add-Type -TypeDefinition @"
@@ -74,6 +88,7 @@ if ($state -and $state.associationOwned) {
             if ($extensionKey -and $extensionKey.GetValue("") -eq "LUMA.SourceFile") {
                 Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force
                 Remove-Item -LiteralPath "$classes\LUMA.SourceFile" -Recurse -Force
+                Notify-ShellAssociationChanged
             }
         }
     }
