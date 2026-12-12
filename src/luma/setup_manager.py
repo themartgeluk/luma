@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath
@@ -279,11 +280,11 @@ def _release_asset_name() -> str | None:
     return None
 
 
-def latest_release() -> tuple[str | None, list[str], str | None]:
+def latest_release(timeout: float = 8) -> tuple[str | None, list[str], str | None]:
     url = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
     request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "LUMA-Setup"})
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
         if not isinstance(data, dict):
             raise ValueError("GitHub release response was not an object")
@@ -336,6 +337,95 @@ def update_check() -> int:
     print("Automatic installation is disabled until signed release metadata and signature verification exist.")
     print("Download only from the official GitHub Releases page and verify its published SHA-256 checksums.")
     return 0
+
+
+UPDATE_CHECK_INTERVAL = 24 * 60 * 60
+RELEASES_URL = f"https://github.com/{REPOSITORY}/releases/latest"
+
+
+def _update_state_path() -> Path:
+    return user_config_dir() / "update-check.json"
+
+
+def check_for_update_notice(now: float | None = None) -> str | None:
+    """Perform a quiet, throttled release check for packaged installations.
+
+    The check is discovery-only: it never downloads, executes, or installs anything.
+    Network failures are cached for the normal interval to avoid slowing every launch.
+    """
+    if not (getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None)):
+        return None
+    if os.environ.get("LUMA_NO_UPDATE_CHECK") == "1" or os.environ.get("CI"):
+        return None
+
+    current_time = time.time() if now is None else now
+    state_path = _update_state_path()
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        last_checked = float(state.get("last_checked", 0))
+        if current_time - last_checked < UPDATE_CHECK_INTERVAL:
+            return None
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+
+    tag, _assets, error = latest_release(timeout=2)
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = state_path.with_name(state_path.name + f".{os.getpid()}.tmp")
+    try:
+        temporary.write_text(json.dumps({
+            "schema": 1,
+            "last_checked": current_time,
+            "latest_tag": tag,
+            "error": bool(error),
+        }), encoding="utf-8")
+        os.replace(temporary, state_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+    installed = _version_tuple(__version__)
+    available = _version_tuple(tag) if tag else None
+    if installed is not None and available is not None and available > installed:
+        return tag
+    return None
+
+
+def update_command(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="luma update", description="Check for official LUMA updates.")
+    parser.add_argument("--check", action="store_true", help="check without offering installation")
+    args = parser.parse_args(argv)
+    tag, assets, error = latest_release()
+    if error:
+        print(f"Could not check GitHub Releases: {error}", file=sys.stderr)
+        return 1
+    if not tag:
+        print("No published stable LUMA release is available.")
+        return 0
+    installed = _version_tuple(__version__)
+    available = _version_tuple(tag)
+    if installed is None or available is None:
+        print(f"Found release {tag}, but its version cannot be compared safely.")
+        return 1
+    if available <= installed:
+        print(f"LUMA {__version__} is already up to date.")
+        return 0
+
+    expected = _release_asset_name()
+    matching = [name for name in assets if expected and name.endswith(expected)]
+    if not matching:
+        print(f"LUMA {tag} is available, but no compatible package was published for this device.")
+        return 1
+    package = matching[0]
+    if package + ".sha256" not in assets:
+        print(f"LUMA {tag} is available, but its package checksum is missing. Refusing installation.")
+        return 1
+
+    print(f"A new LUMA version is available: {tag} (installed: {__version__}).")
+    print(f"Release: {RELEASES_URL}")
+    print("This build can check for updates, but verified in-place installation is not enabled yet.")
+    print("Download the matching official installer from the release page; do not extract it over your existing installation.")
+    print("Automatic installation is disabled until signed release metadata and signature verification are implemented.")
+    return 0
+
 
 def uninstall() -> int:
     root = installation_root()
