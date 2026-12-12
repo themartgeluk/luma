@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
         available_update = check_for_update_notice()
         if available_update:
             print(f"There is a new LUMA update available: {available_update}")
-            print("Run `luma update` to see the update instructions.")
+            print("Run `luma update` to install it.")
     except (OSError, ValueError):
         pass
     if Path(sys.argv[0]).stem.lower() == "lpm":
