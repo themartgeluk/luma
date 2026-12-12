@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -222,6 +223,36 @@ class SetupManagerTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("checksum is missing", output.getvalue())
 
+
+
+
+    def test_release_manifest_rejects_bad_signature(self):
+        manifest = json.dumps({
+            "schema": 1, "product": "LUMA", "tag": "v1.3.0",
+            "assets": [{"name": "luma.zip", "sha256": "0" * 64, "size": 1}],
+        }).encode()
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            setup_manager._verify_release_manifest(manifest, "A" * 88, b"\\x01" * 32)
+
+    def test_windows_update_archive_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("../outside.txt", "not allowed")
+            with self.assertRaisesRegex(ValueError, "path traversal"):
+                setup_manager._extract_verified_windows_archive(archive, root / "out")
+
+    def test_windows_update_archive_extracts_expected_package_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "good.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("luma/luma-install.json", "{}")
+                bundle.writestr("luma/install.ps1", "Write-Host ready")
+            extracted = setup_manager._extract_verified_windows_archive(archive, root / "out")
+            self.assertEqual(extracted, root / "out" / "luma")
+            self.assertTrue((extracted / "install.ps1").is_file())
 
 
 if __name__ == "__main__":
