@@ -568,7 +568,7 @@ jobs:
                   raise SystemExit(f"Checksum mismatch: {package.name}")
               assets.append({"name": package.name, "sha256": actual, "size": package.stat().st_size})
           manifest = {"schema": 1, "product": "LUMA", "tag": tag, "assets": assets}
-          (root / "luma-release.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+          (root / "luma-release.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           PY
           openssl pkeyutl -sign -inkey "$RUNNER_TEMP/luma-release-private.pem" -rawin -in release-assets/luma-release.json -out "$RUNNER_TEMP/luma-release.sig"
           base64 -w0 "$RUNNER_TEMP/luma-release.sig" > release-assets/luma-release.json.sig
