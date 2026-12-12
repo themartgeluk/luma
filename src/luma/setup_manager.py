@@ -769,7 +769,7 @@ def update_command(argv: list[str] | None = None) -> int:
         keep_workspace = True
         print(f"Verified LUMA {tag} is staged. Activation starts after this process exits.")
         return 0
-    except (OSError, ValueError, zipfile.BadZipFile, urllib.error.URLError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, EOFError, RuntimeError, zipfile.BadZipFile, zipfile.LargeZipFile, tarfile.TarError, urllib.error.URLError, subprocess.SubprocessError) as exc:
         print(f"LUMA update failed safely: {exc}", file=sys.stderr)
         return 1
     finally:
