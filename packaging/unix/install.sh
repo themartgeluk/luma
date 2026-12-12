@@ -2,8 +2,8 @@
 set -eu
 
 PACKAGE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-DEST_INPUT=\${LUMA_INSTALL_DIR:-"$HOME/.local/opt/luma"}
-BIN_INPUT=\${LUMA_BIN_DIR:-"$HOME/.local/bin"}
+DEST_INPUT=${LUMA_INSTALL_DIR:-"$HOME/.local/opt/luma"}
+BIN_INPUT=${LUMA_BIN_DIR:-"$HOME/.local/bin"}
 
 case "$DEST_INPUT" in
   /*) DEST_PARENT=$(dirname -- "$DEST_INPUT"); DEST_NAME=$(basename -- "$DEST_INPUT") ;;
@@ -85,7 +85,7 @@ if [ -e "$DEST" ]; then
   fi
 fi
 
-if [ "\${1:-}" != "--yes" ]; then
+if [ "${1:-}" != "--yes" ]; then
   printf 'Install or upgrade LUMA into %s? [y/N] ' "$DEST"
   IFS= read -r answer
   case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled."; exit 1 ;; esac
@@ -152,14 +152,14 @@ if [ -e "$BACKUP" ]; then
 fi
 echo "LUMA installed at $DEST"
 echo "Executable link: $LINK"
-case ":\${PATH:-}:" in
+case ":${PATH:-}:" in
   *":$BIN_DIR:"*) echo "PATH already contains $BIN_DIR." ;;
   *) echo "Add to your shell profile: export PATH=\"$BIN_DIR:\\$PATH\"" ;;
 esac
 
 VSIX=$(find "$DEST/share/luma/vscode" -maxdepth 1 -name '*.vsix' -print -quit 2>/dev/null || true)
-if [ -n "$VSIX" ] && command -v code >/dev/null 2>&1 && [ "\${LUMA_SKIP_VSCODE:-0}" != "1" ]; then
-  if [ "\${LUMA_INSTALL_VSCODE:-0}" = "1" ]; then
+if [ -n "$VSIX" ] && command -v code >/dev/null 2>&1 && [ "${LUMA_SKIP_VSCODE:-0}" != "1" ]; then
+  if [ "${LUMA_INSTALL_VSCODE:-0}" = "1" ]; then
     code --install-extension "$VSIX" || echo "Warning: VS Code extension installation failed." >&2
   elif [ -t 0 ]; then
     printf 'Install the bundled LUMA VS Code extension? [y/N] '
