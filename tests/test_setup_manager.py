@@ -4,10 +4,10 @@ import contextlib
 import hashlib
 import io
 import json
+import io
+import tarfile
 import tempfile
 import zipfile
-import tarfile
-import io
 import unittest
 from pathlib import Path
 from unittest.mock import patch
