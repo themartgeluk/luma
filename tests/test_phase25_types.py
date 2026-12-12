@@ -1,0 +1,80 @@
+import unittest
+
+from luma.cli import compile_source
+from luma.errors import TypeCheckError
+from luma.interpreter import Interpreter
+from luma.type_checker import check_program
+
+
+class Phase25StaticTypeTests(unittest.TestCase):
+    def checked(self, source):
+        program = compile_source(source, "phase25-types.luma")
+        check_program(program, filename="phase25-types.luma", source=source)
+        return program
+
+    def test_annotated_variables_and_generic_lists_preserve_runtime_behavior(self):
+        source = (
+            'let username: Text = "LUMA"\n'
+            'let age: Number = 16\n'
+            'let scores: List<Number> = [10, 20]\n'
+            'say username\n'
+            'say scores.length\n'
+        )
+        output = []
+        Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
+        self.assertEqual(output, ["LUMA", "2"])
+
+    def test_optional_and_union_annotations(self):
+        self.checked('let maybe: Number? = nil\nlet choice: Number | Text = "ready"\n')
+
+    def test_rejects_annotation_mismatch(self):
+        with self.assertRaises(TypeCheckError):
+            self.checked('let age: Number = "sixteen"\n')
+
+    def test_rejects_incompatible_assignment(self):
+        with self.assertRaises(TypeCheckError):
+            self.checked('let count: Number = 1\nset count = "many"\n')
+
+    def test_typed_function_signature_and_return_contract(self):
+        source = (
+            'function double(value: Number) -> Number\n'
+            '    return value * 2\n'
+            'end\n'
+            'say double(21)\n'
+        )
+        output = []
+        Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
+        self.assertEqual(output, ["42"])
+
+    def test_rejects_wrong_function_argument_and_return(self):
+        bad_argument = (
+            'function double(value: Number) -> Number\n'
+            '    return value * 2\n'
+            'end\n'
+            'say double("two")\n'
+        )
+        with self.assertRaises(TypeCheckError):
+            self.checked(bad_argument)
+        bad_return = (
+            'function count() -> Number\n'
+            '    return "not a number"\n'
+            'end\n'
+        )
+        with self.assertRaises(TypeCheckError):
+            self.checked(bad_return)
+
+    def test_unannotated_programs_remain_valid(self):
+        source = (
+            'let value = 4\n'
+            'function add(left, right = 2)\n'
+            '    return left + right\n'
+            'end\n'
+            'say add(value)\n'
+        )
+        output = []
+        Interpreter(output.append, source=source, filename="phase25-types.luma").run(self.checked(source))
+        self.assertEqual(output, ["6"])
+
+
+if __name__ == "__main__":
+    unittest.main()
