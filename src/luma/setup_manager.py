@@ -394,7 +394,8 @@ def _download_release_asset(url: str, destination: Path, maximum: int = MAX_UPDA
         raise ValueError("release asset URL is not on the official GitHub host")
     request = urllib.request.Request(url, headers={"User-Agent": "LUMA-Updater"})
     total = 0
-    opener = urllib.request.build_opener(_GitHubAssetRedirectHandler())\n    with opener.open(request, timeout=60) as response, destination.open("wb") as output:
+    opener = urllib.request.build_opener(_GitHubAssetRedirectHandler())
+    with opener.open(request, timeout=60) as response, destination.open("wb") as output:
         declared = response.headers.get("Content-Length")
         if declared and int(declared) > maximum:
             raise ValueError("release asset exceeds the maximum permitted download size")
@@ -614,6 +615,7 @@ def _schedule_macos_activation(package_root: Path, install_root: Path, workspace
     helper.write_text(
         "#!/bin/sh\nset -eu\n"
         f"parent_pid={os.getpid()}\n"
+        "exec >> \"$workspace/activation.log\" 2>&1\n"
         "while kill -0 \"$parent_pid\" 2>/dev/null; do sleep 0.3; done\n"
         f"export LUMA_INSTALL_DIR={shlex.quote(str(install_root))}\n"
         f"export LUMA_BIN_DIR={shlex.quote(bin_directory)}\n"
