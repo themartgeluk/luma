@@ -660,6 +660,12 @@ def update_command(argv: list[str] | None = None) -> int:
                 "install the latest official LUMA package manually once"
             )
             raise ValueError(f"this installation predates signed updates; {migration_hint} to enable verified self-updates")
+        key_entry = next(
+            (item for item in install_manifest["files"] if item.get("path") == "share/luma/update-public-key.bin"),
+            None,
+        )
+        if key_entry is None or _digest(key_path) != key_entry["sha256"]:
+            raise ValueError("embedded release verification key failed its installation integrity check")
         public_key = key_path.read_bytes()
         if len(public_key) != 32:
             raise ValueError("embedded release verification key is invalid")
