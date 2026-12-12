@@ -50,6 +50,16 @@ end
 '''
         self.assertEqual(self.execute(source),["finished"])
 
+    def test_empty_catch_handles_runtime_errors(self):
+        source = '''try
+    say 1 / 0
+catch error
+finally
+    say "finished"
+end
+'''
+        self.assertEqual(self.execute(source), ["finished"])
+
     def test_finally_runs_after_successful_try(self):
         source='''try
     say "body"
