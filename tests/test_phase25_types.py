@@ -33,16 +33,16 @@ class Phase25StaticTypeTests(unittest.TestCase):
 
     def test_operator_contracts_match_interpreter(self):
         for source in (
-            'let values = [1, 2]\\nlet result = values - 1\\n',
-            'let values = [1, 2]\\nlet result = values + "text"\\n',
-            'let left = { value: 1 }\\nlet right = { value: 2 }\\nlet result = left + right\\n',
-            'let result = 1 < "two"\\n',
+            'let values = [1, 2]\nlet result = values - 1\n',
+            'let values = [1, 2]\nlet result = values + "text"\n',
+            'let left = { value: 1 }\nlet right = { value: 2 }\nlet result = left + right\n',
+            'let result = 1 < "two"\n',
         ):
             with self.subTest(source=source), self.assertRaises(TypeCheckError):
                 self.checked(source)
 
     def test_list_concatenation_remains_supported(self):
-        self.checked('let values = [1, 2]\\nlet more = [3, 4]\\nlet combined = values + more\\n')
+        self.checked('let values = [1, 2]\nlet more = [3, 4]\nlet combined = values + more\n')
 
     def test_rejects_incompatible_assignment(self):
         with self.assertRaises(TypeCheckError):
