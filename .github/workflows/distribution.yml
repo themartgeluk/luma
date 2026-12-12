@@ -274,6 +274,15 @@ jobs:
           if ((Get-Content "$packageTarget\marker.txt" -Raw).Trim() -ne "preserve package junction target") { throw "Installer modified a package junction target." }
           Remove-Item -LiteralPath $packageJunction -Force
           Remove-Item -LiteralPath $packageTarget -Recurse -Force
+          # A copied uninstaller must never delete an arbitrary directory.
+          $unmanagedUninstaller = "$env:RUNNER_TEMP\luma-uninstaller-guard"
+          New-Item -ItemType Directory -Path $unmanagedUninstaller -Force | Out-Null
+          Copy-Item -LiteralPath "$package\uninstall.ps1" -Destination $unmanagedUninstaller
+          Set-Content -Path "$unmanagedUninstaller\keep.txt" -Value "preserve unrelated directory"
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$unmanagedUninstaller\uninstall.ps1" -Confirmed
+          if ($LASTEXITCODE -eq 0) { throw "Uninstaller accepted a directory without a LUMA manifest." }
+          if ((Get-Content "$unmanagedUninstaller\keep.txt" -Raw).Trim() -ne "preserve unrelated directory") { throw "Uninstaller modified an unmanaged directory." }
+          Remove-Item -LiteralPath $unmanagedUninstaller -Recurse -Force
           # Manifest paths and hashes are untrusted input: reject traversal and tampering before staging.
           $manifestPath = Join-Path $package "luma-install.json"
           $originalManifest = Get-Content -LiteralPath $manifestPath -Raw
