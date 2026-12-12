@@ -362,6 +362,20 @@ jobs:
           if (Test-Path $externalInstall) { throw "External-association test installation did not uninstall." }
           if ((Get-Item "$classes\.luma").GetValue("") -ne "External.Editor") { throw "Uninstaller removed an external .luma association." }
           Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force
+          # A PATH entry that predates installation belongs to the user, not LUMA.
+          $preexistingInstall = "$env:RUNNER_TEMP\luma-preexisting-path"
+          $preexistingParts = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ })
+          [Environment]::SetEnvironmentVariable("Path", (@($preexistingParts) + $preexistingInstall) -join ";", "User")
+          & "$package\install.ps1" -InstallDir $preexistingInstall -Yes -NoPrompt
+          if ($LASTEXITCODE -ne 0) { throw "Install with a pre-existing PATH entry failed." }
+          $preexistingState = Get-Content "$preexistingInstall\share\luma\windows-install-state.json" -Raw | ConvertFrom-Json
+          if ($preexistingState.pathAdded) { throw "Installer claimed ownership of a pre-existing PATH entry." }
+          & "$preexistingInstall\uninstall.ps1" -Confirmed
+          for ($attempt = 0; $attempt -lt 25 -and (Test-Path $preexistingInstall); $attempt++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $preexistingInstall) { throw "Pre-existing PATH test installation did not uninstall." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -notlike "*$preexistingInstall*") { throw "Uninstaller removed a pre-existing user PATH entry." }
+          $preexistingParts = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ -and [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $preexistingInstall.TrimEnd('\') })
+          [Environment]::SetEnvironmentVariable("Path", ($preexistingParts -join ";"), "User")
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
           $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
