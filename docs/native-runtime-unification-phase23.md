@@ -29,6 +29,21 @@ These PRs were open, draft, and unmerged when inspected. Phase 14 and Phase 16 a
 
 Phase 22's head at inspection: `ed43ab39f778cebf2faf885598503db0a5d79572`.
 
+## Phase 14 language-feature integration boundary
+
+A follow-up branch audit confirms that PR #6 (`phase-14-advanced-language-features`) is **not an ancestor** of the Phase 15–24 chain. Phase 14 remains based on the separate Phase 13 branch; Phase 15 starts from `main`, and Phase 18–24 descend from the Phase 15/16/17 chain.
+
+This is not only a branch-label difference. PR #6 changes shared frontend/runtime files including `ast_nodes.py`, `lexer.py`, `tokens.py`, `parser.py`, `interpreter.py`, `compiler.py`, `ir.py`, `runtime.py`, and `cli.py`. Later ABI-v2 work independently changes `compiler.py`, `interpreter.py`, the native runtime/VM and their tests. A wholesale merge or blind cherry-pick risks overwriting either the Phase 14 language semantics or the ABI-v2 native execution path.
+
+Consequences:
+
+- Phase 14's type annotations/checker, structs, enums, interfaces, match and structured interpreter error handling are not automatically present in the Phase 23/24 branch chain.
+- Phase 23's native VM/stdlib work does not establish native support for Phase 14 constructs. Unsupported native constructs must continue to fail closed.
+- Preserve Phase 14 as a feature source to reconcile deliberately. Port or merge its frontend/interpreter changes with explicit conflict resolution against the ABI-v2 compiler/runtime, then run both Phase 14's advanced-language tests and the complete Phase 18–24 native/compiler/package/installer suites.
+- Do not claim that all Phase 14 features are part of the current installer simply because the installer bundles the Phase 23 runtime.
+
+The correct next integration task is a dedicated language-feature reconciliation branch, not merging PR #6 wholesale into the installer branch.
+
 ## Runtime comparison
 
 | Area | Phase 13 branch (PR #5) | Phase 22 chain (PR #14) | Phase 23 decision |
@@ -78,8 +93,8 @@ The interpreter's `ModuleLoader` resolves standard modules, project files and in
 
 Phase 22 is not yet a fully validated predecessor. Its PR body reports the verifier/fuzz commits after the last complete Linux/Windows run. At the Phase 23 inspection:
 - PR workflow run 48804001148: Linux Python 3.11/3.12 and Windows Python 3.11/3.12 passed all listed steps, including native C runtime build/tests and compiler/native compatibility; macOS 3.11/3.12 were cancelled.
-- Push workflow run 48803992904 was queued.
-- Therefore macOS is unverified and the latest push run is not yet a completed result. The Phase 23 PR must remain draft and target Phase 22, with this predecessor-validation blocker explicit.
+- The Phase 23 head's latest quality run 48812151780 passed Linux Python 3.11/3.12, Windows Python 3.11/3.12, VS Code checks and Ubuntu ASan/UBSan; both macOS jobs were cancelled. The separate full-project run 48812151911 passed.
+- Therefore macOS remains unverified on the latest Phase 23 head. Keep this platform gate explicit; cancelled jobs are not passes.
 
 ## Staged acceptance gates
 
@@ -96,7 +111,7 @@ Phase 22 is not yet a fully validated predecessor. Its PR body reports the verif
 - The Phase 13 ABI v1 branch is not merged into the Phase 22 chain.
 - Plugin callbacks execute in the host process; capability checks are cooperative host policy, not an OS sandbox.
 - The VM verifier performs structural opcode/operand/stack-flow checks; it is not a value-type verifier.
-- Full Linux/Windows/macOS validation is not yet established for the latest Phase 22 verifier commits.
+- Full Linux/Windows/macOS validation is not yet established for the latest Phase 22/23 chain because the latest macOS matrix jobs were cancelled.
 
 ## Phase 23 implementation snapshot
 
