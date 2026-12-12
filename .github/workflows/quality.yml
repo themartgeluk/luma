@@ -48,6 +48,11 @@ jobs:
         run: python -m pip check
       - name: Language regression tests
         run: python -m unittest discover -s tests -p test_language.py -v
+      - name: Advanced language feature regression tests
+        run: |
+          python -m unittest discover -s tests -p test_advanced_types.py -v
+          python -m unittest discover -s tests -p test_advanced_data_types.py -v
+          python -m unittest discover -s tests -p test_phase25_native_boundaries.py -v
       - name: Compiler regression tests
         run: python -m unittest discover -s tests -p test_compiler.py -v
       - name: Interpreter/native compatibility tests
