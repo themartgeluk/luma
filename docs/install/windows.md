@@ -12,15 +12,19 @@ For the ZIP fallback, extract it, then run PowerShell in the extracted directory
 .\install.ps1
 ```
 
-The default location is %LOCALAPPDATA%\Programs\LUMA. Administrator privileges are not required. The installer verifies SHA-256 hashes for managed runtime/documentation files, stages the new installation, runs its health check, and only then swaps it into place. If activation fails, it attempts to restore the previous managed installation.
+The default location is `%LOCALAPPDATA%\Programs\LUMA`. Administrator privileges are not required. The installer validates the package manifest and SHA-256 hashes for the executable, launcher, native runtime, documentation and any bundled VS Code package, including their recovery copies. It stages the new installation, runs its health check, and only then swaps it into place. If activation fails, it attempts to restore the previous managed installation.
 
-For the ZIP fallback, the PowerShell installer asks before adding LUMA to the current user's PATH or registering .luma files. Both operations are scoped to the current user. Use -AddToPath or -AssociateLumaFiles to opt in from a scripted installation. The -Yes switch confirms prompts; combine it with -NoPrompt to suppress optional prompts unless the corresponding switch is supplied. The EXE wizard exposes these choices as unchecked tasks.
+For the ZIP fallback, the PowerShell installer asks before adding LUMA to the current user's PATH or registering .luma files. Both operations are scoped to the current user. Use -AddToPath or -AssociateLumaFiles to opt in from a scripted installation. The -Yes switch confirms the installation; combine it with -NoPrompt to suppress optional prompts unless the corresponding switch is supplied. The EXE wizard exposes these choices as unchecked tasks.
+
+The installer records whether it created the PATH entry and whether it owns the file association. If a previously managed PATH entry has been removed before a later reinstall, that reinstall clears the old ownership flag; a subsequent uninstall will not remove a PATH entry that the user independently adds afterward. Existing .luma associations belonging to another editor are never overwritten. When the optional association is enabled, every .luma source file uses the supplied LUMA document icon from `share\\luma\\icons\\luma-file.ico` through the `LUMA.SourceFile\\DefaultIcon` registration; this is a file-type icon, not the setup or executable icon. The icon is a manifest-managed payload file so upgrades preserve it. The installer and uninstaller notify Windows when the per-user PATH changes. The uninstaller checks the exact registered command before removing an association, and it leaves PATH and association settings alone if its ownership state cannot be read safely.
+
+The PowerShell installer validates the package manifest and SHA-256 digests before staging, rejects packages containing symbolic links or junctions, rejects unmanaged install directories and reparse-point destinations, health-checks the staged executable, and retains the previous managed installation if activation fails.
 
 ```powershell
 .\install.ps1 -InstallDir "$env:LOCALAPPDATA\Programs\LUMA" -AddToPath
 ```
 
-Open a new terminal after a PATH change. Then run luma version and luma hello.luma.
+The installer broadcasts the PATH change to Windows so Explorer can refresh its environment. Open a new terminal after installation. Then run luma version and luma hello.luma.
 
 ## VS Code
 
@@ -32,4 +36,4 @@ code --install-extension .\luma-language-support.vsix
 
 ## Remove
 
-Use luma setup --uninstall and type the confirmation phrase, or run uninstall.ps1 from the installation directory. The uninstaller removes only the LUMA installation, its exact PATH entry, and the .luma association if that association still points to this installation. It preserves user configuration and projects.
+Use luma setup --uninstall and type the confirmation phrase, or run uninstall.ps1 from the installation directory. The uninstaller verifies the LUMA installation manifest and refuses to schedule deletion from an unmanaged directory or through a junction. It removes only the LUMA installation, its exact PATH entry, and the .luma association if that association still points to this installation. It preserves user configuration and projects.

@@ -26,6 +26,10 @@ class ParseError(LumaError):
     category = "Syntax error"
     code = "LUMA2001"
 
+class TypeCheckError(LumaError):
+    category = "Type error"
+    code = "LUMA4001"
+
 class RuntimeLumaError(LumaError):
     category = "Runtime error"
     code = "LUMA3001"

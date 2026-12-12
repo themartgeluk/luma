@@ -33,6 +33,28 @@ function Get-Sha256([string]$Path) {
     }
 }
 
+function Notify-EnvironmentChanged {
+    if (-not ("LumaEnvironmentBroadcast" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaEnvironmentBroadcast {
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+    public static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd, uint message, IntPtr wParam, string lParam,
+        uint flags, uint timeout, out IntPtr result);
+}
+"@
+    }
+    $result = [IntPtr]::Zero
+    $sent = [LumaEnvironmentBroadcast]::SendMessageTimeout(
+        [IntPtr]0xffff, 0x001A, [IntPtr]::Zero, "Environment",
+        0x0002, 5000, [ref]$result)
+    if ($sent -eq [IntPtr]::Zero) {
+        Write-Warning "Windows did not acknowledge the PATH-change notification. New processes may need a sign-out or restart to see the updated PATH."
+    }
+}
+
 function Confirm-Action([string]$Message) {
     if ($NoPrompt) { return $false }
     if ($Yes) { return $true }
@@ -59,6 +81,19 @@ function Get-ContainedPackagePath([string]$Directory, [string]$RelativePath) {
         throw "Package path escapes its root: $RelativePath"
     }
     return $candidate
+}
+
+function Assert-PackageHasNoReparsePoints([string]$Directory) {
+    $root = Get-Item -LiteralPath $Directory -Force
+    if (($root.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing a package root that is a symbolic link or junction: $Directory"
+    }
+    $links = @(Get-ChildItem -LiteralPath $Directory -Force -Recurse -ErrorAction Stop | Where-Object {
+        ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+    })
+    if ($links.Count -gt 0) {
+        throw "Refusing a package containing a symbolic link or junction: $($links[0].FullName)"
+    }
 }
 
 function Verify-Package([string]$Directory) {
@@ -118,6 +153,7 @@ if ($InstallDir -eq $PackageDir -or
     throw "Installation directory must be outside the extracted package."
 }
 
+Assert-PackageHasNoReparsePoints $PackageDir
 Verify-Package $PackageDir
 
 $hadManagedInstall = $false
@@ -209,15 +245,23 @@ if (Test-Path -LiteralPath $previousStatePath) {
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $parts = @($userPath -split ";" | Where-Object { $_ })
-$pathAdded = [bool]($previousState -and $previousState.pathAdded)
-$already = $parts | Where-Object {
-    [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
-}
+$already = @($parts | Where-Object {
+    try {
+        [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
+    }
+    catch {
+        $false
+    }
+})
+# Preserve ownership only while the exact entry we previously added still
+# exists. A stale ownership flag must not remove a later user-managed entry.
+$pathAdded = [bool]($previousState -and $previousState.pathAdded -and $already.Count -gt 0)
 
-if ($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
+if ($AddToPath -or ($already.Count -eq 0 -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
     if (-not $already) {
         [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
         $pathAdded = $true
+        Notify-EnvironmentChanged
         Write-Host "Added LUMA to per-user PATH. Open a new terminal."
     }
 }
@@ -232,13 +276,30 @@ if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?"))
         Write-Warning ".luma is already associated with '$existingProgId'. LUMA left that existing association unchanged."
     }
     else {
+        $iconPath = Join-Path $InstallDir "share\luma\icons\luma-file.ico"
+        if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
+            throw "The LUMA source-file icon is missing: $iconPath"
+        }
         New-Item -Path "$classes\.luma" -Force | Out-Null
         Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
+        New-Item -Path "$classes\LUMA.SourceFile\DefaultIcon" -Force | Out-Null
+        Set-Item -Path "$classes\LUMA.SourceFile\DefaultIcon" -Value ('"' + $iconPath + '",0')
         New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
         Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
         $associationOwned = $true
+
+        if (-not ("LumaShellAssociationBroadcast" -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaShellAssociationBroadcast {
+    [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+    public static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
+}
+"@
+        }
+        [LumaShellAssociationBroadcast]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
     }
-    if ($existingProgId -eq "LUMA.SourceFile") { $associationOwned = $true }
 }
 
 $stateDir = Join-Path $InstallDir "share\luma"

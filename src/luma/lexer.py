@@ -61,11 +61,11 @@ class Lexer:
         self.add("STRING","".join(chars),l,c,o)
     def symbol(self):
         l,c,o=self.line,self.col,self.i
-        for sym,k in (("**=","POWER_EQUAL"),("+=","PLUS_EQUAL"),("-=","MINUS_EQUAL"),("*=","STAR_EQUAL"),("/=","SLASH_EQUAL"),("**","POWER"),("==","EQ"),("!=","NE"),(">=","GE"),("<=","LE")):
+        for sym,k in (("**=","POWER_EQUAL"),("->","ARROW"),("+=","PLUS_EQUAL"),("-=","MINUS_EQUAL"),("*=","STAR_EQUAL"),("/=","SLASH_EQUAL"),("**","POWER"),("==","EQ"),("!=","NE"),(">=","GE"),("<=","LE")):
             if self.source.startswith(sym,self.i):
                 for _ in sym: self.advance()
                 self.add(k,sym,l,c,o); return
-        ch=self.advance(); kinds={"+":"PLUS","-":"MINUS","*":"STAR","/":"SLASH","%":"PERCENT","=":"EQUAL",">":"GT","<":"LT","(":"LPAREN",")":"RPAREN","[":"LBRACKET","]":"RBRACKET","{":"LBRACE","}":"RBRACE",",":"COMMA",":":"COLON",".":"DOT"}
+        ch=self.advance(); kinds={"+":"PLUS","-":"MINUS","*":"STAR","/":"SLASH","%":"PERCENT","=":"EQUAL",">":"GT","<":"LT","(":"LPAREN",")":"RPAREN","[":"LBRACKET","]":"RBRACKET","{":"LBRACE","}":"RBRACE",",":"COMMA",":":"COLON",".":"DOT","|":"PIPE","?":"QUESTION"}
         if ch not in kinds: self.error(f"Unexpected character {ch!r}",l,c)
         self.add(kinds[ch],ch,l,c,o)
 

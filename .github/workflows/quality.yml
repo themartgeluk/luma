@@ -2,9 +2,9 @@ name: LUMA cross-platform quality
 
 on:
   push:
-    branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification]
+    branches: [phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation]
   pull_request:
-    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification]
+    branches: [main, phase-13-native-core, phase-14-advanced-language-features, phase-15-reliability-quality, phase-16-package-ecosystem, phase-17-integration-audit, phase-18-plugin-system, phase-19-native-functions, phase-20-native-collections, phase-21-native-stdlib, phase-22-function-values-closures, phase-23-native-runtime-unification, phase-25-language-feature-reconciliation]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +22,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-latest]
         python: ["3.11", "3.12"]
+        include:
+          - os: windows-latest
+            python: "3.10"
+          - os: windows-latest
+            python: "3.13"
     runs-on: ${{ matrix.os }}
     env:
       CC: gcc
@@ -48,6 +53,12 @@ jobs:
         run: python -m pip check
       - name: Language regression tests
         run: python -m unittest discover -s tests -p test_language.py -v
+      - name: Advanced language feature regression tests
+        run: |
+          python -m unittest discover -s tests -p test_advanced_types.py -v
+          python -m unittest discover -s tests -p test_advanced_data_types.py -v
+          python -m unittest discover -s tests -p test_phase25_types.py -v
+          python -m unittest discover -s tests -p test_phase25_native_boundaries.py -v
       - name: Compiler regression tests
         run: python -m unittest discover -s tests -p test_compiler.py -v
       - name: Interpreter/native compatibility tests
@@ -67,8 +78,11 @@ jobs:
           luma setup --check
           luma doctor
           lpm version
-      - name: Setup manager and packaging safety tests
-        run: python -m unittest discover -s tests -p "test_setup_manager.py" -v && python -m unittest discover -s tests -p "test_package_portable.py" -v
+      - name: Setup manager, release signature and packaging safety tests
+        run: |
+          python -m unittest discover -s tests -p "test_setup_manager.py" -v
+          python -m unittest discover -s tests -p "test_update_security.py" -v
+          python -m unittest discover -s tests -p "test_package_portable.py" -v
       - name: LUMA formatter checks
         run: luma fmt --check examples/core.luma examples/collections.luma examples/native-builtins.luma
       - name: LUMA linter checks
@@ -88,6 +102,8 @@ jobs:
           node-version: 20
       - name: Validate extension JavaScript
         run: node --check editors/vscode/extension.js
+      - name: Test Windows-safe Run and Debug commands
+        run: node --test editors/vscode/test/extension.test.js
       - name: Validate extension and grammar JSON
         run: node -e "const fs=require('fs'); JSON.parse(fs.readFileSync('editors/vscode/package.json','utf8')); JSON.parse(fs.readFileSync('editors/vscode/syntaxes/luma.tmLanguage.json','utf8'));"
 

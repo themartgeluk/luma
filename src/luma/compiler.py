@@ -532,12 +532,17 @@ def compile_file(source_path, output=None, mode="debug", target="native"):
     from .lexer import lex
     from .parser import parse
     from .errors import LumaError
+    from .type_checker import check_program
 
     try:
         program = parse(lex(source, str(path)), source, str(path))
+        check_program(program, filename=str(path), source=source)
     except LumaError:
         raise
-    module = optimize(lower_program(program, path.stem, str(path)), mode)
+    try:
+        module = optimize(lower_program(program, path.stem, str(path)), mode)
+    except ValueError as exc:
+        raise CompileError(f"{path}: native compiler: {exc}") from exc
     generated = CBackend(module, debug=(mode == "debug")).generate()
     compiler = find_c_compiler()
     suffix = ".exe" if os.name == "nt" else ""

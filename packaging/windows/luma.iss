@@ -85,10 +85,9 @@ begin
   if WizardIsTaskSelected('vscode') then
     Params := Params + ' -InstallVSCodeExtension';
 
-  if WizardSilent then
-    ShowMode := SW_HIDE
-  else
-    ShowMode := SW_SHOW;
+  { Keep the PowerShell implementation window hidden; the Inno wizard
+    remains the only user-facing installer UI and reports failures itself. }
+  ShowMode := SW_HIDE;
 
   if not Exec(PowerShell, Params, ExpandConstant('{tmp}\LUMA'),
     ShowMode, ewWaitUntilTerminated, ResultCode) then

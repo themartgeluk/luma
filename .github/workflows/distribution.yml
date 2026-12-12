@@ -2,9 +2,10 @@ name: LUMA portable distributions
 
 on:
   push:
+    branches: [phase-25-language-feature-reconciliation]
     tags: ["v*"]
   pull_request:
-    branches: [phase-23-native-runtime-unification]
+    branches: [phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation]
   workflow_dispatch:
 
 permissions:
@@ -95,6 +96,8 @@ jobs:
           python -m pip install pyinstaller
           python -m pip install -e .
       - name: Build portable LUMA distribution
+        env:
+          LUMA_RELEASE_PUBLIC_KEY: ${{ vars.LUMA_RELEASE_PUBLIC_KEY }}
         run: python scripts/package_portable.py --output-dir dist/package --vsix dist/luma-language-support.vsix
       - name: Install Inno Setup
         if: runner.os == 'Windows'
@@ -184,7 +187,12 @@ jobs:
           fi
           test "$(cat "$OTHER_BIN/luma")" = "not a LUMA launcher"
           cd "$PKG"
-          sh install.sh --yes
+          install_output="$(sh install.sh --yes)"
+          printf '%s\n' "$install_output"
+          if ! printf '%s\n' "$install_output" | grep -F 'export PATH="' | grep -F ':$PATH' >/dev/null; then
+            echo "Installer did not print a reusable literal PATH command." >&2
+            exit 1
+          fi
           "$BIN/luma" version
           PATH="$BIN:$PATH" command -v luma
           PATH="$BIN:$PATH" luma version
@@ -248,11 +256,99 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a junction destination." }
           if ((Get-Content "$junctionTarget\marker.txt" -Raw).Trim() -ne "preserve junction target") { throw "Junction target was modified." }
           Remove-Item -LiteralPath $junction -Force
-          $install = "$env:RUNNER_TEMP\luma install 'with spaces'"
+          # Refuse an unmanaged destination without touching user data.
+          $unmanaged = "$env:RUNNER_TEMP\luma-unmanaged-install"
+          New-Item -ItemType Directory -Path $unmanaged -Force | Out-Null
+          Set-Content -Path "$unmanaged\marker.txt" -Value "preserve unmanaged data"
+          $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $unmanaged -Yes -NoPrompt
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted an unmanaged destination." }
+          if ((Get-Content "$unmanaged\marker.txt" -Raw).Trim() -ne "preserve unmanaged data") { throw "Installer modified an unmanaged destination." }
+          Remove-Item -LiteralPath $unmanaged -Recurse -Force
+          # Refuse a package containing a junction before copying any payload.
+          $packageTarget = "$env:RUNNER_TEMP\luma-package-junction-target"
+          $packageJunction = Join-Path $package "test-package-junction"
+          New-Item -ItemType Directory -Path $packageTarget -Force | Out-Null
+          Set-Content -Path "$packageTarget\marker.txt" -Value "preserve package junction target"
+          New-Item -ItemType Junction -Path $packageJunction -Target $packageTarget | Out-Null
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir "$env:RUNNER_TEMP\luma-package-junction-install" -Yes -NoPrompt
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a package junction." }
+          if ((Get-Content "$packageTarget\marker.txt" -Raw).Trim() -ne "preserve package junction target") { throw "Installer modified a package junction target." }
+          Remove-Item -LiteralPath $packageJunction -Force
+          Remove-Item -LiteralPath $packageTarget -Recurse -Force
+          # A copied uninstaller must never delete an arbitrary directory.
+          $unmanagedUninstaller = "$env:RUNNER_TEMP\luma-uninstaller-guard"
+          New-Item -ItemType Directory -Path $unmanagedUninstaller -Force | Out-Null
+          Copy-Item -LiteralPath "$package\uninstall.ps1" -Destination $unmanagedUninstaller
+          Set-Content -Path "$unmanagedUninstaller\keep.txt" -Value "preserve unrelated directory"
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$unmanagedUninstaller\uninstall.ps1" -Confirmed
+          if ($LASTEXITCODE -eq 0) { throw "Uninstaller accepted a directory without a LUMA manifest." }
+          if ((Get-Content "$unmanagedUninstaller\keep.txt" -Raw).Trim() -ne "preserve unrelated directory") { throw "Uninstaller modified an unmanaged directory." }
+          Remove-Item -LiteralPath $unmanagedUninstaller -Recurse -Force
+          # Manifest paths and hashes are untrusted input: reject traversal and tampering before staging.
+          $manifestPath = Join-Path $package "luma-install.json"
+          $originalManifest = Get-Content -LiteralPath $manifestPath -Raw
+          try {
+            $manifest = $originalManifest | ConvertFrom-Json
+            $manifest.files[0].path = "..\luma-outside.txt"
+            $manifest | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+            $traversalInstall = "$env:RUNNER_TEMP\luma-manifest-traversal"
+            & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $traversalInstall -Yes -NoPrompt
+            if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a package path traversal." }
+            if (Test-Path $traversalInstall) { throw "Path traversal test created an installation directory." }
+            $manifest = $originalManifest | ConvertFrom-Json
+            $manifest.files[0].sha256 = "0" * 64
+            $manifest | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+            $tamperedInstall = "$env:RUNNER_TEMP\luma-manifest-tampered"
+            & $powershell -NoProfile -ExecutionPolicy Bypass -File "$package\install.ps1" -InstallDir $tamperedInstall -Yes -NoPrompt
+            if ($LASTEXITCODE -eq 0) { throw "Windows installer accepted a mismatched package checksum." }
+            if (Test-Path $tamperedInstall) { throw "Checksum test created an installation directory." }
+          }
+          finally {
+            Set-Content -LiteralPath $manifestPath -Value $originalManifest -Encoding UTF8
+          }
+          $install = "$env:RUNNER_TEMP\luma install 'with spaces' & (test)"
           $unrelated = "$env:RUNNER_TEMP\do-not-delete.txt"
           Set-Content -Path $unrelated -Value "keep unrelated data"
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath -AssociateLumaFiles
           if ($LASTEXITCODE -ne 0) { throw "Fresh install failed." }
+          # Running the uninstaller through a junction must not delete its target.
+          $uninstallJunction = "$env:RUNNER_TEMP\luma-uninstall-junction"
+          New-Item -ItemType Junction -Path $uninstallJunction -Target $install | Out-Null
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File "$uninstallJunction\uninstall.ps1" -Confirmed
+          if ($LASTEXITCODE -eq 0) { throw "Uninstaller accepted a junction path." }
+          if (-not (Test-Path "$install\luma.exe")) { throw "Uninstaller through a junction removed the real installation." }
+          Remove-Item -LiteralPath $uninstallJunction -Force
+          # Inject a failure between moving the old install to backup and activating the staged replacement.
+          $rollbackMarker = Join-Path $install "preserve-on-rollback.txt"
+          Set-Content -LiteralPath $rollbackMarker -Value "previous installation must survive"
+          $rollbackWrapper = Join-Path $env:RUNNER_TEMP "luma-injected-rollback.ps1"
+          @'
+          param([string]$Installer, [string]$InstallDir)
+          $ErrorActionPreference = "Stop"
+          $script:injectedFailure = $false
+          function Move-Item {
+              [CmdletBinding()]
+              param([string]$LiteralPath, [string]$Destination, [string]$Path, [switch]$Force)
+              if (-not $script:injectedFailure -and $LiteralPath -like "$InstallDir.stage-*" -and $Destination -eq $InstallDir) {
+                  $script:injectedFailure = $true
+                  throw "Injected activation failure for rollback test."
+              }
+              Microsoft.PowerShell.Management\Move-Item @PSBoundParameters
+          }
+          try {
+              & $Installer -InstallDir $InstallDir -Yes -NoPrompt
+              exit 0
+          }
+          catch {
+              Write-Host $_
+              exit 1
+          }
+          '@ | Set-Content -LiteralPath $rollbackWrapper
+          & $powershell -NoProfile -ExecutionPolicy Bypass -File $rollbackWrapper -Installer "$package\install.ps1" -InstallDir $install
+          if ($LASTEXITCODE -eq 0) { throw "Windows installer did not report the injected activation failure." }
+          if ((Get-Content -LiteralPath $rollbackMarker -Raw).Trim() -ne "previous installation must survive") { throw "Windows installer failed to restore the previous installation." }
+          & "$install\luma.exe" version
           $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
           if ($userPath -notlike "*$install*") { throw "Per-user PATH entry was not created." }
           $env:PATH = "$install;$env:PATH"
@@ -265,12 +361,53 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Repair failed." }
           & "$package\install.ps1" -InstallDir $install -Yes -AddToPath
           if ($LASTEXITCODE -ne 0) { throw "Upgrade failed." }
+          # If a previously installer-owned PATH entry disappears, a later
+          # reinstall must not retain stale ownership and remove a user entry.
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          $userParts = @($userPath -split ";" | Where-Object { $_ -and [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $install.TrimEnd('\') })
+          [Environment]::SetEnvironmentVariable("Path", ($userParts -join ";"), "User")
+          & "$package\install.ps1" -InstallDir $install -Yes -NoPrompt
+          if ($LASTEXITCODE -ne 0) { throw "No-prompt reinstall failed." }
+          $state = Get-Content "$install\share\luma\windows-install-state.json" -Raw | ConvertFrom-Json
+          if ($state.pathAdded) { throw "Reinstall retained stale PATH ownership after the entry was removed." }
+          # Simulate the user independently adding the same path after reinstall.
+          $userParts = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ })
+          [Environment]::SetEnvironmentVariable("Path", (@($userParts) + $install) -join ";", "User")
           & "$install\uninstall.ps1" -Confirmed
           for ($attempt = 0; $attempt -lt 25 -and (Test-Path $install); $attempt++) { Start-Sleep -Seconds 1 }
           if (Test-Path $install) { throw "Uninstall did not remove the managed installation." }
-          if (([Environment]::GetEnvironmentVariable("Path", "User")) -like "*$install*") { throw "Uninstaller left its PATH entry behind." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -notlike "*$install*") { throw "Uninstaller removed a PATH entry it did not own." }
+          $remainingPath = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ -and [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $install.TrimEnd('\') })
+          [Environment]::SetEnvironmentVariable("Path", ($remainingPath -join ";"), "User")
           if (Test-Path "$classes\.luma") { throw "Uninstaller left the LUMA file association behind." }
           if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
+          # A pre-existing association owned by another editor must survive
+          # both installation and uninstallation unchanged.
+          $externalInstall = "$env:RUNNER_TEMP\luma-association-preserve"
+          New-Item -Path "$classes\.luma" -Force | Out-Null
+          Set-Item -Path "$classes\.luma" -Value "External.Editor"
+          & "$package\install.ps1" -InstallDir $externalInstall -Yes -NoPrompt -AssociateLumaFiles
+          if ($LASTEXITCODE -ne 0) { throw "Install with an external file association failed." }
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "External.Editor") { throw "LUMA overwrote an external .luma association." }
+          & "$externalInstall\uninstall.ps1" -Confirmed
+          for ($attempt = 0; $attempt -lt 25 -and (Test-Path $externalInstall); $attempt++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $externalInstall) { throw "External-association test installation did not uninstall." }
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "External.Editor") { throw "Uninstaller removed an external .luma association." }
+          Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force
+          # A PATH entry that predates installation belongs to the user, not LUMA.
+          $preexistingInstall = "$env:RUNNER_TEMP\luma-preexisting-path"
+          $preexistingParts = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ })
+          [Environment]::SetEnvironmentVariable("Path", (@($preexistingParts) + $preexistingInstall) -join ";", "User")
+          & "$package\install.ps1" -InstallDir $preexistingInstall -Yes -NoPrompt
+          if ($LASTEXITCODE -ne 0) { throw "Install with a pre-existing PATH entry failed." }
+          $preexistingState = Get-Content "$preexistingInstall\share\luma\windows-install-state.json" -Raw | ConvertFrom-Json
+          if ($preexistingState.pathAdded) { throw "Installer claimed ownership of a pre-existing PATH entry." }
+          & "$preexistingInstall\uninstall.ps1" -Confirmed
+          for ($attempt = 0; $attempt -lt 25 -and (Test-Path $preexistingInstall); $attempt++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $preexistingInstall) { throw "Pre-existing PATH test installation did not uninstall." }
+          if (([Environment]::GetEnvironmentVariable("Path", "User")) -notlike "*$preexistingInstall*") { throw "Uninstaller removed a pre-existing user PATH entry." }
+          $preexistingParts = @([Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Where-Object { $_ -and [IO.Path]::GetFullPath($_).TrimEnd('\') -ine $preexistingInstall.TrimEnd('\') })
+          [Environment]::SetEnvironmentVariable("Path", ($preexistingParts -join ";"), "User")
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
           $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
@@ -359,6 +496,36 @@ jobs:
           if (-not $installer) { throw "Windows EXE installer was not generated." }
           $installerHash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "$($installer.FullName).sha256" -Value "$installerHash  $($installer.Name)"
+      - name: Validate signed-updater archive extraction (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          python - "dist/luma-$VERSION-macOS-ARM64.tar.gz" "$VERSION" <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          from luma.setup_manager import _extract_verified_macos_archive, _verify_package_tree
+          with tempfile.TemporaryDirectory() as temp:
+              package = _extract_verified_macos_archive(Path(sys.argv[1]), Path(temp) / "extract")
+              _verify_package_tree(package, sys.argv[2])
+          print("macOS updater archive extraction and package integrity passed")
+          PY
+      - name: Validate signed-updater archive extraction (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $manifest = Get-Content "dist\package\luma\luma-install.json" -Raw | ConvertFrom-Json
+          $archive = "dist\luma-$($manifest.version)-Windows-X64.zip"
+          @'
+          import sys, tempfile
+          from pathlib import Path
+          from luma.setup_manager import _extract_verified_windows_archive, _verify_package_tree
+          with tempfile.TemporaryDirectory() as temp:
+              package = _extract_verified_windows_archive(Path(sys.argv[1]), Path(temp) / "extract")
+              _verify_package_tree(package, sys.argv[2])
+          print("Windows updater archive extraction and package integrity passed")
+          '@ | python - $archive $manifest.version
       - uses: actions/upload-artifact@v4
         with:
           name: luma-${{ runner.os }}-${{ runner.arch }}
@@ -385,37 +552,42 @@ jobs:
           path: release-assets
           pattern: luma-*
           merge-multiple: true
-      - name: Verify package checksums and create release metadata
+      - name: Verify packages and sign release metadata
         shell: bash
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          LUMA_RELEASE_SIGNING_KEY: ${{ secrets.LUMA_RELEASE_SIGNING_KEY }}
+          LUMA_RELEASE_PUBLIC_KEY: ${{ vars.LUMA_RELEASE_PUBLIC_KEY }}
         run: |
+          set -euo pipefail
+          test -n "${LUMA_RELEASE_SIGNING_KEY:-}" || { echo "Missing LUMA_RELEASE_SIGNING_KEY repository secret." >&2; exit 1; }
+          test -n "${LUMA_RELEASE_PUBLIC_KEY:-}" || { echo "Missing LUMA_RELEASE_PUBLIC_KEY repository variable." >&2; exit 1; }
+          printf '%s' "$LUMA_RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/luma-release-private.pem"
+          chmod 600 "$RUNNER_TEMP/luma-release-private.pem"
+          trap 'rm -f "$RUNNER_TEMP/luma-release-private.pem" "$RUNNER_TEMP/luma-release-public.pem" "$RUNNER_TEMP/luma-release.sig"' EXIT
+          openssl pkey -in "$RUNNER_TEMP/luma-release-private.pem" -pubout -out "$RUNNER_TEMP/luma-release-public.pem"
+          DER_PUBLIC="$(openssl pkey -pubin -in "$RUNNER_TEMP/luma-release-public.pem" -outform DER | tail -c 32 | base64 -w0)"
+          test "$DER_PUBLIC" = "$LUMA_RELEASE_PUBLIC_KEY" || { echo "Signing private key does not match LUMA_RELEASE_PUBLIC_KEY." >&2; exit 1; }
           python - <<'PY'
-          import hashlib, json, os
+          import hashlib, json, os, re
           from pathlib import Path
           root = Path("release-assets")
-          import re
           tag = os.environ["RELEASE_TAG"]
           if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag):
               raise SystemExit(f"Refusing to publish a non-stable or invalid release tag: {tag}")
           version = tag[1:]
-          packages = sorted(
-              path for path in root.iterdir()
-              if path.name.endswith((".zip", ".tar.gz", ".exe"))
-          )
+          packages = sorted(path for path in root.iterdir() if path.name.endswith((".zip", ".tar.gz", ".exe")))
           if not packages:
               raise SystemExit("No LUMA package archives were downloaded.")
-          required_targets = {
+          required = {
               f"luma-{version}-Windows-X64-setup.exe",
+              f"luma-{version}-Windows-X64.zip",
               f"luma-{version}-macOS-ARM64.tar.gz",
               f"luma-{version}-Linux-X64.tar.gz",
           }
-          missing_targets = required_targets - {path.name for path in packages}
-          if missing_targets:
-              raise SystemExit(f"Refusing incomplete release; missing platform packages: {sorted(missing_targets)}")
-          mismatched = [path.name for path in packages if not path.name.startswith(f"luma-{version}-")]
-          if mismatched:
-              raise SystemExit(f"Release tag {tag} does not match packaged project version {version}: {mismatched}")
+          missing = required - {path.name for path in packages}
+          if missing:
+              raise SystemExit(f"Refusing incomplete release; missing packages: {sorted(missing)}")
           assets = []
           for package in packages:
               sidecar = Path(str(package) + ".sha256")
@@ -426,18 +598,13 @@ jobs:
               if actual != expected:
                   raise SystemExit(f"Checksum mismatch: {package.name}")
               assets.append({"name": package.name, "sha256": actual, "size": package.stat().st_size})
-          manifest = {
-              "schema": 1,
-              "product": "LUMA",
-              "tag": os.environ["RELEASE_TAG"],
-              "assets": assets,
-              "signature": None,
-          }
-          (root / "luma-release.json").write_text(
-              json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-              encoding="utf-8",
-          )
+          manifest = {"schema": 1, "product": "LUMA", "tag": tag, "assets": assets}
+          (root / "luma-release.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           PY
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/luma-release-private.pem" -rawin -in release-assets/luma-release.json -out "$RUNNER_TEMP/luma-release.sig"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/luma-release-public.pem" -rawin -in release-assets/luma-release.json -sigfile "$RUNNER_TEMP/luma-release.sig"
+          base64 -w0 "$RUNNER_TEMP/luma-release.sig" > release-assets/luma-release.json.sig
+          rm -f "$RUNNER_TEMP/luma-release-private.pem" "$RUNNER_TEMP/luma-release-public.pem" "$RUNNER_TEMP/luma-release.sig"
       - uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*

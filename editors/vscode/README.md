@@ -3,8 +3,8 @@
 ## Requirements
 
 - Visual Studio Code 1.85 or newer.
-- Python 3.10+ and the LUMA 0.6.0 CLI installed.
-- Node/npm for installing the extension's runtime dependency during local development.
+- The LUMA CLI installed. A portable LUMA package includes its own runtime; Python 3.10+ is needed only for a Python/source installation.
+- Node/npm for local extension development and packaging.
 
 ## Development install
 
@@ -17,6 +17,6 @@
 
 Install VSCE, run `vsce package` from this directory, then install the generated VSIX with **Extensions: Install from VSIX...**.
 
-Set `luma.executable` to an absolute path if the CLI is not on PATH. The extension provides Run File, Format Document, Check Project, Restart Language Server and Debug File commands.
+Set `luma.executable` to the full executable path if the CLI is not on PATH. Paths containing spaces are supported; the extension launches LUMA directly rather than building a shell command. The extension provides Run File, Format Document, Check Project, Restart Language Server and Debug File commands.
 
 The debugger command opens LUMA's interactive terminal debugger. VS Code's breakpoint gutter and DAP protocol are not supported yet.

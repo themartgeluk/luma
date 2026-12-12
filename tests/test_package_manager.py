@@ -3,6 +3,11 @@ import hashlib, io, json, os, tarfile, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 uses the project's tomli dependency.
+    import tomli as tomllib
+
 from luma.package_manager import (LPMError, MAX_ARCHIVE_BYTES, PackageManager, Registry, create_archive,
                                   parse_version, satisfies, read_toml, read_credentials, save_credential, dump_manifest, validate_manifest)
 from luma.cli import compile_source
@@ -64,7 +69,6 @@ class LPMTests(unittest.TestCase):
                   "plugin":{"api-version":"1","kind":"ide","entry-point":"plugin/main.luma","requires-luma":"*",
                             "permissions":["workspace.read"],"capabilities":["color-palette"]}}
         encoded=dump_manifest(manifest)
-        import tomllib
         decoded=tomllib.loads(encoded)
         self.assertEqual(decoded["plugin"],manifest["plugin"])
         self.assertEqual(validate_manifest(decoded,package=True),("editor_tools","1.0.0"))
