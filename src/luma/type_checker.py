@@ -388,6 +388,16 @@ class TypeChecker:
                 return "struct:"+name
             if name in self.functions:
                 param_types,return_type,params,generic_params=self.functions[name]
+                has_contract=bool(return_type or generic_params or any(param_types))
+                if not has_contract:
+                    # Preserve dynamic arity/name errors for legacy unannotated functions.
+                    seen={params[index][0] for index in range(min(len(positional),len(params)))}
+                    for key in node.named_args:
+                        argument_name=key[0]
+                        if argument_name in seen:
+                            self.fail(f"Parameter '{argument_name}' was supplied more than once",node)
+                        seen.add(argument_name)
+                    return "Any"
                 if len(positional)+len(named)>len(params):self.fail(f"Function '{name}' received too many arguments",node)
                 supplied={}
                 for i,value in enumerate(positional):supplied[params[i][0]]=value
