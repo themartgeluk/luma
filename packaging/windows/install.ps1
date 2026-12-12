@@ -209,12 +209,19 @@ if (Test-Path -LiteralPath $previousStatePath) {
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $parts = @($userPath -split ";" | Where-Object { $_ })
-$pathAdded = [bool]($previousState -and $previousState.pathAdded)
-$already = $parts | Where-Object {
-    [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
-}
+$already = @($parts | Where-Object {
+    try {
+        [IO.Path]::GetFullPath($_).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
+    }
+    catch {
+        $false
+    }
+})
+# Preserve ownership only while the exact entry we previously added still
+# exists. A stale ownership flag must not remove a later user-managed entry.
+$pathAdded = [bool]($previousState -and $previousState.pathAdded -and $already.Count -gt 0)
 
-if ($AddToPath -or (-not $already -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
+if ($AddToPath -or ($already.Count -eq 0 -and (Confirm-Action "Add LUMA to your per-user PATH?"))) {
     if (-not $already) {
         [Environment]::SetEnvironmentVariable("Path", (@($parts) + $InstallDir) -join ";", "User")
         $pathAdded = $true
