@@ -484,6 +484,146 @@ def _schedule_windows_activation(package_root: Path, install_root: Path, workspa
     )
 
 
+
+def update_command(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="luma update", description="Verify and install an official LUMA release.")
+    parser.add_argument("--check", action="store_true", help="verify the latest release without installing it")
+    parser.add_argument("--version", help="install a specific stable release tag, for example v1.3.0")
+    args = parser.parse_args(argv)
+    if args.version and not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.version):
+        parser.error("--version must be a stable version tag such as v1.3.0")
+
+    if not (getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None)):
+        print("Self-updating is available only in an official managed portable installation.", file=sys.stderr)
+        return 1
+    workspace: Path | None = None
+    keep_workspace = False
+    try:
+        root = installation_root()
+        install_manifest = _manifest(root)
+        if install_manifest is None:
+            raise ValueError("this installation is not managed by the official LUMA installer")
+        key_path = _inside(root, "share/luma/update-public-key.bin")
+        if not key_path.is_file():
+            raise ValueError("this build has no release verification key; refusing unsigned updates")
+        public_key = key_path.read_bytes()
+        if len(public_key) != 32:
+            raise ValueError("embedded release verification key is invalid")
+
+        release, error = _release_details(args.version)
+        if error or release is None:
+            raise ValueError(f"could not retrieve official release metadata: {error}")
+        tag = release["tag"]
+        if not isinstance(tag, str) or (args.version and tag != args.version):
+            raise ValueError("GitHub returned an unexpected release tag")
+        current, available = _version_tuple(__version__), _version_tuple(tag)
+        if current is None or available is None:
+            raise ValueError("installed or release version is not a stable semantic version")
+        if available <= current:
+            print(f"LUMA {__version__} is already up to date (latest: {tag}).")
+            return 0
+
+        assets = release["assets"]
+        manifest_asset, signature_asset = assets.get(RELEASE_MANIFEST_NAME), assets.get(RELEASE_SIGNATURE_NAME)
+        if not manifest_asset or not signature_asset:
+            raise ValueError("release is missing its signed update manifest or signature")
+        workspace = Path(tempfile.mkdtemp(prefix="luma-update-"))
+        manifest_path, signature_path = workspace / RELEASE_MANIFEST_NAME, workspace / RELEASE_SIGNATURE_NAME
+        _download_release_asset(manifest_asset["url"], manifest_path, 1024 * 1024)
+        _download_release_asset(signature_asset["url"], signature_path, 4096)
+        signed = _verify_release_manifest(
+            manifest_path.read_bytes(), signature_path.read_text(encoding="ascii"), public_key
+        )
+        if signed["tag"] != tag:
+            raise ValueError("signed manifest tag does not match the selected release")
+
+        if os.name != "nt":
+            raise ValueError("verified in-place installation is currently enabled on Windows only; macOS/Linux remain check-only")
+        package_name = f"luma-{tag[1:]}-Windows-X64.zip"
+        package_record = next((item for item in signed["assets"] if item["name"] == package_name), None)
+        package_api_asset = assets.get(package_name)
+        if not package_record or not package_api_asset:
+            raise ValueError(f"signed release does not contain the Windows update package {package_name}")
+        if package_api_asset.get("size") not in (None, package_record["size"]):
+            raise ValueError("GitHub asset size differs from the signed manifest")
+
+        archive = workspace / package_name
+        print(f"Downloading and verifying LUMA {tag}...")
+        _download_release_asset(package_api_asset["url"], archive)
+        if archive.stat().st_size != package_record["size"] or _digest(archive) != package_record["sha256"]:
+            raise ValueError("downloaded update package failed signed size or SHA-256 verification")
+        extraction = workspace / "extracted"
+        extraction.mkdir()
+        package_root = _extract_verified_windows_archive(archive, extraction)
+        _verify_package_tree(package_root, tag[1:])
+
+        env = dict(os.environ)
+        env["LUMA_NO_UPDATE_CHECK"] = "1"
+        health = subprocess.run(
+            [str(package_root / "luma.exe"), "setup", "--check"], cwd=package_root,
+            env=env, capture_output=True, text=True, timeout=45,
+        )
+        if health.returncode:
+            raise ValueError("downloaded package health check failed: " + (health.stderr or health.stdout)[-1200:])
+        if args.check:
+            print(f"Verified update available: LUMA {tag}. No installed files were changed.")
+            return 0
+
+        answer = input(f"Install LUMA {tag} now? The current installation will be backed up. [y/N] ").strip().lower()
+        if answer not in ("y", "yes"):
+            print("Update cancelled. No installed files were changed.")
+            return 0
+        _schedule_windows_activation(package_root, root, workspace)
+        keep_workspace = True
+        print(f"Verified LUMA {tag} is staged. Activation starts after this process exits.")
+        return 0
+    except (OSError, ValueError, zipfile.BadZipFile, urllib.error.URLError, subprocess.SubprocessError) as exc:
+        print(f"LUMA update failed safely: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if workspace is not None and not keep_workspace:
+            shutil.rmtree(workspace, ignore_errors=True)
+
+
+UPDATE_CHECK_INTERVAL = 24 * 60 * 60
+RELEASES_URL = f"https://github.com/{REPOSITORY}/releases/latest"
+
+
+def _update_state_path() -> Path:
+    return user_config_dir() / "update-check.json"
+
+
+def check_for_update_notice(now: float | None = None) -> str | None:
+    """Check at most daily in packaged installations; never downloads or installs."""
+    if not (getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None)):
+        return None
+    if os.environ.get("LUMA_NO_UPDATE_CHECK") == "1" or os.environ.get("CI"):
+        return None
+    current_time = time.time() if now is None else now
+    state_path = _update_state_path()
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        if current_time - float(state.get("last_checked", 0)) < UPDATE_CHECK_INTERVAL:
+            return None
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+    tag, _assets, error = latest_release(timeout=2)
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = state_path.with_name(state_path.name + f".{os.getpid()}.tmp")
+    try:
+        temporary.write_text(json.dumps({
+            "schema": 1, "last_checked": current_time, "latest_tag": tag, "error": bool(error),
+        }), encoding="utf-8")
+        os.replace(temporary, state_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    installed = _version_tuple(__version__)
+    available = _version_tuple(tag) if tag else None
+    if installed is not None and available is not None and available > installed:
+        return tag
+    return None
+
+
 def uninstall() -> int:
     root = installation_root()
     if not (getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None)):
