@@ -131,7 +131,7 @@ class TypeChecker:
         declarations={}
         for original in program.statements:
             node=original.statement if isinstance(original,A.Export) else original
-            if isinstance(node,(A.Function,A.Struct,A.Enum,A.TypeAlias,A.Interface,A.Let,A.Constant)):
+            if isinstance(node,(A.Function,A.Struct,A.Enum,A.Let,A.Constant)):
                 previous=declarations.get(node.name)
                 if previous is not None:
                     self.fail(f"'{node.name}' is declared more than once at top level",node)
