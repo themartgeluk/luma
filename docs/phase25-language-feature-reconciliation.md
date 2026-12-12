@@ -109,9 +109,26 @@ The first integration target is interpreter and CLI correctness. Native compilat
 - [x] Branch created from Phase 24.
 - [x] Phase 14/Phase 15–24 ancestry difference documented.
 - [x] Overlapping files and missing Phase 14-only modules identified.
-- [ ] AST/parser compatibility map completed.
-- [ ] Type-checker ported and adapted.
-- [ ] Advanced interpreter tests pass with existing full suite.
-- [ ] Native compiler rejects unsupported constructs with explicit diagnostics.
-- [ ] All supported OS/Python CI cells pass.
-- [ ] Installer packages rebuilt and lifecycle-tested from integrated head.
+- [x] Initial AST/parser compatibility map completed; the Phase 14 AST, lexer, tokens and parser are now on this branch.
+- [x] Phase 14 type-checker module ported and wired into CLI run/check/build and direct native compilation.
+- [x] Named arguments, structs, enums, struct methods, interfaces, match and structured exception handling are integrated in the interpreter.
+- [x] Native compiler has explicit fail-closed boundaries for structs, enums, match, try/catch/throw, named arguments and generic functions; type aliases and interfaces are erased as compile-time declarations.
+- [ ] Advanced Phase 14 regression suites pass with the existing full suite (CI pending).
+- [ ] All supported OS/Python CI cells pass on the final Phase 25 head.
+- [ ] Installer packages rebuilt and lifecycle-tested from the integrated head.
+
+## Current implementation snapshot
+
+The Phase 14 front end and static checker have been ported onto the Phase 24 branch without replacing the Phase 24 compiler/IR/native VM or plugin-aware interpreter initialization. The current interpreter now handles:
+
+- Typed declarations and function signatures as static contracts.
+- Named arguments for user functions and struct methods.
+- Type aliases and interfaces as compile-time declarations.
+- Struct and payload-free enum values, constructors, field access/mutation, methods and enum equality.
+- Explicit interface conformance validation.
+- Literal/enum/wildcard match cases and enum exhaustiveness checks.
+- try/catch/finally/throw, including catching LUMA runtime errors and running finalizers during normal completion or exception propagation.
+
+The static checker is conservative and does not add runtime type enforcement. Native compilation remains intentionally narrower: structs, enums, match and structured exception handling are rejected; named calls and generic functions are rejected; static type aliases and interface declarations are erased.
+
+The full Phase 14 test files tests/test_advanced_types.py and tests/test_advanced_data_types.py have been restored to the branch, plus Phase 25 native-boundary tests. Passing status is not claimed until GitHub Actions finishes.
