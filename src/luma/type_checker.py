@@ -329,10 +329,15 @@ class TypeChecker:
         if isinstance(node,A.Binary):
             left=self.expression(node.left);right=self.expression(node.right)
             if node.op in ("PLUS","MINUS","STAR","SLASH","PERCENT","POWER"):
-                if node.op=="PLUS" and left==right and (left in ("string","object","list") or left.startswith("list<")):return left
+                if node.op=="PLUS" and left==right and (left=="string" or left=="list" or left.startswith("list<")):
+                    return left
                 if left not in ("number","Any") or right not in ("number","Any"):
                     self.fail(f"Operator {node.op.lower()} requires compatible operands, got {left} and {right}",node)
                 return "number"
+            if node.op in ("LT","LE","GT","GE"):
+                if left!="Any" and right!="Any" and not (left==right and left in ("number","string")):
+                    self.fail(f"Comparison requires two numbers or two strings, got {left} and {right}",node)
+                return "boolean"
             if node.op in ("AND","OR"):return "boolean"
             return "boolean"
         if isinstance(node,A.Get):
