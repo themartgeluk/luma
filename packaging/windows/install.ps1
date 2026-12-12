@@ -276,19 +276,30 @@ if ($AssociateLumaFiles -or (Confirm-Action "Associate .luma files with LUMA?"))
         Write-Warning ".luma is already associated with '$existingProgId'. LUMA left that existing association unchanged."
     }
     else {
-        New-Item -Path "$classes\.luma" -Force | Out-Null
-        Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
         $iconPath = Join-Path $InstallDir "share\luma\icons\luma-file.ico"
         if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
             throw "The LUMA source-file icon is missing: $iconPath"
         }
+        New-Item -Path "$classes\.luma" -Force | Out-Null
+        Set-Item -Path "$classes\.luma" -Value "LUMA.SourceFile"
         New-Item -Path "$classes\LUMA.SourceFile\DefaultIcon" -Force | Out-Null
         Set-Item -Path "$classes\LUMA.SourceFile\DefaultIcon" -Value ('"' + $iconPath + '",0')
         New-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Force | Out-Null
         Set-Item -Path "$classes\LUMA.SourceFile\shell\open\command" -Value ('"' + (Join-Path $InstallDir "luma.exe") + '" "%1"')
         $associationOwned = $true
+
+        if (-not ("LumaShellAssociationBroadcast" -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LumaShellAssociationBroadcast {
+    [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+    public static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
+}
+"@
+        }
+        [LumaShellAssociationBroadcast]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
     }
-    if ($existingProgId -eq "LUMA.SourceFile") { $associationOwned = $true }
 }
 
 $stateDir = Join-Path $InstallDir "share\luma"
