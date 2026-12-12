@@ -17,6 +17,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tarfile
+import shlex
 import time
 import urllib.error
 import urllib.request
@@ -487,6 +489,59 @@ def _schedule_windows_activation(package_root: Path, install_root: Path, workspa
         close_fds=True, creationflags=flags,
     )
 
+
+
+
+def _extract_verified_macos_archive(archive: Path, destination: Path) -> Path:
+    with tarfile.open(archive, "r:gz") as bundle:
+        members = bundle.getmembers()
+        if not members or len(members) > 50000:
+            raise ValueError("update archive has an invalid number of entries")
+        if sum(member.size for member in members if member.isfile()) > MAX_UPDATE_PACKAGE_BYTES:
+            raise ValueError("update archive expands beyond the maximum permitted size")
+        seen = set()
+        for member in members:
+            relative = member.name.replace("\\", "/")
+            parts = PurePosixPath(relative).parts
+            if relative.startswith("/") or any(part in ("", ".", "..") for part in parts):
+                raise ValueError("update archive contains an unsafe path")
+            if relative in seen:
+                raise ValueError("update archive contains duplicate paths")
+            seen.add(relative)
+            if not (member.isfile() or member.isdir()):
+                raise ValueError("update archive contains a link or special file")
+            if not (relative == "luma" or relative.startswith("luma/")):
+                raise ValueError("update archive contains files outside the luma/ directory")
+        bundle.extractall(destination, filter="data")
+    package_root = destination / "luma"
+    if not package_root.is_dir():
+        raise ValueError("macOS update archive does not contain the expected luma/ directory")
+    return package_root
+
+
+def _schedule_macos_activation(package_root: Path, install_root: Path, workspace: Path) -> None:
+    installer = package_root / "install.sh"
+    if not installer.is_file():
+        raise ValueError("verified update package is missing install.sh")
+    bin_record = install_root / "share" / "luma" / "bin-directory.txt"
+    bin_directory = bin_record.read_text(encoding="utf-8").strip() if bin_record.is_file() else str(Path.home() / ".local" / "bin")
+    helper = workspace / "activate-update.sh"
+    helper.write_text(
+        "#!/bin/sh\nset -eu\n"
+        f"parent_pid={os.getpid()}\n"
+        "while kill -0 \"$parent_pid\" 2>/dev/null; do sleep 0.3; done\n"
+        f"export LUMA_INSTALL_DIR={shlex.quote(str(install_root))}\n"
+        f"export LUMA_BIN_DIR={shlex.quote(bin_directory)}\n"
+        f"sh {shlex.quote(str(installer))} --yes\n"
+        f"rm -rf -- {shlex.quote(str(workspace))}\n",
+        encoding="utf-8",
+    )
+    helper.chmod(0o700)
+    subprocess.Popen(
+        ["/bin/sh", str(helper)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        close_fds=True, start_new_session=True,
+    )
 
 
 def update_command(argv: list[str] | None = None) -> int:
