@@ -339,7 +339,7 @@ jobs:
               exit 0
           }
           catch {
-              Write-Error $_
+              Write-Host $_
               exit 1
           }
           '@ | Set-Content -LiteralPath $rollbackWrapper
