@@ -17,7 +17,7 @@ These are not MSI, PKG, DEB or RPM packages. See the [supported platform matrix]
 **Windows:** run the versioned `luma-<version>-Windows-X64-setup.exe` and follow the setup wizard. PATH and `.luma` file association are optional. Administrator privileges are not required. If you prefer the ZIP fallback, extract it, open PowerShell in the extracted directory, and run:
 
 ```powershell
-.\\install.ps1
+.\install.ps1
 ```
 
 See the [Windows installation guide](windows.md) for custom paths, optional integration, repair and uninstall instructions.
