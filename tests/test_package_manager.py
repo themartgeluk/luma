@@ -76,6 +76,13 @@ class LPMTests(unittest.TestCase):
         registry=Registry(self.registry_url)
         self.assertEqual(registry._local_root(),self.registry_path.resolve())
 
+    def test_local_registry_publish_and_search_use_native_path(self):
+        self.make_package()
+        registry=Registry(self.registry_url)
+        archive=self.registry_path / "packages" / "greeting" / "1.0.0.tar.gz"
+        self.assertTrue(archive.is_file())
+        self.assertEqual([item["name"] for item in registry.search("greeting")],["greeting"])
+
     def test_semver_ranges(self):
         self.assertTrue(satisfies("1.8.2","^1.2.0"))
         self.assertFalse(satisfies("2.0.0","^1.2.0"))
