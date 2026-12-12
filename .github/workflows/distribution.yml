@@ -293,6 +293,19 @@ jobs:
           [Environment]::SetEnvironmentVariable("Path", ($remainingPath -join ";"), "User")
           if (Test-Path "$classes\.luma") { throw "Uninstaller left the LUMA file association behind." }
           if ((Get-Content $unrelated -Raw).Trim() -ne "keep unrelated data") { throw "Uninstaller modified unrelated data." }
+          # A pre-existing association owned by another editor must survive
+          # both installation and uninstallation unchanged.
+          $externalInstall = "$env:RUNNER_TEMP\luma-association-preserve"
+          New-Item -Path "$classes\.luma" -Force | Out-Null
+          Set-Item -Path "$classes\.luma" -Value "External.Editor"
+          & "$package\install.ps1" -InstallDir $externalInstall -Yes -NoPrompt -AssociateLumaFiles
+          if ($LASTEXITCODE -ne 0) { throw "Install with an external file association failed." }
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "External.Editor") { throw "LUMA overwrote an external .luma association." }
+          & "$externalInstall\uninstall.ps1" -Confirmed
+          for ($attempt = 0; $attempt -lt 25 -and (Test-Path $externalInstall); $attempt++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $externalInstall) { throw "External-association test installation did not uninstall." }
+          if ((Get-Item "$classes\.luma").GetValue("") -ne "External.Editor") { throw "Uninstaller removed an external .luma association." }
+          Remove-Item -LiteralPath "$classes\.luma" -Recurse -Force
           $innoInstaller = Get-ChildItem "dist\luma-*-Windows-X64-setup.exe" | Select-Object -First 1
           if (-not $innoInstaller) { throw "The Windows EXE installer was not generated." }
           $innoInstall = Join-Path $env:LOCALAPPDATA "Programs\LUMA"
