@@ -4,7 +4,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    branches: [phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation, phase-26-windows-app-identity, phase-27-interactive-repl, phase-28-macos-pkg-installer]
+    branches: [phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation, phase-26-windows-app-identity, phase-27-interactive-repl, phase-28-macos-pkg-installer, phase-30-luma-desktop-app]
   workflow_dispatch:
 
 permissions:
@@ -94,7 +94,7 @@ jobs:
       - name: Install Python build tools and project
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller pillow
           python -m pip install -e .
       - name: Build portable LUMA distribution
         env:
@@ -574,6 +574,57 @@ jobs:
               _verify_package_tree(package, sys.argv[2])
           print("Windows updater archive extraction and package integrity passed")
           '@ | python - $archive $manifest.version
+      - name: Build standalone LUMA Studio macOS app, DMG and PKG
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          mkdir -p dist/studio-icon.iconset
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          source = Image.open("assets/icons/luma-app.ico").convert("RGBA")
+          for size in (16, 32, 64, 128, 256, 512):
+              image = source.resize((size, size), Image.Resampling.LANCZOS)
+              image.save(Path("dist/studio-icon.iconset") / f"icon_{size}x{size}.png")
+              if size <= 256:
+                  image.save(Path("dist/studio-icon.iconset") / f"icon_{size}x{size}@2x.png")
+          PY
+          iconutil -c icns dist/studio-icon.iconset -o dist/luma-studio.icns
+          python scripts/package_macos_app.py --runtime-dir dist/package/luma --output-dir dist/studio-build --icon dist/luma-studio.icns
+          APP="dist/studio-build/LUMA Studio.app"
+          test -d "$APP/Contents/Resources/luma-runtime"
+          test -x "$APP/Contents/Resources/luma-runtime/luma"
+          test -x "$APP/Contents/Resources/luma-runtime/lpm"
+          QT_QPA_PLATFORM=offscreen "$APP/Contents/MacOS/LUMA Studio" --smoke-test
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/luma-studio-$VERSION-macOS-ARM64.zip"
+          mkdir -p dist/studio-dmg-root
+          ditto "$APP" "dist/studio-dmg-root/LUMA Studio.app"
+          hdiutil create -volname "LUMA Studio" -srcfolder dist/studio-dmg-root -ov -format UDZO "dist/luma-studio-$VERSION-macOS-ARM64.dmg"
+          mkdir -p "dist/studio-pkg-root/Applications"
+          ditto "$APP" "dist/studio-pkg-root/Applications/LUMA Studio.app"
+          pkgbuild --root dist/studio-pkg-root --install-location / --identifier dev.luma.studio --version "$VERSION" --ownership recommended "dist/luma-studio-$VERSION-macOS-ARM64.pkg"
+          sudo installer -pkg "dist/luma-studio-$VERSION-macOS-ARM64.pkg" -target /
+          test -d "/Applications/LUMA Studio.app"
+          QT_QPA_PLATFORM=offscreen "/Applications/LUMA Studio.app/Contents/MacOS/LUMA Studio" --smoke-test
+          sudo rm -rf "/Applications/LUMA Studio.app"
+          for file in dist/luma-studio-$VERSION-macOS-ARM64.zip dist/luma-studio-$VERSION-macOS-ARM64.dmg dist/luma-studio-$VERSION-macOS-ARM64.pkg; do
+            shasum -a 256 "$file" | awk -v name="$(basename "$file")" '{print $1 "  " name}' > "$file.sha256"
+          done
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: luma-studio-macOS-ARM64
+          path: |
+            dist/luma-studio-*.zip
+            dist/luma-studio-*.zip.sha256
+            dist/luma-studio-*.dmg
+            dist/luma-studio-*.dmg.sha256
+            dist/luma-studio-*.pkg
+            dist/luma-studio-*.pkg.sha256
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: luma-${{ runner.os }}-${{ runner.arch }}
