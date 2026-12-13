@@ -1,0 +1,24 @@
+name: LUMA forum checks
+
+on:
+  push:
+    branches: [phase-32-community-forum]
+  pull_request:
+    branches: [phase-29-download-website]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Validate forum JavaScript
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Pages Functions API syntax
+        run: node --check 'functions/api/[[path]].js'
+      - name: Check forum frontend syntax
+        run: node --check website/forum.js
