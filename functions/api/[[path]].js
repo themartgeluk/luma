@@ -125,7 +125,7 @@ export async function onRequest({ request, env }) {
   if (parts[0] === "auth" && parts[1] === "resend-verification" && method === "POST") {
     const body = await parseBody(request);
     const email = safeText(body?.email,254).toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return fail("Enter a valid email address.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
     const user = await env.FORUM_DB.prepare("SELECT id,username,email,email_verified FROM users WHERE email=?").bind(email).first();
     if (user && !user.email_verified) {
       try { await issueVerification(user,request,env); }
