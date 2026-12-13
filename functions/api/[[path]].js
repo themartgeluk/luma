@@ -89,7 +89,7 @@ export async function onRequest({ request, env }) {
     const passwordHash = await derive(password,salt);
     const id = crypto.randomUUID();
     try {
-      await env.FORUM_DB.prepare("INSERT INTO users (id,username,email,password_hash,password_salt) VALUES (?,?,?,?,?)").bind(id,username,email,passwordHash,b64(salt)).run();
+      await env.FORUM_DB.prepare("INSERT INTO users (id,username,email,password_hash,password_salt,email_verified) VALUES (?,?,?,?,?,0)").bind(id,username,email,passwordHash,b64(salt)).run();
     } catch { return fail("That username or email is already registered.",409); }
     const user = await env.FORUM_DB.prepare("SELECT id,username,email,created_at,bio FROM users WHERE id=?").bind(id).first();
     try {
@@ -104,7 +104,7 @@ export async function onRequest({ request, env }) {
     if (!body) return fail("Invalid request body.");
     const identifier = safeText(body.identifier,254);
     const password = typeof body.password === "string" ? body.password : "";
-    const user = await env.FORUM_DB.prepare("SELECT id,username,email,password_hash,password_salt,created_at,bio FROM users WHERE lower(username)=lower(?) OR email=?").bind(identifier,identifier.toLowerCase()).first();
+    const user = await env.FORUM_DB.prepare("SELECT id,username,email,password_hash,password_salt,email_verified,created_at,bio FROM users WHERE lower(username)=lower(?) OR email=?").bind(identifier,identifier.toLowerCase()).first();
     if (!user || password.length > 128 || await derive(password,fromB64(user.password_salt)) !== user.password_hash) return fail("Incorrect username/email or password.",401);
     if (!user.email_verified) return fail("Please confirm your email address before signing in. Use the resend confirmation option if needed.",403);
     const token = await createSession(user,env);
