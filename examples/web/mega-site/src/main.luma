@@ -1,0 +1,447 @@
+let brand = "LUMA"
+
+function link(label, href, class_name = "nav-link")
+    return element("a", {class: class_name, href: href}, [label])
+end
+
+function button(label, href)
+    return element("a", {class: "button button-primary", href: href}, [label])
+end
+
+function nav(active)
+    return element("header", {class: "site-header"}, [
+        element("div", {class: "nav-wrap"}, [
+            link("◈ LUMA", "/", "brand"),
+            element("nav", {class: "nav-links"}, [
+                link("Language", "/language", "nav-link"),
+                link("Platform", "/platform", "nav-link"),
+                link("Docs", "/docs", "nav-link"),
+                link("About", "/about", "nav-link")
+            ]),
+            button("Get started ↗", "/start")
+        ])
+    ])
+end
+
+function footer()
+    return element("footer", {class: "footer"}, [
+        element("div", {class: "footer-top"}, [
+            element("div", {}, [
+                element("a", {class: "brand footer-brand", href: "/"}, ["◈ LUMA"]),
+                element("p", {class: "muted footer-copy"}, ["A language for ideas that deserve to become real."])
+            ]),
+            element("div", {class: "footer-links"}, [
+                link("Language", "/language"),
+                link("Platform", "/platform"),
+                link("Documentation", "/docs"),
+                link("Get started", "/start")
+            ])
+        ]),
+        element("div", {class: "footer-bottom"}, [
+            element("span", {}, ["© 2026 LUMA Project"]),
+            element("span", {}, ["Built with LUMA Web · Open source spirit"])
+        ])
+    ])
+end
+
+function shell(title, active, content)
+    return page("{title} — LUMA", element("div", {class: "app-shell"}, [
+        nav(active),
+        content,
+        footer()
+    ]))
+end
+
+function eyebrow(text_value)
+    return element("div", {class: "eyebrow"}, [
+        element("span", {class: "eyebrow-dot"}, [""]),
+        text_value
+    ])
+end
+
+function feature(icon, title, description, href)
+    return element("article", {class: "feature-card"}, [
+        element("div", {class: "feature-icon"}, [icon]),
+        element("h3", {}, [title]),
+        element("p", {class: "muted"}, [description]),
+        link("Explore feature →", href, "text-link")
+    ])
+end
+
+function stat(value, label)
+    return element("div", {class: "stat"}, [
+        element("strong", {}, [value]),
+        element("span", {class: "muted"}, [label])
+    ])
+end
+
+function home(request)
+    return shell("Code should read like thought", "home",
+        element("main", {}, [
+            element("section", {class: "hero"}, [
+                element("div", {class: "hero-glow"}, [""]),
+                element("div", {class: "hero-content"}, [
+                    eyebrow("INTRODUCING LUMA 1.3"),
+                    element("h1", {}, [
+                        "Code should read",
+                        element("span", {class: "gradient-text"}, [" like thought."])
+                    ]),
+                    element("p", {class: "hero-lead"}, [
+                        "Meet an expressive programming language built for clear ideas, practical tools and ambitious projects. One language. A growing platform."
+                    ]),
+                    element("div", {class: "hero-actions"}, [
+                        button("Start building ↗", "/start"),
+                        link("Explore the language ↓", "/language", "button button-quiet")
+                    ]),
+                    element("div", {class: "hero-note"}, [
+                        element("span", {class: "status-pulse"}, [""]),
+                        "Open source · Python-powered runtime · Made to be readable"
+                    ])
+                ]),
+                element("div", {class: "code-window"}, [
+                    element("div", {class: "window-bar"}, [
+                        element("div", {class: "window-dots"}, [
+                            element("i", {}, [""]), element("i", {}, [""]), element("i", {}, [""])
+                        ]),
+                        element("span", {}, ["hello.luma"]),
+                        element("span", {class: "window-label"}, ["LUMA"])
+                    ]),
+                    element("pre", {class: "code-sample"}, [
+                        element("span", {class: "code-muted"}, ["01  "]),
+                        element("span", {class: "code-purple"}, ["function"]),
+                        " greet(person)\n",
+                        element("span", {class: "code-muted"}, ["02  "]),
+                        "    ",
+                        element("span", {class: "code-purple"}, ["return"]),
+                        " \"Hello, {person}!\"\n",
+                        element("span", {class: "code-muted"}, ["03  "]),
+                        "end\n\n",
+                        element("span", {class: "code-muted"}, ["04  "]),
+                        element("span", {class: "code-purple"}, ["let"]),
+                        " name = \"world\"\n",
+                        element("span", {class: "code-muted"}, ["05  "]),
+                        "say greet(name)"
+                    ])
+                ])
+            ]),
+            element("section", {class: "stats-strip"}, [
+                stat("Readable", "English-like syntax"),
+                stat("Modular", "One growing ecosystem"),
+                stat("Open", "Built in the open"),
+                stat("Practical", "From scripts to websites")
+            ]),
+            element("section", {class: "section section-spacious"}, [
+                element("div", {class: "section-heading"}, [
+                    eyebrow("ONE LANGUAGE. MANY POSSIBILITIES."),
+                    element("h2", {}, ["A platform that grows", element("span", {class: "gradient-text"}, [" with you."])]),
+                    element("p", {class: "muted"}, ["Start with a tiny script. Keep going until you're building complete applications."])
+                ]),
+                element("div", {class: "feature-grid"}, [
+                    feature("⌘", "LUMA Language", "Clear syntax, useful diagnostics, functions, modules and a steadily expanding standard library.", "/language"),
+                    feature("▦", "LUMA UI", "Build native desktop interfaces with declarative components and reactive state.", "/platform"),
+                    feature("◉", "LUMA Web", "Create server-rendered websites, routes, APIs, styles and data-backed experiences.", "/platform"),
+                    feature("✳", "LUMA AI", "Connect AI providers, work with embeddings and explore practical machine learning.", "/platform"),
+                    feature("△", "LUMA Engine", "Build 2D experiences with scenes, objects, input and a simple rendering loop.", "/platform"),
+                    feature("⌁", "LUMA Studio", "Write, run, inspect and debug projects inside the native development environment.", "/platform")
+                ])
+            ]),
+            element("section", {class: "split-section"}, [
+                element("div", {class: "split-copy"}, [
+                    eyebrow("MADE TO BE UNDERSTOOD"),
+                    element("h2", {}, ["Less syntax noise.", element("br", {}, []), element("span", {class: "gradient-text"}, ["More room to think."])]),
+                    element("p", {class: "muted"}, ["LUMA favors explicit statements, predictable scopes and code that communicates intent. The goal isn't to hide complexity. It's to make the important parts easier to see."]),
+                    link("Read the language overview →", "/language", "text-link")
+                ]),
+                element("div", {class: "principle-card"}, [
+                    element("div", {class: "principle-number"}, ["01 / PRINCIPLE"]),
+                    element("h3", {}, ["Clarity is a feature."]),
+                    element("p", {class: "muted"}, ["Readable blocks. Consistent rules. Helpful errors. A foundation you can learn, inspect and extend."]),
+                    element("div", {class: "principle-line"}, ["LET IDEAS BECOME SOFTWARE"])
+                ])
+            ]),
+            element("section", {class: "cta-band"}, [
+                eyebrow("YOUR NEXT PROJECT STARTS HERE"),
+                element("h2", {}, ["Make something", element("span", {class: "gradient-text"}, [" remarkable."])]),
+                element("p", {class: "muted"}, ["Install LUMA, explore the examples and build your first project."]),
+                button("Get started with LUMA ↗", "/start")
+            ])
+        ])
+    )
+end
+
+function language_page(request)
+    return shell("The LUMA language", "language",
+        element("main", {class: "page-main"}, [
+            element("section", {class: "page-hero"}, [
+                eyebrow("THE LANGUAGE"),
+                element("h1", {}, ["A clearer way to", element("span", {class: "gradient-text"}, [" express ideas."])]),
+                element("p", {class: "hero-lead"}, ["LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler."])
+            ]),
+            element("section", {class: "section"}, [
+                element("div", {class: "two-column"}, [
+                    element("div", {}, [
+                        element("h2", {}, ["A small taste of LUMA"]),
+                        element("p", {class: "muted"}, ["Functions, values, conditions and loops use a consistent, approachable structure."])
+                    ]),
+                    element("pre", {class: "code-block"}, [
+                        "function welcome(name)\n",
+                        "    if name == \"LUMA\"\n",
+                        "        return \"Welcome home.\"\n",
+                        "    otherwise\n",
+                        "        return \"Hello, {name}!\"\n",
+                        "    end\n",
+                        "end\n\n",
+                        "say welcome(\"LUMA\")"
+                    ])
+                ]),
+                element("div", {class: "feature-grid compact-grid"}, [
+                    feature("01", "Readable blocks", "Functions and control flow have explicit endings and clear structure.", "/docs"),
+                    feature("02", "Useful values", "Numbers, strings, booleans, lists, objects and nil.", "/docs"),
+                    feature("03", "Real tooling", "Formatter, linter, debugger and language-server support.", "/platform")
+                ])
+            ]),
+            element("section", {class: "cta-band"}, [
+                element("h2", {}, ["Ready to write your first program?"]),
+                button("Open the quick start ↗", "/start")
+            ])
+        ])
+    )
+end
+
+function platform_page(request)
+    return shell("The LUMA platform", "platform",
+        element("main", {class: "page-main"}, [
+            element("section", {class: "page-hero"}, [
+                eyebrow("THE ECOSYSTEM"),
+                element("h1", {}, ["More than a", element("span", {class: "gradient-text"}, [" language."])]),
+                element("p", {class: "hero-lead"}, ["A collection of tools and runtimes that let one readable language reach across different kinds of projects."])
+            ]),
+            element("section", {class: "section"}, [
+                element("div", {class: "feature-grid"}, [
+                    feature("▦", "LUMA UI", "Declarative desktop components, layouts, controls, reactive state and app packaging workflows.", "/docs"),
+                    feature("◉", "LUMA Web", "Server-rendered pages, reusable components, routes, JSON APIs, CSS helpers and SQLite.", "/docs"),
+                    feature("✳", "LUMA AI", "Provider-compatible chat, embeddings, structured output, data tools and educational ML.", "/docs"),
+                    feature("△", "LUMA Engine", "A 2D scene model, objects, keyboard and mouse input, camera offsets and rendering.", "/docs"),
+                    feature("⌁", "LUMA Studio", "A native IDE with project explorer, editor tabs, terminal and run/check/debug tools.", "/docs"),
+                    feature("⬡", "LPM", "Project manifests, dependency resolution, lockfiles and local package storage.", "/docs")
+                ])
+            ]),
+            element("section", {class: "notice-card"}, [
+                element("strong", {}, ["Experimental by design"]),
+                element("p", {class: "muted"}, ["LUMA is evolving. Each platform area has its own supported feature set and compatibility boundaries. Check the documentation before relying on a feature in production."])
+            ])
+        ])
+    )
+end
+
+function docs_page(request)
+    return shell("LUMA documentation", "docs",
+        element("main", {class: "page-main"}, [
+            element("section", {class: "page-hero"}, [
+                eyebrow("LEARN LUMA"),
+                element("h1", {}, ["Find your", element("span", {class: "gradient-text"}, [" starting point."])]),
+                element("p", {class: "hero-lead"}, ["Explore the language, tools and platform guides. Start small and follow your curiosity."])
+            ]),
+            element("section", {class: "section"}, [
+                element("div", {class: "docs-grid"}, [
+                    element("a", {class: "doc-card", href: "https://github.com/themartgeluk/luma/blob/main/docs/syntax.md"}, [
+                        element("span", {class: "doc-kicker"}, ["01 · LANGUAGE"]),
+                        element("h3", {}, ["Syntax & fundamentals"]),
+                        element("p", {class: "muted"}, ["Learn values, expressions, functions and control flow."]),
+                        element("span", {class: "text-link"}, ["Read guide ↗"])
+                    ]),
+                    element("a", {class: "doc-card", href: "https://github.com/themartgeluk/luma/tree/main/docs/web"}, [
+                        element("span", {class: "doc-kicker"}, ["02 · WEB"]),
+                        element("h3", {}, ["Build for the web"]),
+                        element("p", {class: "muted"}, ["Routes, pages, components, styling and deployment."]),
+                        element("span", {class: "text-link"}, ["Read guide ↗"])
+                    ]),
+                    element("a", {class: "doc-card", href: "https://github.com/themartgeluk/luma/tree/main/docs/ui"}, [
+                        element("span", {class: "doc-kicker"}, ["03 · DESKTOP"]),
+                        element("h3", {}, ["Create desktop apps"]),
+                        element("p", {class: "muted"}, ["Explore UI components, layouts and reactive state."]),
+                        element("span", {class: "text-link"}, ["Read guide ↗"])
+                    ]),
+                    element("a", {class: "doc-card", href: "https://github.com/themartgeluk/luma/tree/main/docs/ai"}, [
+                        element("span", {class: "doc-kicker"}, ["04 · AI"]),
+                        element("h3", {}, ["Explore LUMA AI"]),
+                        element("p", {class: "muted"}, ["Providers, embeddings, data science and vector storage."]),
+                        element("span", {class: "text-link"}, ["Read guide ↗"])
+                    ]),
+                    element("a", {class: "doc-card", href: "https://github.com/themartgeluk/luma/tree/main/docs/game"}, [
+                        element("span", {class: "doc-kicker"}, ["05 · ENGINE"]),
+                        element("h3", {}, ["Build 2D projects"]),
+                        element("p", {class: "muted"}, ["Scenes, objects, input and rendering basics."]),
+                        element("span", {class: "text-link"}, ["Read guide ↗"])
+                    ]),
+                    element("a", {class: "doc-card", href: "https://github.com/themartgeluk/luma"}, [
+                        element("span", {class: "doc-kicker"}, ["06 · SOURCE"]),
+                        element("h3", {}, ["Explore the repository"]),
+                        element("p", {class: "muted"}, ["Browse the source, examples, issues and releases."]),
+                        element("span", {class: "text-link"}, ["Open GitHub ↗"])
+                    ])
+                ])
+            ])
+        ])
+    )
+end
+
+function start_page(request)
+    return shell("Get started with LUMA", "start",
+        element("main", {class: "page-main"}, [
+            element("section", {class: "page-hero"}, [
+                eyebrow("GET STARTED"),
+                element("h1", {}, ["Your first LUMA project", element("span", {class: "gradient-text"}, [" starts now."])]),
+                element("p", {class: "hero-lead"}, ["Install the runtime, create a project and run your first program."])
+            ]),
+            element("section", {class: "section"}, [
+                element("div", {class: "steps"}, [
+                    element("article", {class: "step-card"}, [
+                        element("span", {class: "step-number"}, ["01"]),
+                        element("h3", {}, ["Install Python"]),
+                        element("p", {class: "muted"}, ["LUMA currently requires Python 3.10 or newer."])
+                    ]),
+                    element("article", {class: "step-card"}, [
+                        element("span", {class: "step-number"}, ["02"]),
+                        element("h3", {}, ["Install LUMA"]),
+                        element("pre", {class: "code-block"}, ["pip install -e ."]),
+                        element("p", {class: "muted"}, ["From a cloned LUMA source checkout."])
+                    ]),
+                    element("article", {class: "step-card"}, [
+                        element("span", {class: "step-number"}, ["03"]),
+                        element("h3", {}, ["Run an example"]),
+                        element("pre", {class: "code-block"}, ["luma examples/core.luma"]),
+                        element("p", {class: "muted"}, ["Try the included examples and explore the docs."])
+                    ])
+                ]),
+                element("div", {class: "cta-band"}, [
+                    element("h2", {}, ["Everything starts with one line."]),
+                    button("View LUMA on GitHub ↗", "https://github.com/themartgeluk/luma")
+                ])
+            ])
+        ])
+    )
+end
+
+function about_page(request)
+    return shell("About LUMA", "about",
+        element("main", {class: "page-main"}, [
+            element("section", {class: "page-hero"}, [
+                eyebrow("ABOUT THE PROJECT"),
+                element("h1", {}, ["Built around one idea:", element("span", {class: "gradient-text"}, [" clarity."])]),
+                element("p", {class: "hero-lead"}, ["LUMA is an experimental open-source programming language and platform. It is built in public, shaped by real experiments and improved one release at a time."])
+            ]),
+            element("section", {class: "section split-section"}, [
+                element("div", {class: "split-copy"}, [
+                    element("h2", {}, ["A project that keeps learning."]),
+                    element("p", {class: "muted"}, ["The language, interpreter, developer tools and application frameworks are developed together. That means the ecosystem can grow while keeping the same readable foundation."]),
+                    link("Explore the source code →", "https://github.com/themartgeluk/luma", "text-link")
+                ]),
+                element("div", {class: "principle-card"}, [
+                    element("div", {class: "principle-number"}, ["THE LUMA IDEA"]),
+                    element("h3", {}, ["Code should read like thought."]),
+                    element("p", {class: "muted"}, ["Make intent visible. Make tools approachable. Keep building."])
+                ])
+            ])
+        ])
+    )
+end
+
+function not_found(request)
+    return page("Page not found — LUMA", element("main", {class: "not-found"}, [
+        eyebrow("404 · NOT FOUND"),
+        element("h1", {}, ["This page wandered", element("span", {class: "gradient-text"}, [" off-script."])]),
+        element("p", {class: "muted"}, ["The page may have moved, or the address may be incorrect."]),
+        button("Back to home", "/")
+    ]))
+end
+
+route("/", home)
+route("/language", language_page)
+route("/platform", platform_page)
+route("/docs", docs_page)
+route("/start", start_page)
+route("/about", about_page)
+
+style(":root", {fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", colorScheme: "dark", background: "#080a12", color: "#f5f5fb"})
+css("""
+:root{--bg:#080a12;--panel:#101421;--line:rgba(255,255,255,.09);--muted:#9ba2b8;--purple:#9b83ff;--cyan:#68d9f5;--white:#f5f5fb}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(ellipse at 75% 4%,rgba(105,76,220,.19),transparent 34%),radial-gradient(ellipse at 8% 48%,rgba(44,134,176,.10),transparent 30%),var(--bg);color:var(--white)}
+a{color:inherit;text-decoration:none}
+.site-header{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:rgba(8,10,18,.82);backdrop-filter:blur(18px)}
+.nav-wrap{max-width:1180px;margin:auto;padding:17px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{font-size:21px;font-weight:850;letter-spacing:-.8px}
+.brand:first-letter{color:var(--purple)}
+.nav-links{display:flex;gap:28px;align-items:center}
+.nav-link{font-size:13px;color:#b6bbcb;transition:color .2s}
+.nav-link:hover,.text-link:hover{color:#fff}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 19px;border-radius:10px;font-size:13px;font-weight:750;transition:transform .2s,box-shadow .2s,border-color .2s}
+.button:hover{transform:translateY(-2px)}
+.button-primary{background:linear-gradient(115deg,#9275ff,#5a9df7);color:white;box-shadow:0 8px 30px rgba(111,92,230,.22)}
+.button-quiet{border:1px solid var(--line);color:#e0e1ec;background:rgba(255,255,255,.025)}
+.hero{max-width:1180px;margin:auto;min-height:660px;padding:104px 28px 90px;display:grid;grid-template-columns:1.04fr .96fr;align-items:center;gap:55px;position:relative}
+.hero-glow{position:absolute;width:420px;height:420px;border-radius:50%;background:#7454e9;filter:blur(150px);opacity:.17;left:8%;top:12%;pointer-events:none}
+.hero-content{position:relative;z-index:1}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;color:#b7a5ff;font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.eyebrow-dot,.status-pulse{width:7px;height:7px;border-radius:50%;background:#8c78ff;box-shadow:0 0 15px #8c78ff;display:inline-block}
+h1{font-size:clamp(48px,6.2vw,82px);letter-spacing:-5px;line-height:1.01;margin:23px 0 22px;font-weight:850}
+.gradient-text{background:linear-gradient(100deg,#a18aff 8%,#74d7ed 92%);background-clip:text;-webkit-background-clip:text;color:transparent}
+.hero-lead{font-size:17px;line-height:1.8;color:#aab0c2;max-width:620px}
+.hero-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-top:31px}
+.hero-note{margin-top:27px;color:#777f96;font-size:11px;display:flex;align-items:center;gap:9px}
+.status-pulse{background:#62d8a1;box-shadow:0 0 12px #62d8a1}
+.code-window{position:relative;z-index:1;border:1px solid rgba(177,161,255,.22);border-radius:17px;background:linear-gradient(145deg,rgba(24,28,47,.96),rgba(12,15,27,.96));box-shadow:0 30px 90px rgba(0,0,0,.4),0 0 70px rgba(125,94,255,.10);overflow:hidden;transform:rotate(1deg)}
+.window-bar{height:48px;display:flex;align-items:center;gap:15px;padding:0 17px;border-bottom:1px solid var(--line);color:#8991a8;font-size:11px}
+.window-dots{display:flex;gap:6px}.window-dots i{width:8px;height:8px;border-radius:50%;background:#f27d85}.window-dots i:nth-child(2){background:#e8c16c}.window-dots i:nth-child(3){background:#6acb9b}
+.window-label{margin-left:auto;color:#776ba9;font-weight:800;letter-spacing:1px}
+.code-sample,.code-block{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;line-height:2;color:#dce1f4;font-size:13px}
+.code-sample{padding:25px 24px 32px;min-height:245px}
+.code-muted{color:#555f7b}.code-purple{color:#b6a1ff}
+.stats-strip{max-width:1124px;margin:0 auto;padding:24px 28px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.stat{display:flex;flex-direction:column;gap:6px}.stat strong{font-size:19px;letter-spacing:-.5px}.muted{color:var(--muted);line-height:1.75}
+.stat .muted{font-size:11px}
+.section{max-width:1180px;margin:auto;padding:100px 28px}
+.section-spacious{padding-top:120px;padding-bottom:120px}
+.section-heading{text-align:center;max-width:700px;margin:0 auto 48px}
+.section-heading h2,.split-copy h2,.cta-band h2{font-size:clamp(32px,4vw,48px);letter-spacing:-2px;line-height:1.12;margin:18px 0}
+.section-heading p{max-width:570px;margin:0 auto}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.feature-card,.doc-card,.step-card{border:1px solid var(--line);background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.018));border-radius:15px;padding:26px;transition:transform .2s,border-color .2s,background .2s}
+.feature-card:hover,.doc-card:hover,.step-card:hover{transform:translateY(-4px);border-color:rgba(155,131,255,.48);background:rgba(117,91,224,.07)}
+.feature-icon{width:39px;height:39px;border:1px solid rgba(155,131,255,.25);background:rgba(155,131,255,.10);color:#b7a5ff;border-radius:11px;display:grid;place-items:center;font-size:17px;margin-bottom:21px}
+.feature-card h3,.doc-card h3,.step-card h3{font-size:17px;margin:0 0 9px}
+.feature-card p{font-size:12px;min-height:65px}
+.text-link{display:inline-block;color:#b6a5ff;font-size:12px;font-weight:750;margin-top:12px}
+.split-section{max-width:1124px;margin:0 auto;padding:75px 28px 105px;display:grid;grid-template-columns:1fr 1fr;gap:75px;align-items:center}
+.split-copy h2{margin-top:20px}.split-copy p{max-width:500px;margin-bottom:22px}
+.principle-card{min-height:270px;padding:36px;border-radius:17px;border:1px solid rgba(143,123,255,.23);background:radial-gradient(ellipse at 90% 0%,rgba(126,91,230,.20),transparent 50%),#111525;display:flex;flex-direction:column;justify-content:center}
+.principle-number,.doc-kicker{font-size:10px;letter-spacing:1.8px;color:#a999ff;font-weight:800}
+.principle-card h3{font-size:29px;letter-spacing:-1px;margin:22px 0 8px}.principle-card p{max-width:390px}
+.principle-line{margin-top:30px;padding-top:17px;border-top:1px solid var(--line);font-size:9px;letter-spacing:2px;color:#69728a}
+.cta-band{max-width:1124px;margin:35px auto 100px;padding:66px 28px;text-align:center;border:1px solid rgba(143,123,255,.22);border-radius:20px;background:radial-gradient(ellipse at 50% 0%,rgba(126,91,230,.19),transparent 65%),#101421}
+.cta-band p{margin:0 auto 24px;max-width:520px}
+.page-main{min-height:70vh}.page-hero{max-width:1124px;margin:auto;padding:100px 28px 50px}
+.page-hero h1{max-width:850px}.page-hero .hero-lead{max-width:760px}
+.two-column{display:grid;grid-template-columns:.8fr 1.2fr;gap:45px;align-items:center;margin-bottom:55px}
+.two-column h2{font-size:31px;letter-spacing:-1px}
+.code-block{background:#0d1120;border:1px solid var(--line);border-radius:13px;padding:22px;overflow:auto}
+.compact-grid{grid-template-columns:repeat(3,1fr)}
+.docs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.doc-card{display:flex;flex-direction:column;min-height:210px}
+.doc-card h3{margin-top:18px}.doc-card p{font-size:12px;flex:1}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.step-card{min-height:220px}.step-number{color:#9e8aff;font-size:12px;font-weight:800;letter-spacing:2px}.step-card h3{margin-top:24px}
+.step-card .code-block{font-size:11px;padding:12px}
+.notice-card{max-width:1124px;margin:10px auto 100px;padding:25px 28px;border:1px solid rgba(105,217,245,.18);background:rgba(105,217,245,.045);border-radius:13px}
+.notice-card strong{color:#9be6f5}.notice-card p{margin-bottom:0;font-size:13px}
+.not-found{max-width:900px;margin:140px auto;padding:30px;text-align:center}.not-found h1{font-size:55px}
+.footer{border-top:1px solid var(--line);padding:48px 28px 22px;background:rgba(4,6,12,.5)}
+.footer-top,.footer-bottom{max-width:1124px;margin:auto;display:flex;justify-content:space-between;gap:25px}
+.footer-copy{font-size:12px;max-width:260px}.footer-brand{display:inline-block}
+.footer-links{display:flex;gap:22px;flex-wrap:wrap}.footer-links a{font-size:11px;color:#9ba2b8}
+.footer-bottom{border-top:1px solid var(--line);margin-top:35px;padding-top:18px;color:#687087;font-size:10px}
+@media(max-width:850px){.hero{grid-template-columns:1fr;gap:38px;padding-top:75px}.code-window{max-width:650px;width:100%;margin:auto}.feature-grid,.docs-grid{grid-template-columns:repeat(2,1fr)}.split-section{gap:35px}.nav-links{gap:14px}}
+@media(max-width:620px){.nav-wrap{padding:14px 18px;flex-wrap:wrap}.nav-links{order:3;width:100%;justify-content:space-between;border-top:1px solid var(--line);padding-top:13px}.nav-wrap>.button{padding:10px 12px;font-size:11px}.hero{padding:65px 20px 55px;min-height:auto}h1{font-size:51px;letter-spacing:-3px}.hero-lead{font-size:15px}.stats-strip{grid-template-columns:repeat(2,1fr);padding:24px 20px}.section,.page-hero{padding:70px 20px}.feature-grid,.docs-grid,.steps,.compact-grid{grid-template-columns:1fr}.split-section,.two-column{grid-template-columns:1fr;padding:55px 20px;gap:25px}.cta-band{margin:20px 20px 70px;padding:45px 20px}.footer-top,.footer-bottom{flex-direction:column}.footer-links{gap:14px}.footer-bottom{gap:8px}.not-found{margin:90px auto}}
+""")
