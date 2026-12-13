@@ -268,6 +268,8 @@ export async function onRequest({ request, env }) {
     return await handleRequest({ request, env });
   } catch (error) {
     console.error("LUMA Forum API request failed:", error);
-    return fail("The forum service encountered an internal error. Please try again later. (HTTP 500)", 500);
+    const detail = error instanceof Error ? error.message : String(error);
+    const safeDetail = detail.replace(/[\\r\\n\\t]+/g, " ").slice(0, 240);
+    return fail("Internal forum error: " + (safeDetail || "Unknown runtime error") + " (HTTP 500)", 500);
   }
 }
