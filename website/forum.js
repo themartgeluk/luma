@@ -4,9 +4,19 @@
   const state = { user:null,categories:[],category:"",sort:"latest",query:"",authMode:"login",pendingVerificationEmail:"",resetToken:"" };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const api = async (path, options={}) => {
-    const response = await fetch("/api/"+path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"});
-    const data = await response.json().catch(()=>({error:"Unexpected server response."}));
-    if(!response.ok) throw new Error(data.error || "Something went wrong.");
+    let response;
+    try {
+      response = await fetch("/api/"+path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"});
+    } catch (error) {
+      throw new Error("Could not reach the forum server. Check your connection and try again.");
+    }
+    const raw = await response.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : {}; } catch {}
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("The forum server returned an invalid response (HTTP "+response.status+"). Please try again later.");
+    }
+    if(!response.ok) throw new Error(data.error || "The server returned HTTP "+response.status+".");
     return data;
   };
   const date = value => { const d=new Date(value+"Z"); return Number.isNaN(d.getTime())?"":d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}); };
