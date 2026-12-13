@@ -1,0 +1,7 @@
+name = "luma-mega-site"
+version = "1.0.0"
+description = "A multi-page showcase website built with native LUMA Web."
+entry = "src/main.luma"
+
+[web]
+port = 3000
