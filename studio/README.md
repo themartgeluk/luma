@@ -11,7 +11,7 @@ python -m pip install -e ".[studio]"
 luma studio
 ```
 
-The optional extra installs PySide6. The IDE does not bundle the LUMA runtime or Python; developers install LUMA separately. The GUI entry point `luma-studio` is installed with the extra.
+The optional extra installs PySide6. The source/development entry point `luma-studio` is installed with the extra. The macOS standalone build bundles the GUI runtime and portable LUMA engine; users do not need to install Python or the LUMA CLI separately.
 
 ## Development
 
@@ -66,11 +66,11 @@ Settings include LUMA executable, theme, editor font size, recent projects and p
 
 ## Supported platforms
 
-PySide6 provides Windows, macOS and Linux Qt support, but this repository's CI only validates the headless/offscreen startup and LUMA integrations on Linux. Windows/macOS packaging and interactive desktop sessions are not built or verified by this phase.
+PySide6 provides Windows, macOS and Linux Qt support. The standalone app packaging workflow builds and smoke-tests an Apple Silicon macOS `.app`, `.dmg`, and `.pkg`. Windows and Linux remain source/development installs in this phase.
 
 ## Packaging
 
-The repository provides an optional GUI entry point, not signed installers or release artifacts. Create a platform bundle with a separate packager (for example PyInstaller) only after platform-specific validation. No prebuilt .exe, .app or AppImage is published by this commit.
+The macOS distribution workflow creates a standalone `LUMA Studio.app`, a drag-and-drop `.dmg`, and an installer `.pkg` for Apple Silicon. See [the macOS Studio installation guide](../docs/install/macos-studio.md). The app includes the LUMA CLI runtime and documentation. CI artifacts are not Developer ID signed or notarized unless a release explicitly states otherwise.
 
 ## Known limitations
 
