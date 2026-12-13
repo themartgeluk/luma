@@ -243,7 +243,9 @@ class StudioWindow(QtWidgets.QMainWindow):
         super().__init__();self.settings=Settings();self.project=None
         configured=self.settings.data.get("luma_executable","luma")
         bundled_luma=bundled_runtime_executable("luma")
-        if bundled_luma and configured=="luma":configured=str(bundled_luma)
+        if bundled_luma and configured=="luma":
+            configured=str(bundled_luma)
+            os.environ["PATH"]=str(bundled_luma.parent)+os.pathsep+os.environ.get("PATH","")
         self.lsp=LspClient(configured,self)
         bundled_lpm=bundled_runtime_executable("lpm")
         self.lpm_executable=str(bundled_lpm or shutil.which("lpm") or "lpm")
