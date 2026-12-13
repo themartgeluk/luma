@@ -75,6 +75,7 @@ jobs:
       - name: CLI smoke tests
         run: |
           luma --version
+          python -c "import subprocess,sys; p=subprocess.run([sys.executable, '-m', 'luma.cli'], input='let x = 40\\nx + 2\\n:quit\\n', text=True, capture_output=True, check=True); assert '42' in p.stdout, p.stdout"
           luma version
           luma setup --check
           luma doctor
