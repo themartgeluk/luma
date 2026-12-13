@@ -503,6 +503,7 @@ jobs:
           set -euo pipefail
           VERSION="$(python -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
           cp packaging/macos/uninstall.sh dist/package/luma/uninstall-macos.sh
+          chmod +x packaging/macos/scripts/preinstall packaging/macos/scripts/postinstall dist/package/luma/uninstall-macos.sh
           PKG="dist/luma-$VERSION-macOS-ARM64.pkg"
           pkgbuild \
             --root dist/package/luma \
