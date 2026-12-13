@@ -13,6 +13,7 @@ AppId={{B1A8E3B2-4F6A-4C70-9A2D-7F4B6D7E21C4}
 AppName=LUMA
 AppVersion={#AppVersion}
 AppPublisher=LUMA contributors
+UninstallDisplayIcon={app}\luma.exe
 DefaultDirName={localappdata}\Programs\LUMA
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -31,6 +32,10 @@ CloseApplications=no
 Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Excludes: "luma-install.json"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion
 
+[Icons]
+Name: "{autoprograms}\LUMA"; Filename: "{app}\luma.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\LUMA"; Filename: "{app}\luma.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Confirmed -KeepInstallDirectory"; Flags: runhidden waituntilterminated; RunOnceId: "LumaRevertOwnedSettings"
 
@@ -38,6 +43,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 Name: "path"; Description: "Add LUMA to your current-user PATH"; Flags: unchecked
 Name: "associate"; Description: "Associate .luma files with LUMA"; Flags: unchecked
 Name: "vscode"; Description: "Install the bundled LUMA VS Code extension if VS Code is available"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a LUMA shortcut on the desktop"; Flags: unchecked
 
 [Code]
 function GetFileAttributes(lpFileName: string): Cardinal;

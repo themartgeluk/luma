@@ -56,8 +56,9 @@ def main() -> int:
             "--distpath", str(output), "--workpath", str(work / "work"),
             "--specpath", str(work), "--paths", str(ROOT / "src"),
             "--collect-submodules", "luma", "--exclude-module", "luma.studio",
-            "--exclude-module", "luma.studio_launcher", str(entry),
+            "--exclude-module", "luma.studio_launcher",
         ]
+        command.append(str(entry))
         subprocess.run(command, cwd=ROOT, check=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -86,7 +87,7 @@ def main() -> int:
     icons_target.mkdir(parents=True, exist_ok=True)
 
     if os.name == "nt":
-        # Windows Explorer's .luma document icon; never the setup or EXE icon.
+        # Windows Explorer's .luma document icon remains separate.
         icon_source = ROOT / "assets" / "icons" / "luma-file.ico"
         icon_target = icons_target / "luma-file.ico"
         icon_backup = recovery / "icons" / "luma-file.ico"

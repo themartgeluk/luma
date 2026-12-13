@@ -452,6 +452,13 @@ jobs:
             if (Test-Path $innoInstall) { Get-ChildItem $innoInstall -Force | Format-List }
             throw "Inno Setup did not install LUMA."
           }
+          $startMenuLink = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\LUMA.lnk"
+          if (-not (Test-Path $startMenuLink)) { throw "LUMA Start menu shortcut was not created." }
+          $shell = New-Object -ComObject WScript.Shell
+          $shortcut = $shell.CreateShortcut($startMenuLink)
+          if ([IO.Path]::GetFullPath($shortcut.TargetPath) -ine [IO.Path]::GetFullPath("$innoInstall\luma.exe")) {
+            throw "LUMA Start menu shortcut points to the wrong executable."
+          }
           $env:PATH = "$innoInstall;$env:PATH"
           luma version
           if ((Get-Item "$classes\.luma").GetValue("") -ne "LUMA.SourceFile") { throw "EXE installer did not register .luma." }
