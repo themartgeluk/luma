@@ -4,7 +4,7 @@ PySide6 provides the native desktop shell. The language server is launched as th
 existing `luma lsp` subprocess and communicates over Content-Length JSON-RPC.
 """
 from __future__ import annotations
-import json, os, shutil, subprocess, sys, threading
+import json, os, shlex, shutil, subprocess, sys, threading
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +15,26 @@ except ImportError as exc:
 
 APP_NAME = "LUMA Studio"
 APP_VERSION = "1.0.0"
+
+
+def bundled_resources_dir() -> Path | None:
+    """Return the Resources directory for a frozen macOS app bundle."""
+    if getattr(sys, "frozen", False) and sys.platform == "darwin":
+        return Path(sys.executable).resolve().parent.parent / "Resources"
+    return None
+
+
+def bundled_runtime_executable(name: str) -> Path | None:
+    resources = bundled_resources_dir()
+    if resources is None:
+        return None
+    candidate = resources / "luma-runtime" / name
+    return candidate if candidate.is_file() else None
+
+
+def default_luma_executable() -> str:
+    bundled = bundled_runtime_executable("luma")
+    return str(bundled) if bundled else "luma"
 def config_dir() -> Path:
     if sys.platform == "win32":
         base=Path(os.environ.get("APPDATA",Path.home()/"AppData/Roaming"))
@@ -220,7 +240,13 @@ class JsonHighlighter(QtGui.QSyntaxHighlighter):
 
 class StudioWindow(QtWidgets.QMainWindow):
     def __init__(self):
-        super().__init__();self.settings=Settings();self.project=None;self.lsp=LspClient(self.settings.data.get("luma_executable","luma"),self)
+        super().__init__();self.settings=Settings();self.project=None
+        configured=self.settings.data.get("luma_executable","luma")
+        bundled_luma=bundled_runtime_executable("luma")
+        if bundled_luma and configured=="luma":configured=str(bundled_luma)
+        self.lsp=LspClient(configured,self)
+        bundled_lpm=bundled_runtime_executable("lpm")
+        self.lpm_executable=str(bundled_lpm or shutil.which("lpm") or "lpm")
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}");self.resize(1440,900);self.setMinimumSize(980,650)
         self.tabs=QtWidgets.QTabWidget();self.tabs.setTabsClosable(True);self.tabs.setMovable(True);self.tabs.tabCloseRequested.connect(self.close_tab);self.tabs.currentChanged.connect(self._tab_changed)
         self.explorer=Explorer();self.explorer.openFile.connect(self.open_file)
@@ -360,14 +386,14 @@ class StudioWindow(QtWidgets.QMainWindow):
     def run_current(self):
         e=self._ensure_file()
         if not e:return
-        self.bottom.show();self.terminal.command.setText(f'{self.lsp.executable} run "{e.path}"');self.terminal.execute()
+        self.bottom.show();self.terminal.command.setText(f'{shlex.quote(self.lsp.executable)} run {shlex.quote(e.path)}');self.terminal.execute()
     def check_project(self):
         if not self.project:QtWidgets.QMessageBox.information(self,"LUMA","Open a project first.");return
-        self.bottom.show();self.terminal.command.setText(f'{self.lsp.executable} lint .');self.terminal.execute()
+        self.bottom.show();self.terminal.command.setText(f'{shlex.quote(self.lsp.executable)} lint .');self.terminal.execute()
     def debug_current(self):
         e=self._ensure_file()
         if not e:return
-        self.bottom.show();self.terminal.command.setText(f'{self.lsp.executable} debug "{e.path}"');self.terminal.execute()
+        self.bottom.show();self.terminal.command.setText(f'{shlex.quote(self.lsp.executable)} debug {shlex.quote(e.path)}');self.terminal.execute()
     def format_current(self):
         e=self._ensure_file()
         if not e:return
@@ -397,7 +423,7 @@ class StudioWindow(QtWidgets.QMainWindow):
             if choice=="Desktop application":subprocess.run([self.lsp.executable,"app","init",str(root)],check=True)
             elif choice=="LUMA UI application":subprocess.run([self.lsp.executable,"app","init",str(root)],check=True)
             elif choice=="Game project":subprocess.run([self.lsp.executable,"game","init",str(root)],check=True)
-            elif choice=="Library/package":subprocess.run([shutil.which("lpm") or "lpm","init",str(root)],check=True)
+            elif choice=="Library/package":subprocess.run([self.lpm_executable,"init",str(root)],check=True)
             else:
                 root.mkdir(parents=True,exist_ok=False);(root/"src").mkdir()
                 (root/"luma.toml").write_text(f'[project]\nname="{name}"\nversion="1.0.0"\nentry-point="src/main.luma"\n',encoding="utf-8")
@@ -411,7 +437,8 @@ class StudioWindow(QtWidgets.QMainWindow):
             self.settings.data["luma_executable"]=value;self.lsp.executable=value;self.settings.save()
             QtWidgets.QMessageBox.information(self,"Preferences","Executable saved. Restart LUMA Studio to reconnect the language server.")
     def show_docs(self):
-        docs=Path(__file__).resolve().parents[2]/"docs"
+        resources=bundled_resources_dir()
+        docs=(resources/"docs") if resources and (resources/"docs").is_dir() else Path(__file__).resolve().parents[2]/"docs"
         if not docs.is_dir():QtWidgets.QMessageBox.information(self,"Documentation","Repository documentation folder was not found.");return
         files=list(docs.rglob("*.md"));dialog=QtWidgets.QDialog(self);dialog.setWindowTitle("LUMA Documentation");dialog.resize(900,650);layout=QtWidgets.QHBoxLayout(dialog)
         listing=QtWidgets.QListWidget();viewer=QtWidgets.QTextBrowser();layout.addWidget(listing,1);layout.addWidget(viewer,3)
@@ -430,5 +457,19 @@ class StudioWindow(QtWidgets.QMainWindow):
         self.save_all();self.settings.save();self.lsp.stop();event.accept()
 
 def main(argv=None):
-    app=QtWidgets.QApplication(argv or sys.argv);app.setApplicationName(APP_NAME);app.setApplicationVersion(APP_VERSION)
-    window=StudioWindow();window.show();return app.exec()
+    args=list(sys.argv[1:] if argv is None else argv)
+    smoke_test="--smoke-test" in args
+    qt_args=[sys.argv[0],*(arg for arg in args if arg!="--smoke-test")]
+    app=QtWidgets.QApplication(qt_args);app.setApplicationName(APP_NAME);app.setApplicationVersion(APP_VERSION)
+    window=StudioWindow();window.show()
+    if smoke_test:
+        executable=Path(window.lsp.executable)
+        if not executable.is_file():
+            window.close()
+            raise RuntimeError(f"Bundled LUMA executable was not found: {executable}")
+        subprocess.run([str(executable),"version"],check=True,capture_output=True,text=True)
+        subprocess.run([str(executable),"setup","--check"],check=True,capture_output=True,text=True)
+        QtCore.QTimer.singleShot(150,app.quit)
+    result=app.exec()
+    if smoke_test:window.close()
+    return result
