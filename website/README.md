@@ -1,6 +1,6 @@
 # LUMA website
 
-This is a standalone static website. It is intentionally kept in `website/` so it can be deployed independently from the language source code.
+This is the LUMA website and community forum. Static pages live in `website/`; Cloudflare Pages Functions live in the repository-root `functions/` directory so the Pages runtime can execute the forum API.
 
 ## Preview locally
 
@@ -21,7 +21,7 @@ Create a Pages project connected to this GitHub repository and use:
 - **Build output directory:** `website`
 - **Root directory:** leave empty
 
-The site is plain HTML, CSS, and JavaScript; no build step or runtime secrets are required.
+The site uses plain HTML, CSS and JavaScript. The forum API runs through Cloudflare Pages Functions and requires the `FORUM_DB` D1 binding on both production and preview environments.
 
 ## Release data
 
@@ -36,3 +36,11 @@ Matching `.sha256` sidecar assets are linked when present. If there is no stable
 ## Custom domain
 
 After the Pages project is created, attach the chosen domain/subdomain in Cloudflare Pages → Custom domains. No domain is assumed or configured by this repository.
+
+## Community forum
+
+The forum is available at `/forum.html`. It supports account registration/login, topic creation, replies, likes, categories, search and latest/top sorting. Accounts, sessions, topics and posts are stored in the Cloudflare D1 database named `luma-forum` (EU jurisdiction).
+
+The Pages project must bind D1 as `FORUM_DB` in both production and preview deployments. The binding is configured on the existing `luma-downloads` Pages project. The schema and starter categories are defined in `migrations/forum/0001_forum.sql`; apply this migration before deploying the forum API.
+
+Passwords are PBKDF2-SHA-256 hashed with a per-user random salt. Session tokens are random, stored only as SHA-256 hashes, and sent in Secure, HttpOnly, SameSite=Lax cookies. The initial forum release does not yet include email verification, password reset, profile editing, moderation tools or automated spam/rate-limit controls; add those before opening the forum to a large public audience.
