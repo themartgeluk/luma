@@ -2,7 +2,7 @@
 
 **Code should read like thought.**
 
-LUMA 1.2.0 adds **LUMA AI**, a provider-independent AI and machine-learning foundation, alongside LUMA Server, LUMA Studio, LUMA Engine and LUMA UI.
+LUMA 1.3.0 adds an interactive persistent REPL alongside **LUMA AI**, a provider-independent AI and machine-learning foundation, alongside LUMA Server, LUMA Studio, LUMA Engine and LUMA UI.
 
 LUMA is an experimental general-purpose programming language with readable, English-like blocks, a tree-walking interpreter and an optional native compiler. Its design favors explicit statements, predictable scopes, and useful diagnostics over punctuation-heavy syntax.
 
@@ -25,6 +25,8 @@ source .venv/bin/activate
 # Windows PowerShell
 .venv\Scripts\Activate.ps1
 pip install -e .
+luma
+# Opens the interactive LUMA prompt; enter :help for commands
 luma examples/core.luma
 lpm --help
 luma check examples/collections.luma
