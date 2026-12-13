@@ -4,60 +4,100 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1e415e">
-  <meta name="description" content="Meet LUMA: a readable, expressive programming language. Explore the language, get started, and find official installers.">
-  <meta property="og:title" content="LUMA — Code should read like thought">
-  <meta property="og:description" content="A programming language designed to feel clear, expressive, and approachable.">
+  <meta name="description" content="LUMA is an expressive programming language. Explore the language, read the documentation and download official installers.">
+  <meta property="og:title" content="LUMA — The programming language">
+  <meta property="og:description" content="A readable programming language with an interactive prompt and native compiler.">
   <meta property="og:type" content="website">
-  <title>LUMA — Code should read like thought</title>
+  <title>LUMA — The programming language</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script defer src="app.js"></script>
 </head>
 <body>
-  <div class="topline"><div class="wrap top-inner"><span>THE LUMA PROGRAMMING LANGUAGE</span><a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">Open-source on GitHub ↗</a></div></div>
+  <div class="utility-bar"><div class="container utility-inner"><span>The LUMA programming language</span><a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">GitHub project</a></div></div>
   <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="#" aria-label="LUMA home"><span class="brand-mark">L</span><span>LUMA<span class="brand-dot">.</span></span></a>
-      <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <div class="container header-inner">
+      <a class="wordmark" href="index.html" aria-label="LUMA home">LUMA<span>.</span></a>
+      <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="active" href="#home">Home</a><a href="#language">The language</a><a href="downloads.html">Downloads</a><a href="#docs">Documentation</a><a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">Community ↗</a>
+        <a class="active" href="index.html">Home</a>
+        <a href="#about">About</a>
+        <a href="downloads.html">Downloads</a>
+        <a href="https://github.com/themartgeluk/luma/tree/main/docs" target="_blank" rel="noreferrer">Documentation</a>
+        <a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">Community</a>
       </nav>
-      <a class="nav-cta" href="downloads.html">Get LUMA <span>→</span></a>
     </div>
   </header>
+
   <main>
-    <section class="hero wrap" id="home">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-dot"></span> A LANGUAGE BUILT FOR CLARITY</div>
-        <h1>Code should<br>read like <em>thought.</em></h1>
-        <p class="hero-lead">Meet LUMA — an expressive programming language with readable syntax, a persistent interactive prompt, and a path from idea to native executable.</p>
-        <div class="hero-actions"><a class="button button-yellow" href="downloads.html">Download LUMA <span>→</span></a><a class="text-link" href="#language">Explore the language <span>↗</span></a></div>
-        <div class="hero-meta"><span class="meta-pip"></span><span>Current version <strong id="hero-version">Checking releases…</strong></span><span class="meta-divider"></span><span>Windows · macOS · Linux</span></div>
-      </div>
-      <div class="code-window" aria-label="Example LUMA code">
-        <div class="window-bar"><div class="window-dots"><i></i><i></i><i></i></div><span>hello.luma</span><span class="window-lang">LUMA</span></div>
-        <div class="code-content"><div class="line"><span class="ln">01</span><span><b class="kw">constant</b> language = <b class="str">"LUMA"</b></span></div>
-          <div class="line"><span class="ln">02</span><span></span></div>
-          <div class="line"><span class="ln">03</span><span><b class="kw">function</b> <b class="fn">welcome</b>(name)</span></div>
-          <div class="line"><span class="ln">04</span><span class="indent"><b class="kw">say</b> <b class="str">"Hello, {name}!"</b></span></div>
-          <div class="line"><span class="ln">05</span><span><b class="kw">end</b></span></div>
-          <div class="line"><span class="ln">06</span><span></span></div>
-          <div class="line"><span class="ln">07</span><span><b class="fn">welcome</b>(language)</span></div>
-          <div class="terminal-output"><span class="prompt">›</span> Hello, LUMA!<span class="cursor"></span></div>
+    <section class="intro">
+      <div class="container intro-grid">
+        <div class="intro-copy">
+          <p class="kicker">A programming language</p>
+          <h1>Programming should be clear.</h1>
+          <p class="lead">LUMA is an expressive, general-purpose programming language built around readable syntax, a persistent interactive prompt and a growing native toolchain.</p>
+          <p class="intro-actions"><a class="button button-yellow" href="downloads.html">Download LUMA</a><a class="plain-link" href="#about">Learn more about LUMA</a></p>
+          <p class="version-line">Latest stable version: <strong id="hero-version">Checking releases…</strong></p>
         </div>
-        <div class="window-footer"><span><span class="status-dot"></span> Example program</span><span>Readable by design</span></div>
+        <div class="example">
+          <div class="example-heading">A small LUMA program</div>
+          <pre><code><span class="code-keyword">function</span> greet(name)
+    say <span class="code-string">"Hello, {name}!"</span>
+<span class="code-keyword">end</span>
+
+greet(<span class="code-string">"world"</span>)</code></pre>
+          <div class="example-result"><span>Output</span><code>Hello, world!</code></div>
+        </div>
       </div>
     </section>
-    <section class="quick-strip"><div class="wrap strip-grid"><div><span class="strip-number">01</span><strong>Readable syntax</strong><small>Express ideas clearly</small></div><div><span class="strip-number">02</span><strong>Interactive REPL</strong><small>Experiment as you build</small></div><div><span class="strip-number">03</span><strong>Native compiler</strong><small>Build standalone programs</small></div><div><span class="strip-number">04</span><strong>Cross-platform</strong><small>Windows, macOS and Linux</small></div></div></section>
-    <section class="section wrap" id="language">
-      <div class="section-heading"><div><div class="eyebrow">GET TO KNOW LUMA</div><h2>A little less syntax.<br><em>A lot more clarity.</em></h2></div><p>LUMA is an experimental general-purpose language designed around explicit statements, predictable scopes, and useful diagnostics.</p></div>
-      <div class="feature-grid"><article class="feature-card"><span class="feature-icon">⌘</span><h3>Start in seconds</h3><p>Open the interactive prompt, try an idea, and see the result. Your session keeps its variables and functions.</p><a href="downloads.html">Install LUMA →</a></article><article class="feature-card"><span class="feature-icon">{ }</span><h3>Syntax that speaks</h3><p>Readable blocks, clear control flow, and familiar concepts help keep your attention on the problem.</p><a href="https://github.com/themartgeluk/luma/tree/main/examples" target="_blank" rel="noreferrer">Browse examples →</a></article><article class="feature-card"><span class="feature-icon">⚡</span><h3>Go beyond the prompt</h3><p>Run source files, manage packages with LPM, and compile supported programs to native executables.</p><a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">Explore the project →</a></article></div>
+
+    <section class="notice-strip">
+      <div class="container notice-inner">
+        <strong>New to LUMA?</strong>
+        <span>Start with the installation guide, then try your first program.</span>
+        <a href="downloads.html">Get started <span aria-hidden="true">→</span></a>
+      </div>
     </section>
-    <section class="download-band" id="docs"><div class="wrap band-inner"><div><div class="eyebrow eyebrow-light">READY WHEN YOU ARE</div><h2>One language.<br><em>Your platform.</em></h2><p>Find the right package, follow the installation guide, and start writing LUMA.</p></div><div class="band-actions"><a class="button button-yellow" href="downloads.html">Explore downloads <span>→</span></a><a class="band-link" href="https://github.com/themartgeluk/luma/tree/main/docs" target="_blank" rel="noreferrer">Read the documentation ↗</a></div></div></section>
+
+    <section class="container content-section" id="about">
+      <div class="section-title">
+        <p class="kicker">About the language</p>
+        <h2>Designed to be readable.</h2>
+        <p>LUMA aims to make programs easier to follow without getting in the way of building useful things.</p>
+      </div>
+      <div class="info-columns">
+        <article>
+          <h3>Readable syntax</h3>
+          <p>Clear statements and structured blocks make code easier to scan, understand and maintain.</p>
+          <a href="https://github.com/themartgeluk/luma/tree/main/examples" target="_blank" rel="noreferrer">View example programs</a>
+        </article>
+        <article>
+          <h3>Interactive development</h3>
+          <p>Use the REPL to test expressions, keep a session alive and explore ideas as you work.</p>
+          <a href="https://github.com/themartgeluk/luma/tree/main/docs" target="_blank" rel="noreferrer">Read the documentation</a>
+        </article>
+        <article>
+          <h3>A growing toolchain</h3>
+          <p>Run source files, manage packages with LPM and compile supported programs to native executables.</p>
+          <a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">Explore the source code</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="platform-band">
+      <div class="container platform-band-inner">
+        <div><p class="kicker">Available on your platform</p><h2>Get started with LUMA.</h2><p>Official packages and installation instructions for Windows, macOS and Linux.</p></div>
+        <a class="button button-yellow" href="downloads.html">View downloads</a>
+      </div>
+    </section>
   </main>
-  <footer><div class="wrap footer-inner"><a class="brand brand-footer" href="#"><span class="brand-mark">L</span><span>LUMA<span class="brand-dot">.</span></span></a><span>Code should read like thought.</span><div><a href="downloads.html">Downloads</a><a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://github.com/themartgeluk/luma/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a></div></div></footer>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="wordmark footer-wordmark" href="index.html">LUMA<span>.</span></a>
+      <p>Open-source software. Built in the open.</p>
+      <nav aria-label="Footer navigation"><a href="downloads.html">Downloads</a><a href="https://github.com/themartgeluk/luma" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/themartgeluk/luma/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a></nav>
+    </div>
+  </footer>
 </body>
 </html>
