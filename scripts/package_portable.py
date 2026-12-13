@@ -22,7 +22,7 @@ RUNTIME_FILES = (
     "luma_stdlib.c", "luma_stdlib.h",
 )
 DOC_FILES = (
-    "installation.md", "windows.md", "macos.md", "linux.md",
+    "installation.md", "windows.md", "macos.md", "macos-pkg.md", "linux.md",
     "updating.md", "uninstalling.md", "troubleshooting.md",
     "supported-platforms.md", "distribution-architecture.md",
 )

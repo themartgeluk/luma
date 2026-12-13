@@ -24,7 +24,7 @@ The PowerShell installer validates the package manifest and SHA-256 digests befo
 .\install.ps1 -InstallDir "$env:LOCALAPPDATA\Programs\LUMA" -AddToPath
 ```
 
-The installer broadcasts the PATH change to Windows so Explorer can refresh its environment. Open a new terminal after installation. Then run luma version and luma hello.luma.
+The installer broadcasts the PATH change to Windows so Explorer can refresh its environment. Open a new terminal after installation. Run `luma` to open the interactive prompt, or `luma version` and `luma hello.luma` to use the CLI and run a file. The interactive prompt keeps variables and functions available during the session; use `:help` and `:quit` inside it.
 
 ## VS Code
 
