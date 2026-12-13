@@ -122,6 +122,8 @@ jobs:
           EXE="$GITHUB_WORKSPACE/dist/package/luma/luma"
           printf 'say "portable hello"\n' > "$RUNNER_TEMP/hello.luma"
           test "$("$EXE" "$RUNNER_TEMP/hello.luma")" = "portable hello"
+          REPL_OUTPUT="$(printf 'let x = 40\\nx + 2\\n:quit\\n' | "$EXE")"
+          printf '%s\\n' "$REPL_OUTPUT" | grep -Fx "42"
           "$EXE" setup --check
           "$GITHUB_WORKSPACE/dist/package/luma/lpm" --help
           "$EXE" build examples/native-builtins.luma --release -o "$RUNNER_TEMP/native-builtins"
@@ -136,6 +138,8 @@ jobs:
           Set-Content -Path "$env:RUNNER_TEMP\hello.luma" -Value 'say "portable hello"' -Encoding utf8
           $output = & $exe "$env:RUNNER_TEMP\hello.luma"
           if ($output -ne "portable hello") { throw "Portable interpreter smoke test failed." }
+          $replOutput = @("let x = 40", "x + 2", ":quit") | & $exe
+          if ($replOutput -notcontains "42") { throw "Portable Windows interactive REPL smoke test failed: $replOutput" }
           & $exe setup --check
           & "$env:GITHUB_WORKSPACE\dist\package\luma\lpm.cmd" --help
           & $exe build examples/native-builtins.luma --release -o "$env:RUNNER_TEMP\native-builtins.exe"
