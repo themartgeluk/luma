@@ -122,8 +122,8 @@ jobs:
           EXE="$GITHUB_WORKSPACE/dist/package/luma/luma"
           printf 'say "portable hello"\n' > "$RUNNER_TEMP/hello.luma"
           test "$("$EXE" "$RUNNER_TEMP/hello.luma")" = "portable hello"
-          REPL_OUTPUT="$(printf 'let x = 40\\nx + 2\\n:quit\\n' | "$EXE")"
-          printf '%s\\n' "$REPL_OUTPUT" | grep -Fx "42"
+          REPL_OUTPUT="$(printf 'let x = 40\nx + 2\n:quit\n' | "$EXE")"
+          printf '%s\n' "$REPL_OUTPUT" | grep -Fx "42"
           "$EXE" setup --check
           "$GITHUB_WORKSPACE/dist/package/luma/lpm" --help
           "$EXE" build examples/native-builtins.luma --release -o "$RUNNER_TEMP/native-builtins"
