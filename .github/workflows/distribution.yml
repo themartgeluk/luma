@@ -588,11 +588,11 @@ jobs:
           from PIL import Image
           from pathlib import Path
           source = Image.open("assets/icons/luma-app.ico").convert("RGBA")
-          for size in (16, 32, 64, 128, 256, 512):
-              image = source.resize((size, size), Image.Resampling.LANCZOS)
-              image.save(Path("dist/studio-icon.iconset") / f"icon_{size}x{size}.png")
-              if size <= 256:
-                  image.save(Path("dist/studio-icon.iconset") / f"icon_{size}x{size}@2x.png")
+          for base_size in (16, 32, 128, 256, 512):
+              for scale, suffix in ((1, ""), (2, "@2x")):
+                  pixels = base_size * scale
+                  image = source.resize((pixels, pixels), Image.Resampling.LANCZOS)
+                  image.save(Path("dist/studio-icon.iconset") / f"icon_{base_size}x{base_size}{suffix}.png")
           PY
           iconutil -c icns dist/studio-icon.iconset -o dist/luma-studio.icns
           python scripts/package_macos_app.py --runtime-dir dist/package/luma --output-dir dist/studio-build --icon dist/luma-studio.icns
