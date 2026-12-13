@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+DEST="/usr/local/lib/luma"
+BIN="/usr/local/bin"
+[ -x "$DEST/luma" ] || { echo "LUMA executable is missing." >&2; exit 1; }
+[ -x "$DEST/lpm" ] || { echo "LPM launcher is missing." >&2; exit 1; }
+mkdir -p "$BIN"
+for name in luma lpm; do
+  link="$BIN/$name"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then echo "Refusing to replace command: $link" >&2; exit 1; fi
+  if [ -L "$link" ]; then
+    current=$(readlink "$link")
+    case "$current" in "$DEST/luma"|"$DEST/lpm") ;; *) echo "Refusing unrelated symlink: $link -> $current" >&2; exit 1 ;; esac
+  fi
+  temporary="$BIN/.$name.luma-install-$$"
+  rm -f "$temporary"
+  ln -s "$DEST/$name" "$temporary"
+  mv -f "$temporary" "$link"
+done
+"$DEST/luma" version
+"$DEST/luma" setup --check
+exit 0
