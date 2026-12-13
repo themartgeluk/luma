@@ -75,7 +75,7 @@ const sendPasswordResetEmail = async (email, username, token, request, env) => {
   if (!response.ok) throw new Error("Resend email request failed (" + response.status + ").");
 };
 const categories = async env => (await env.FORUM_DB.prepare("SELECT id,slug,name,description,color FROM categories ORDER BY sort_order,id").all()).results || [];
-export async function onRequest({ request, env }) {
+async function handleRequest({ request, env }) {
   if (!env.FORUM_DB) return fail("Forum database is not configured.", 503);
   if (!originAllowed(request)) return fail("Request origin not allowed.", 403);
   const url = new URL(request.url);
@@ -151,7 +151,7 @@ export async function onRequest({ request, env }) {
   if (parts[0] === "auth" && parts[1] === "forgot-password" && method === "POST") {
     const body = await parseBody(request);
     const email = safeText(body?.email,254).toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return fail("Enter a valid email address.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
     const user = await env.FORUM_DB.prepare("SELECT id,username,email,email_verified FROM users WHERE email=?").bind(email).first();
     if (user && user.email_verified) {
       await env.FORUM_DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
@@ -259,4 +259,15 @@ export async function onRequest({ request, env }) {
     return json({ liked:true });
   }
   return fail("Not found.",404);
+}
+
+
+// Convert unexpected runtime failures into a JSON response the forum client can explain.
+export async function onRequest({ request, env }) {
+  try {
+    return await handleRequest({ request, env });
+  } catch (error) {
+    console.error("LUMA Forum API request failed:", error);
+    return fail("The forum service encountered an internal error. Please try again later. (HTTP 500)", 500);
+  }
 }
