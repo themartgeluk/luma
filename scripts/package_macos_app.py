@@ -49,7 +49,7 @@ def main() -> int:
 
     app = output / "LUMA Studio.app"
     resources = app / "Contents" / "Resources"
-    if not (resources / "qt.conf").exists() and not app.is_dir():
+    if not app.is_dir():
         raise SystemExit("PyInstaller did not create the LUMA Studio.app bundle.")
     runtime_target = resources / "luma-runtime"
     shutil.copytree(runtime, runtime_target, ignore=shutil.ignore_patterns(
