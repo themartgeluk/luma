@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Phase 27 interactive REPL
+
+- Starting `luma` without arguments now opens a persistent interactive session; variables and functions remain available between inputs.
+- Added multiline block continuation, expression results, `:help`, `:clear`, `:quit`, clean EOF/Ctrl+C handling and recoverable diagnostics.
+- Preserved explicit `luma --help`, `luma help`, file execution and all existing subcommands.
+- Bumped the development package version to 1.3.0. The release remains pending cross-platform CI and packaging validation.
+
+
 ## Unreleased — Phase 24 installer and distribution
 
 - Added a PyInstaller-based portable CLI bundle that includes its private Python runtime and the native C runtime sources.
