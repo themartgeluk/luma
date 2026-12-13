@@ -59,6 +59,21 @@ const issueVerification = async (user, request, env) => {
   await env.FORUM_DB.prepare("INSERT INTO email_verification_tokens (token_hash,user_id,expires_at) VALUES (?,?,datetime('now','+24 hours'))").bind(await hash(token),user.id).run();
   await sendVerificationEmail(user.email,user.username,token,request,env);
 };
+const sendPasswordResetEmail = async (email, username, token, request, env) => {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Email delivery is not configured yet.");
+  const resetUrl = new URL("/forum.html?reset=" + encodeURIComponent(token), request.url).toString();
+  const safeUsername = username.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env.RESEND_FROM_EMAIL, to: [email], subject: "Reset your LUMA Forum password",
+      html: "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#263a46'><h1 style='color:#1e415e'>Reset your password</h1><p>Hi " + safeUsername + ",</p><p>We received a request to reset your LUMA Forum password.</p><p><a href='" + resetUrl + "' style='display:inline-block;background:#ffd343;color:#172f42;padding:12px 18px;text-decoration:none;font-weight:bold'>Choose a new password</a></p><p>This link expires in one hour and can only be used once. If you did not request this, you can ignore this email.</p></div>",
+      text: "Hi " + username + ",\n\nReset your LUMA Forum password: " + resetUrl + "\n\nThis link expires in one hour and can only be used once. If you did not request this, ignore this email."
+    })
+  });
+  if (!response.ok) throw new Error("Resend email request failed (" + response.status + ").");
+};
 const categories = async env => (await env.FORUM_DB.prepare("SELECT id,slug,name,description,color FROM categories ORDER BY sort_order,id").all()).results || [];
 export async function onRequest({ request, env }) {
   if (!env.FORUM_DB) return fail("Forum database is not configured.", 503);
@@ -132,6 +147,41 @@ export async function onRequest({ request, env }) {
       catch { return fail("The confirmation email could not be sent. Please try again later.",503); }
     }
     return json({ ok:true,message:"If that account needs confirmation, a new email has been sent." });
+  }
+  if (parts[0] === "auth" && parts[1] === "forgot-password" && method === "POST") {
+    const body = await parseBody(request);
+    const email = safeText(body?.email,254).toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return fail("Enter a valid email address.");
+    const user = await env.FORUM_DB.prepare("SELECT id,username,email,email_verified FROM users WHERE email=?").bind(email).first();
+    if (user && user.email_verified) {
+      await env.FORUM_DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
+      const token = b64(crypto.getRandomValues(new Uint8Array(32)));
+      await env.FORUM_DB.prepare("INSERT INTO password_reset_tokens (token_hash,user_id,expires_at) VALUES (?,?,datetime('now','+1 hour'))").bind(await hash(token),user.id).run();
+      try { await sendPasswordResetEmail(user.email,user.username,token,request,env); }
+      catch {
+        await env.FORUM_DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
+        return fail("The reset email could not be sent right now. Please try again later.",503);
+      }
+    }
+    return json({ ok:true,message:"If an active account exists for that email, a password reset link has been sent." });
+  }
+  if (parts[0] === "auth" && parts[1] === "reset-password" && method === "POST") {
+    const body = await parseBody(request);
+    const token = safeText(body?.token,100);
+    const password = typeof body?.password === "string" ? body.password : "";
+    if (!token) return fail("This password reset link is invalid or has expired.");
+    if (password.length < 10 || password.length > 128) return fail("Password must be between 10 and 128 characters.");
+    const tokenHash = await hash(token);
+    const reset = await env.FORUM_DB.prepare("SELECT user_id FROM password_reset_tokens WHERE token_hash=? AND expires_at > datetime('now')").bind(tokenHash).first();
+    if (!reset) return fail("This password reset link is invalid or has expired.");
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const passwordHash = await derive(password,salt);
+    await env.FORUM_DB.batch([
+      env.FORUM_DB.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").bind(passwordHash,b64(salt),reset.user_id),
+      env.FORUM_DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(reset.user_id),
+      env.FORUM_DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(reset.user_id)
+    ]);
+    return json({ ok:true,message:"Your password has been reset. Please sign in with your new password." });
   }
   if (parts[0] === "auth" && parts[1] === "logout" && method === "POST") {
     const token = getCookie(request,"luma_session");
