@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+DEST="/usr/local/lib/luma"
+for link in /usr/local/bin/luma /usr/local/bin/lpm; do
+  if [ -e "$link" ] && [ ! -L "$link" ]; then echo "Refusing to replace existing command: $link" >&2; exit 1; fi
+done
+if [ -L "$DEST" ]; then echo "Refusing symlink destination: $DEST" >&2; exit 1; fi
+if [ -e "$DEST" ]; then
+  if [ ! -f "$DEST/luma-install.json" ] || ! grep -Eq '"schema"[[:space:]]*:[[:space:]]*1' "$DEST/luma-install.json" || ! grep -Eq '"product"[[:space:]]*:[[:space:]]*"LUMA"' "$DEST/luma-install.json"; then
+    echo "Refusing to overwrite an unmanaged LUMA directory: $DEST" >&2; exit 1
+  fi
+fi
+exit 0
