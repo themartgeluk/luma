@@ -39,7 +39,7 @@
         }
       }
       const status = document.getElementById("release-status");
-      if (status) status.innerHTML = `<strong>${available ? "Official release found" : "No platform packages found"}</strong><span>${available} of 3 platform installers are attached to ${escapeHtml(version)}. See <a href="${release.html_url}" target="_blank" rel="noreferrer">the release page</a> for every asset.</span>`;
+      if (status) status.innerHTML = `<strong>${available ? "Official release found" : "No platform packages found"}</strong><span>${available} of 3 platform installers are attached to ${escapeHtml(version)}. See <a href="${escapeHtml(release.html_url)}" target="_blank" rel="noreferrer">the release page</a> for every asset.</span>`;
     } catch (error) {
       setText("hero-version", "Preview build");
       setText("release-version", "No stable release yet");
