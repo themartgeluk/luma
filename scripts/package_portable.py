@@ -58,11 +58,6 @@ def main() -> int:
             "--collect-submodules", "luma", "--exclude-module", "luma.studio",
             "--exclude-module", "luma.studio_launcher",
         ]
-        if os.name == "nt":
-            app_icon = ROOT / "assets" / "icons" / "luma-app.ico"
-            if not app_icon.is_file():
-                raise SystemExit(f"Windows application icon is missing: {app_icon}")
-            command.extend(["--icon", str(app_icon)])
         command.append(str(entry))
         subprocess.run(command, cwd=ROOT, check=True)
     finally:
@@ -92,19 +87,6 @@ def main() -> int:
     icons_target.mkdir(parents=True, exist_ok=True)
 
     if os.name == "nt":
-        # Brand icon embedded in luma.exe and reused by the installer/shortcuts.
-        app_icon_source = ROOT / "assets" / "icons" / "luma-app.ico"
-        app_icon_target = icons_target / "luma-app.ico"
-        app_icon_backup = recovery / "icons" / "luma-app.ico"
-        shutil.copy2(app_icon_source, app_icon_target)
-        app_icon_backup.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(app_icon_source, app_icon_backup)
-        entries.append({
-            "path": app_icon_target.relative_to(package).as_posix(),
-            "sha256": sha256(app_icon_target),
-            "recovery": app_icon_backup.relative_to(package).as_posix(),
-        })
-
         # Windows Explorer's .luma document icon remains separate.
         icon_source = ROOT / "assets" / "icons" / "luma-file.ico"
         icon_target = icons_target / "luma-file.ico"
