@@ -13,8 +13,8 @@ AppId={{B1A8E3B2-4F6A-4C70-9A2D-7F4B6D7E21C4}
 AppName=LUMA
 AppVersion={#AppVersion}
 AppPublisher=LUMA contributors
-SetupIconFile={#SourceDir}\\share\\luma\\icons\\luma-app.ico
-UninstallDisplayIcon={app}\\luma.exe
+SetupIconFile={#SourceDir}\share\luma\icons\luma-app.ico
+UninstallDisplayIcon={app}\luma.exe
 DefaultDirName={localappdata}\Programs\LUMA
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -34,8 +34,8 @@ Source: "{#SourceDir}\*"; DestDir: "{tmp}\LUMA"; Excludes: "luma-install.json"; 
 Source: "{#SourceDir}\luma-install.json"; DestDir: "{tmp}\LUMA"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\\LUMA"; Filename: "{app}\\luma.exe"; WorkingDir: "{app}"; IconFilename: "{app}\\share\\luma\\icons\\luma-app.ico"
-Name: "{autodesktop}\\LUMA"; Filename: "{app}\\luma.exe"; WorkingDir: "{app}"; IconFilename: "{app}\\share\\luma\\icons\\luma-app.ico"; Tasks: desktopicon
+Name: "{autoprograms}\LUMA"; Filename: "{app}\luma.exe"; WorkingDir: "{app}"; IconFilename: "{app}\share\luma\icons\luma-app.ico"
+Name: "{autodesktop}\LUMA"; Filename: "{app}\luma.exe"; WorkingDir: "{app}"; IconFilename: "{app}\share\luma\icons\luma-app.ico"; Tasks: desktopicon
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Confirmed -KeepInstallDirectory"; Flags: runhidden waituntilterminated; RunOnceId: "LumaRevertOwnedSettings"
