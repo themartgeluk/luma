@@ -2,7 +2,7 @@ const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(dat
 const fail = (message, status = 400) => json({ error: message }, status);
 const enc = new TextEncoder();
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-const fromB64 = (value) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const fromB64 = (value) => { const raw = value.replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(raw + "=".repeat((4 - raw.length % 4) % 4)), c => c.charCodeAt(0)); };
 const hex = (bytes) => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const hash = async (value) => hex(await crypto.subtle.digest("SHA-256", enc.encode(value)));
 const derive = async (password, salt) => {
@@ -28,6 +28,7 @@ const requireUser = async (request, env) => {
 };
 const createSession = async (user, env) => {
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
+  await env.FORUM_DB.prepare("DELETE FROM sessions WHERE expires_at <= datetime('now')").run();
   await env.FORUM_DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,datetime('now','+30 days'))").bind(await hash(token), user.id).run();
   return token;
 };
