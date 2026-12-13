@@ -1,9 +1,9 @@
 name: LUMA tests
 on:
   push:
-    branches: [main, phase-10-luma-studio, phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation, phase-26-windows-app-identity, phase-27-interactive-repl]
+    branches: [main, phase-10-luma-studio, phase-23-native-runtime-unification, phase-24-installer-distribution, phase-25-language-feature-reconciliation, phase-26-windows-app-identity, phase-27-interactive-repl, phase-30-luma-desktop-app]
   pull_request:
-    branches: [main, phase-22-function-values-closures, phase-23-native-runtime-unification, phase-25-language-feature-reconciliation, phase-26-windows-app-identity, phase-27-interactive-repl]
+    branches: [main, phase-22-function-values-closures, phase-23-native-runtime-unification, phase-25-language-feature-reconciliation, phase-26-windows-app-identity, phase-27-interactive-repl, phase-30-luma-desktop-app]
 jobs:
   test:
     runs-on: ubuntu-24.04
