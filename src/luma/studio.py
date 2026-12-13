@@ -8,13 +8,15 @@ import json, os, shlex, shutil, subprocess, sys, threading
 from pathlib import Path
 from typing import Any
 
+from . import __version__
+
 try:
     from PySide6 import QtCore, QtGui, QtWidgets
 except ImportError as exc:
     raise SystemExit("LUMA Studio requires PySide6. Install with: pip install 'luma-lang[studio]'") from exc
 
 APP_NAME = "LUMA Studio"
-APP_VERSION = "1.0.0"
+APP_VERSION = __version__
 
 
 def bundled_resources_dir() -> Path | None:
