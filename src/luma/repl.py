@@ -11,7 +11,7 @@ from .parser import parse
 
 BANNER = """LUMA 1.3.0 — Interactive mode
 Code should read like thought.
-Type :help for help, or :quit to exit.
+Type help for help, or quit to exit.
 """
 
 
@@ -57,17 +57,20 @@ def run_repl(
             output("Goodbye!")
             return 0
 
-        command = line.strip()
+        command = line.strip().lower()
         if not pending and command in {"exit", "quit", ":quit", ":exit"}:
             output("Goodbye!")
             return 0
-        if not pending and command in {":help", "help"}:
+        if not pending and command in {"help", ":help", "?"}:
+            output("LUMA interactive help")
             output("Enter LUMA statements or expressions. Variables persist between commands.")
             output("Use multiple lines for blocks ending in 'end'.")
-            output("Commands: :help, :clear, :quit (or exit/quit).")
+            output("Commands: help, clear, quit, exit. A leading ':' is optional.")
             continue
-        if not pending and command == ":clear":
-            output("\033[2J\033[H" if output is print else "")
+        if not pending and command in {"clear", ":clear"}:
+            # Emit ANSI clear-screen control only for the real terminal printer.
+            if output is print:
+                output("\033[2J\033[H")
             continue
         if not command and not pending:
             continue
