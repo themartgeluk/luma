@@ -33,6 +33,32 @@ const createSession = async (user, env) => {
   return token;
 };
 const parseBody = async request => { try { return await request.json(); } catch { return null; } };
+const sendVerificationEmail = async (email, username, token, request, env) => {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Email delivery is not configured yet.");
+  const verifyUrl = new URL("/api/auth/verify?token=" + encodeURIComponent(token), request.url).toString();
+  const safeUsername = username.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env.RESEND_FROM_EMAIL,
+      to: [email],
+      subject: "Confirm your LUMA Forum email",
+      html: "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#263a46'><h1 style='color:#1e415e'>Welcome to LUMA Forum</h1><p>Hi " + safeUsername + ",</p><p>Please confirm your email address to activate your LUMA Forum account.</p><p><a href='" + verifyUrl + "' style='display:inline-block;background:#ffd343;color:#172f42;padding:12px 18px;text-decoration:none;font-weight:bold'>Confirm email address</a></p><p>This link expires in 24 hours and can only be used once.</p><p>If you did not create this account, you can ignore this email.</p></div>",
+      text: "Hi " + username + ",\n\nConfirm your LUMA Forum email address: " + verifyUrl + "\n\nThis link expires in 24 hours and can only be used once. If you did not create this account, ignore this email."
+    })
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error("Resend email request failed (" + response.status + "): " + detail.slice(0, 300));
+  }
+};
+const issueVerification = async (user, request, env) => {
+  await env.FORUM_DB.prepare("DELETE FROM email_verification_tokens WHERE user_id=?").bind(user.id).run();
+  const token = b64(crypto.getRandomValues(new Uint8Array(32)));
+  await env.FORUM_DB.prepare("INSERT INTO email_verification_tokens (token_hash,user_id,expires_at) VALUES (?,?,datetime('now','+24 hours'))").bind(await hash(token),user.id).run();
+  await sendVerificationEmail(user.email,user.username,token,request,env);
+};
 const categories = async env => (await env.FORUM_DB.prepare("SELECT id,slug,name,description,color FROM categories ORDER BY sort_order,id").all()).results || [];
 export async function onRequest({ request, env }) {
   if (!env.FORUM_DB) return fail("Forum database is not configured.", 503);
@@ -63,21 +89,49 @@ export async function onRequest({ request, env }) {
     const passwordHash = await derive(password,salt);
     const id = crypto.randomUUID();
     try {
-      await env.FORUM_DB.prepare("INSERT INTO users (id,username,email,password_hash,password_salt) VALUES (?,?,?,?,?)").bind(id,username,email,passwordHash,b64(salt)).run();
+      await env.FORUM_DB.prepare("INSERT INTO users (id,username,email,password_hash,password_salt,email_verified) VALUES (?,?,?,?,?,0)").bind(id,username,email,passwordHash,b64(salt)).run();
     } catch { return fail("That username or email is already registered.",409); }
-    const user = await env.FORUM_DB.prepare("SELECT id,username,created_at,bio FROM users WHERE id=?").bind(id).first();
-    const token = await createSession(user,env);
-    return json({ user:userShape(user) },201,{ "set-cookie":cookie(token,30*86400) });
+    const user = await env.FORUM_DB.prepare("SELECT id,username,email,created_at,bio FROM users WHERE id=?").bind(id).first();
+    try {
+      await issueVerification(user,request,env);
+    } catch (error) {
+      return fail("Your account was created, but the confirmation email could not be sent. Check the email settings and request another confirmation email. " + error.message, 503);
+    }
+    return json({ verificationRequired:true, email:user.email },201);
   }
   if (parts[0] === "auth" && parts[1] === "login" && method === "POST") {
     const body = await parseBody(request);
     if (!body) return fail("Invalid request body.");
     const identifier = safeText(body.identifier,254);
     const password = typeof body.password === "string" ? body.password : "";
-    const user = await env.FORUM_DB.prepare("SELECT id,username,email,password_hash,password_salt,created_at,bio FROM users WHERE lower(username)=lower(?) OR email=?").bind(identifier,identifier.toLowerCase()).first();
+    const user = await env.FORUM_DB.prepare("SELECT id,username,email,password_hash,password_salt,email_verified,created_at,bio FROM users WHERE lower(username)=lower(?) OR email=?").bind(identifier,identifier.toLowerCase()).first();
     if (!user || password.length > 128 || await derive(password,fromB64(user.password_salt)) !== user.password_hash) return fail("Incorrect username/email or password.",401);
+    if (!user.email_verified) return fail("Please confirm your email address before signing in. Use the resend confirmation option if needed.",403);
     const token = await createSession(user,env);
     return json({ user:userShape(user) },200,{ "set-cookie":cookie(token,30*86400) });
+  }
+  if (parts[0] === "auth" && parts[1] === "verify" && method === "GET") {
+    const token = safeText(url.searchParams.get("token"),100);
+    if (!token) return Response.redirect(new URL("/forum.html?verification=invalid",request.url),303);
+    const tokenHash = await hash(token);
+    const row = await env.FORUM_DB.prepare("SELECT user_id FROM email_verification_tokens WHERE token_hash=? AND expires_at > datetime('now')").bind(tokenHash).first();
+    if (!row) return Response.redirect(new URL("/forum.html?verification=invalid",request.url),303);
+    await env.FORUM_DB.batch([
+      env.FORUM_DB.prepare("UPDATE users SET email_verified=1 WHERE id=?").bind(row.user_id),
+      env.FORUM_DB.prepare("DELETE FROM email_verification_tokens WHERE user_id=?").bind(row.user_id)
+    ]);
+    return Response.redirect(new URL("/forum.html?verification=success",request.url),303);
+  }
+  if (parts[0] === "auth" && parts[1] === "resend-verification" && method === "POST") {
+    const body = await parseBody(request);
+    const email = safeText(body?.email,254).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
+    const user = await env.FORUM_DB.prepare("SELECT id,username,email,email_verified FROM users WHERE email=?").bind(email).first();
+    if (user && !user.email_verified) {
+      try { await issueVerification(user,request,env); }
+      catch { return fail("The confirmation email could not be sent. Please try again later.",503); }
+    }
+    return json({ ok:true,message:"If that account needs confirmation, a new email has been sent." });
   }
   if (parts[0] === "auth" && parts[1] === "logout" && method === "POST") {
     const token = getCookie(request,"luma_session");
