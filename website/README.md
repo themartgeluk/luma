@@ -44,3 +44,15 @@ The forum is available at `/forum.html`. It supports account registration/login,
 The Pages project must bind D1 as `FORUM_DB` in both production and preview deployments. The binding is configured on the existing `luma-downloads` Pages project. The schema and starter categories are defined in `migrations/forum/0001_forum.sql`; apply this migration before deploying the forum API.
 
 Passwords are PBKDF2-SHA-256 hashed with a per-user random salt. Session tokens are random, stored only as SHA-256 hashes, and sent in Secure, HttpOnly, SameSite=Lax cookies. The initial forum release does not yet include email verification, password reset, profile editing, moderation tools or automated spam/rate-limit controls; add those before opening the forum to a large public audience.
+
+### Email verification (Resend)
+
+New forum registrations must verify their email before they can log in. Verification links expire after 24 hours and are single-use. The resend-confirmation endpoint is available from the sign-up confirmation screen.
+
+Configure these variables in Cloudflare Pages → `luma-downloads` → Settings → Variables and Secrets, for both Production and Preview:
+- `RESEND_API_KEY`: create a Resend API key and add it as an encrypted **Secret**. Never commit it or put it in browser JavaScript.
+- `RESEND_FROM_EMAIL`: sender identity, for example `LUMA Forum <hello@your-verified-domain.example>`. This is a regular text variable, not a secret.
+
+In Resend, verify the sending domain and publish the DNS records Resend provides before sending to forum members. For initial testing, Resend's `onboarding@resend.dev` sender is restricted to the email address associated with the Resend account; use a verified domain for sending to other recipients. After saving the Cloudflare variables, redeploy the Pages project so the Functions runtime receives them.
+
+Database migration `migrations/forum/0002_email_verification.sql` adds the verification flag and one-time token table. Existing accounts are kept verified; new accounts start unverified.
