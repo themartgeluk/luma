@@ -473,6 +473,72 @@ const luma = {
     const unsubscribe = signal.subscribe(update);
     return () => { unsubscribe(); listeners.forEach(remove => remove()); };
   },
+  render: (target, dependencies, renderFn, options = {}) => {
+    if (typeof renderFn !== "function") throw new TypeError("luma.render expects a render function.");
+    if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("luma.render options must be an object.");
+    const signals = Array.isArray(dependencies) ? dependencies : [dependencies];
+    if (!signals.length || signals.some(signal => !signal || typeof signal.get !== "function" || typeof signal.subscribe !== "function")) {
+      throw new TypeError("luma.render expects one or more LUMA state objects.");
+    }
+    const subscriptions = Array.from(new Set(signals));
+    const root = options.root || document;
+    const targets = typeof target === "string"
+      ? Array.from(root.querySelectorAll(target))
+      : target && typeof target.replaceChildren === "function" ? [target] : [];
+    if (!targets.length) throw new TypeError("luma.render could not find a target element.");
+    let active = true;
+    const reportError = error => {
+      if (typeof options.onError === "function") options.onError(error);
+      else if (typeof console !== "undefined" && typeof console.error === "function") console.error("LUMA reactive render failed:", error);
+    };
+    const draw = initial => {
+      if (!active) return;
+      try {
+        const values = signals.map(signal => signal.get());
+        const fragments = targets.map(element => {
+          const doc = element.ownerDocument || document;
+          const fragment = doc.createDocumentFragment();
+          const append = (parent, value) => {
+            if (value == null || typeof value === "boolean") return;
+            if (Array.isArray(value)) { value.forEach(child => append(parent, child)); return; }
+            if (typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
+              parent.appendChild(doc.createTextNode(String(value)));
+              return;
+            }
+            if (value && typeof value.nodeType === "number" && typeof value.cloneNode === "function") {
+              parent.appendChild(value);
+              return;
+            }
+            throw new TypeError("luma.render output must contain DOM nodes, text, numbers, arrays, or null.");
+          };
+          append(fragment, renderFn(...values, element));
+          return fragment;
+        });
+        targets.forEach((element, index) => element.replaceChildren(fragments[index]));
+      } catch (error) {
+        if (initial) throw error;
+        reportError(error);
+      }
+    };
+    draw(true);
+    const unsubscribers = [];
+    try {
+      subscriptions.forEach(signal => unsubscribers.push(signal.subscribe(() => draw(false))));
+    } catch (error) {
+      unsubscribers.forEach(unsubscribe => unsubscribe());
+      throw error;
+    }
+    return {
+      refresh: () => { if (active) draw(false); return targets.length; },
+      destroy: () => {
+        if (!active) return;
+        active = false;
+        unsubscribers.forEach(unsubscribe => unsubscribe());
+      },
+      get active() { return active; },
+      get targetCount() { return targets.length; }
+    };
+  },
   ready: callback => {
     if (typeof callback !== "function") throw new TypeError("luma.ready expects a function.");
     if (document.readyState === "loading") {

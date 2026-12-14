@@ -2,7 +2,7 @@ window.luma.ready(() => {
   const name = window.luma.state("Guest");
 
   window.luma.bindValue("#name", name);
-  window.luma.bindText("#name-preview", name);
+  const stopPreview = window.luma.render("#name-preview", name, value => "Hello, " + value + "!");
 
   window.luma.mount("[data-luma-component='counter']", element => {
     const clicks = window.luma.state(0);

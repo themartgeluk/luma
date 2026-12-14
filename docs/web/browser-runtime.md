@@ -178,3 +178,66 @@ A setup callback must return either a cleanup function or nothing. Setup and cle
 Always clean up subscriptions, event listeners, timers, and other resources created by a component. For example, return the unsubscribe functions from `bindText`, `bindValue`, and `on` inside the component cleanup function. Destroy state objects owned by the component when they are no longer needed.
 
 The lifecycle manager does not create DOM, render LUMA components in the browser, or automatically persist state. It manages setup and teardown for DOM elements that already exist in server-rendered HTML or are inserted by your own JavaScript.
+
+
+## Reactive render regions with `luma.render()`
+
+Use `luma.render(target, stateOrStates, renderFunction, options)` to keep a specific DOM region synchronized with one or more LUMA state objects. The render function receives the current state values as positional arguments, followed by the target element.
+
+```javascript
+const name = window.luma.state("Guest");
+const visits = window.luma.state(0);
+
+const view = window.luma.render("#profile-summary", [name, visits],
+  (currentName, currentVisits) =>
+    "Welcome, " + currentName + ". Visits: " + currentVisits
+);
+
+// State changes update only the contents of #profile-summary.
+name.set("Taylor");
+visits.update(value => value + 1);
+
+// Stop future updates when the region is no longer needed.
+view.destroy();
+```
+
+The target can be a CSS selector (all matching elements are updated) or a single DOM element. For a selector, the optional `options.root` scopes the lookup. The call throws if no target is found or if the dependencies are not valid LUMA state objects.
+
+### Safe render output
+
+The render function may return:
+- A string, number, or bigint (inserted as a text node).
+- A DOM Node or DocumentFragment.
+- An array containing supported values.
+- `null`, `undefined`, or booleans (rendered as nothing).
+
+Strings are always inserted as text; they are never parsed as HTML. To create markup, build DOM nodes with `document.createElement()`, set text with `textContent`, and return those nodes. Unsupported objects cause a render error. The existing target contents are preserved if building a new render result fails.
+
+For example:
+
+```javascript
+const list = window.luma.state(["Apples", "Pears"]);
+const view = window.luma.render("#items", list, items => {
+  const fragment = document.createDocumentFragment();
+  for (const item of items) {
+    const row = document.createElement("li");
+    row.textContent = item;
+    fragment.appendChild(row);
+  }
+  return fragment;
+});
+```
+
+### Render handle and errors
+
+The returned handle provides:
+- `refresh()`: render the current values again and return the number of target elements.
+- `destroy()`: unsubscribe from all state objects. Safe to call more than once.
+- `active`: whether the render region is still subscribed.
+- `targetCount`: number of elements selected when the region was created.
+
+The optional `onError(error)` callback receives errors from later state-triggered renders and manual refreshes. Without it, errors are reported through `console.error`. Errors during the initial render are thrown to the caller. A failed render does not replace the target's previous contents.
+
+### Rendering model and limitations
+
+`luma.render()` replaces the contents of its selected target region when one of its dependencies changes. It does not diff individual child nodes, preserve child component identity, perform keyed reconciliation, or provide a virtual DOM. Keep render regions small and use `luma.bindText()` or `luma.bindValue()` for simple single-value bindings. Use `luma.mount()` for component setup and cleanup around DOM elements. When using both APIs, ensure a render region does not replace DOM nodes owned by a separate lifecycle manager unless that manager is intentionally destroyed first.

@@ -105,6 +105,14 @@ class WebTests(unittest.TestCase):
 
 
 
+
+    def test_browser_runtime_exposes_reactive_render_api(self):
+        for api in ("render:", "refresh:", "get targetCount()"):
+            self.assertIn(api, CLIENT_JS)
+        self.assertIn("replaceChildren", CLIENT_JS)
+        self.assertIn("createTextNode", CLIENT_JS)
+        self.assertIn("LUMA reactive render failed", CLIENT_JS)
+
     def test_browser_runtime_exposes_reactive_and_dom_helpers(self):
         for api in ("json:", "on:", "state:", "bindText:", "bindValue:", "ready:"):
             self.assertIn(api, CLIENT_JS)
@@ -255,6 +263,83 @@ const handle=context.window.luma.mount(".x",node=>()=>{cleaned.push(node.name);i
 handle.destroy();
 if(cleaned.join(",")!=="second,first")throw Error("one failed cleanup blocked later cleanup");
 if(errors.length!==1||errors[0].join(",")!=="cleanup issue,second,cleanup")throw Error("cleanup error was not reported");
+""",encoding="utf-8")
+        result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+
+    def test_browser_reactive_render_updates_multiple_targets_and_cleans_up(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        harness=self.root/"test-reactive-render.cjs"
+        harness.write_text(r"""
+const fs=require("fs"),vm=require("vm");
+class FakeNode {
+  constructor(type, text="") { this.nodeType=type; this.text=text; this.childNodes=[]; this.parentNode=null; this.ownerDocument=null; }
+  appendChild(node) {
+    if(node.nodeType===11) { for(const child of [...node.childNodes]) this.appendChild(child); node.childNodes=[]; return node; }
+    if(node.parentNode) node.parentNode.removeChild(node);
+    this.childNodes.push(node); node.parentNode=this; return node;
+  }
+  removeChild(node) { this.childNodes=this.childNodes.filter(x=>x!==node); node.parentNode=null; return node; }
+  replaceChildren(...nodes) { for(const child of [...this.childNodes]) this.removeChild(child); nodes.forEach(n=>this.appendChild(n)); }
+  cloneNode(deep=false) { const copy=new FakeNode(this.nodeType,this.text); copy.ownerDocument=this.ownerDocument; if(deep)this.childNodes.forEach(c=>copy.appendChild(c.cloneNode(true))); return copy; }
+  get textContent() { return this.nodeType===3 ? this.text : this.childNodes.map(n=>n.textContent).join(""); }
+}
+class FakeElement extends FakeNode {
+  constructor(name, classes=[]) { super(1); this.name=name; this.classes=new Set(classes); }
+  matches(s) { return s===".out" && this.classes.has("out"); }
+}
+class FakeDocument {
+  constructor() { this.targets=[]; this.currentScript=null; this.readyState="complete"; }
+  createDocumentFragment() { const n=new FakeNode(11); n.ownerDocument=this; return n; }
+  createTextNode(text) { const n=new FakeNode(3,text); n.ownerDocument=this; return n; }
+  querySelectorAll(s) { return this.targets.filter(n=>n.matches(s)); }
+}
+const document=new FakeDocument(), first=new FakeElement("first",["out"]), second=new FakeElement("second",["out"]);
+first.ownerDocument=second.ownerDocument=document; document.targets=[first,second];
+const context={window:{},document,fetch:async()=>({}),Headers,console}; vm.runInNewContext(fs.readFileSync(process.argv[2],"utf8"),context);
+const luma=context.window.luma, name=luma.state("A"), count=luma.state(1);
+let renders=0;
+const handle=luma.render(".out",[name,count,name],(n,c,again,target)=>{if(n!==again)throw Error("duplicate dependency value mismatch");renders++;return n+":"+c+":"+target.name;});
+if(first.textContent!=="A:1:first"||second.textContent!=="A:1:second"||renders!==2)throw Error("initial or multi-target render failed");
+name.set("<unsafe>");
+if(first.textContent!=="<unsafe>:1:first"||second.textContent!=="<unsafe>:1:second"||renders!==4)throw Error("state render update or dependency deduplication failed");
+count.update(v=>v+1);
+if(first.textContent!=="<unsafe>:2:first"||second.textContent!=="<unsafe>:2:second")throw Error("multi-state update failed");
+if(handle.targetCount!==2||!handle.active)throw Error("render handle metadata failed");
+handle.destroy(); name.set("B");
+if(first.textContent!=="<unsafe>:2:first"||handle.active)throw Error("destroy did not unsubscribe");
+handle.destroy();
+""",encoding="utf-8")
+        result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_browser_reactive_render_is_safe_and_preserves_dom_on_error(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        harness=self.root/"test-reactive-render-errors.cjs"
+        harness.write_text(r"""
+const fs=require("fs"),vm=require("vm");
+class N { constructor(type,text=""){this.nodeType=type;this.text=text;this.childNodes=[];this.parentNode=null;this.ownerDocument=null;} appendChild(n){if(n.nodeType===11){[...n.childNodes].forEach(c=>this.appendChild(c));n.childNodes=[];return n;}if(n.parentNode)n.parentNode.removeChild(n);this.childNodes.push(n);n.parentNode=this;return n;} removeChild(n){this.childNodes=this.childNodes.filter(c=>c!==n);n.parentNode=null;} replaceChildren(...nodes){[...this.childNodes].forEach(n=>this.removeChild(n));nodes.forEach(n=>this.appendChild(n));} cloneNode(){return new N(this.nodeType,this.text);} get textContent(){return this.nodeType===3?this.text:this.childNodes.map(n=>n.textContent).join("");} }
+class D {constructor(){this.currentScript=null;this.readyState="complete";this.target=new N(1);this.target.ownerDocument=this;}createDocumentFragment(){const n=new N(11);n.ownerDocument=this;return n;}createTextNode(t){const n=new N(3,t);n.ownerDocument=this;return n;}querySelectorAll(){return [this.target];}}
+const document=new D(),context={window:{},document,fetch:async()=>({}),Headers,console};vm.runInNewContext(fs.readFileSync(process.argv[2],"utf8"),context);
+const luma=context.window.luma,state=luma.state("safe"),errors=[];
+const handle=luma.render(document.target,state,value=>{if(value==="bad")return {not:"a node"};return "<b>"+value+"</b>";},{onError:e=>errors.push(e.message)});
+if(document.target.textContent!=="<b>safe</b>")throw Error("strings must render as text, not HTML");
+state.set("bad");
+if(document.target.textContent!=="<b>safe</b>"||errors.length!==1)throw Error("failed render should preserve old DOM and report error");
+handle.refresh();
+if(errors.length!==2)throw Error("manual refresh should report render error");
+handle.destroy();
+let invalid=false;try{luma.render(document.target,[],()=> "x")}catch(e){invalid=true;}
+if(!invalid)throw Error("empty dependency list should be rejected");
 """,encoding="utf-8")
         result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
