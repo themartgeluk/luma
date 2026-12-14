@@ -4,6 +4,20 @@
   const branch = "phase-29-download-website";
   const raw = path => `https://raw.githubusercontent.com/${repo}/${branch}/${path}`;
   const groups = [
+    ["Language reference", [
+      ["docs/language-reference/index.md","Language reference overview"],
+      ["docs/language-reference/lexical-structure.md","Lexical structure"],
+      ["docs/language-reference/expressions.md","Expressions and operators"],
+      ["docs/language-reference/declarations-and-types.md","Declarations and types"],
+      ["docs/language-reference/statements.md","Statements and control flow"],
+      ["docs/language-reference/functions.md","Functions"],
+      ["docs/language-reference/collections.md","Collections and objects"],
+      ["docs/language-reference/custom-types.md","Structs, enums and interfaces"],
+      ["docs/language-reference/modules.md","Modules and imports"],
+      ["docs/language-reference/errors.md","Errors and exceptions"],
+      ["docs/language-reference/builtins.md","Global built-ins"],
+      ["docs/language-reference/compatibility.md","Feature compatibility"]
+    ]],
     ["Start here", [
       ["README.md","LUMA overview"],["docs/install/installation.md","Installation"],["docs/install/supported-platforms.md","Supported platforms"],["docs/install/windows.md","Windows"],["docs/install/macos.md","macOS"],["docs/install/macos-pkg.md","macOS package"],["docs/install/linux.md","Linux"],["docs/install/troubleshooting.md","Installation troubleshooting"],["docs/install/updating.md","Updating LUMA"],["docs/install/uninstalling.md","Uninstalling LUMA"],["docs/install/distribution-architecture.md","Distribution architecture"]
     ]],
