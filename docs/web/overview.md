@@ -28,3 +28,8 @@ The first release uses a single application entry file. Additional modules can b
 ## Current boundaries
 
 The initial release is server-rendered. It supports reusable components as LUMA functions returning element trees, dynamic content through normal LUMA expressions and loops, CSS helpers, forms and JSON endpoints. It does not compile arbitrary LUMA functions into browser JavaScript, hydrate component state, or implement a virtual DOM. Use browser JavaScript for client-only behavior and call APIs through window.luma.fetch. The small browser runtime also exposes window.luma.on(selector, event, handler) for delegated DOM events and window.luma.state(initial, render) for local state with an explicit render callback.
+
+
+## Document metadata and assets
+
+The `page(title, body, options)` function accepts an optional third object for the document language, description, browser theme color, body class, favicon, stylesheets, and deferred scripts. Asset paths must be local paths served from `public/`. See [Page document options](page-document-options.md) for the complete option reference and examples.
