@@ -87,13 +87,18 @@ class WebTests(unittest.TestCase):
     def test_all_three_example_projects_build_and_render(self):
         import shutil
         source_root=Path(__file__).parent.parent/"examples"/"web"
-        for name in ("portfolio","blog","interactive"):
+        for name in ("portfolio","blog","interactive","sitebuilder"):
             project=self.root/name
             shutil.copytree(source_root/name,project)
             app=LumaWebApp(project)
             page=app.dispatch("GET","/",{},b"")
             self.assertEqual(page.status,200,name)
             self.assertIn("<html",page.body,name)
+            if name == "sitebuilder":
+                self.assertIn('name="description"', page.body)
+                self.assertIn('href="/site.css"', page.body)
+                self.assertIn('src="/site.js"', page.body)
+                self.assertIn("Build the web.", page.body)
             build_project(project)
         api=LumaWebApp(self.root/"interactive").dispatch("GET","/api/hello?from=test",{},b"")
         self.assertEqual(json.loads(api.body)["query"]["from"],"test")
