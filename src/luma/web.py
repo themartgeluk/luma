@@ -145,7 +145,7 @@ class Page:
 def _validate_response_header_value(value):
     if not isinstance(value, str):
         raise ValueError("response header values must be strings")
-    if len(value) > 8192 or any((ord(char) < 32 and char != "\\t") or ord(char) == 127 or ord(char) > 255 for char in value):
+    if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) == 127 or ord(char) > 255 for char in value):
         raise ValueError("response header value contains invalid control characters")
 
 
