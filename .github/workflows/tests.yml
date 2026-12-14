@@ -29,6 +29,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_tooling.py -v
       - run: python -m unittest discover -s tests -p test_web.py -v
       - run: python -m unittest discover -s tests -p test_web_components.py -v
+      - run: python -m unittest discover -s tests -p test_web_response.py -v
       - run: node --check editors/vscode/extension.js
       - run: python -m json.tool editors/vscode/package.json > /dev/null
       - run: printf 'let value=1\nif value\n say value\nend\n' > /tmp/luma-format-fixture.luma
