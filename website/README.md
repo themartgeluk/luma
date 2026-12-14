@@ -16,9 +16,11 @@ Open `http://localhost:8080`.
 
 Create a Pages project connected to this GitHub repository and use:
 
-- **Production branch:** `main` (or the branch selected for the website release)
-- **Build command:** leave empty
+- **Production branch:** `phase-29-download-website` (the current website release branch)
+- **Build command:** `python scripts/build_website.py`
 - **Build output directory:** `website`
+
+The build command pre-renders every page in the documentation catalogue to standalone HTML under `website/reference/`, and generates `website/robots.txt` plus a sitemap containing the public pages and all generated documentation URLs. The Python script uses only the standard library. Do not clear the build command: without it, the generated crawler-readable documentation and sitemap will not be published.
 - **Root directory:** leave empty
 
 The site uses plain HTML, CSS and JavaScript. The forum API runs through Cloudflare Pages Functions and requires the `FORUM_DB` D1 binding on both production and preview environments.
