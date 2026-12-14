@@ -532,6 +532,9 @@ const luma = {
       }
       nodes.reverse().forEach(unmountNode);
     };
+    const withinRoot = node => root === document
+      ? !!(document.documentElement && document.documentElement.contains(node))
+      : root === node || !!(root.contains && root.contains(node));
     mountTree(root);
     let observer = null;
     if (observe) {
@@ -539,13 +542,13 @@ const luma = {
         if (!active) return;
         for (const record of records) {
           for (const node of record.removedNodes || []) {
-            if (node && !(root === document ? document.documentElement && document.documentElement.contains(node) : root.contains && root.contains(node))) {
+            if (node && !withinRoot(node)) {
               unmountTree(node);
             }
           }
         }
         for (const record of records) {
-          for (const node of record.addedNodes || []) mountTree(node, true);
+          for (const node of record.addedNodes || []) if (withinRoot(node)) mountTree(node, true);
         }
       });
       observer.observe(root, {childList: true, subtree: true});
