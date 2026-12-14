@@ -54,3 +54,5 @@ element("section", {
 ```
 
 Inline style objects accept string or numeric values. Property names are validated and values containing markup delimiters, declaration separators, JavaScript URLs, or CSS expression syntax are rejected. For larger stylesheets, prefer the `style(selector, values)` helper or a file in `public/`.
+
+A local path is validated as a same-origin path when the page is defined; the file itself is resolved from `public/` when the browser requests it. A missing file therefore produces the normal static-file not-found response.
