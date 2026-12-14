@@ -293,11 +293,11 @@ class LumaWebApp:
             self.styles.append(text)
         def redirect(path,status=303):
             if not str(path).startswith("/") or str(path).startswith("//"): raise ValueError("redirect must be local")
-            return Response("",int(status),{"Location":str(path)})
+            return Response("",status,{"Location":str(path)})
         def json_response(data,status=200):
-            return Response(json.dumps(data,ensure_ascii=False),int(status),{},"application/json; charset=utf-8")
+            return Response(json.dumps(data,ensure_ascii=False),status,{},"application/json; charset=utf-8")
         def make_response(body="",status=200,headers=None,content_type="text/html; charset=utf-8"):
-            return Response(body,int(status),dict(headers or {}),str(content_type))
+            return Response(body,status,dict(headers or {}),content_type)
         def csrf():
             return element("input",{"type":"hidden","name":"csrf_token","value":getattr(self._csrf,"token","")})
         builtins={
