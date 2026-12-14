@@ -107,7 +107,7 @@ class WebTests(unittest.TestCase):
 
 
     def test_browser_runtime_exposes_reactive_render_api(self):
-        for api in ("render:", "refresh:", "targetCount:"):
+        for api in ("render:", "refresh:", "get targetCount()"):
             self.assertIn(api, CLIENT_JS)
         self.assertIn("replaceChildren", CLIENT_JS)
         self.assertIn("createTextNode", CLIENT_JS)
