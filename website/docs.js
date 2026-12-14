@@ -7,6 +7,9 @@
     ["Start here", [
       ["README.md","LUMA overview"],["docs/install/installation.md","Installation"],["docs/install/supported-platforms.md","Supported platforms"],["docs/install/windows.md","Windows"],["docs/install/macos.md","macOS"],["docs/install/macos-pkg.md","macOS package"],["docs/install/linux.md","Linux"],["docs/install/troubleshooting.md","Installation troubleshooting"],["docs/install/updating.md","Updating LUMA"],["docs/install/uninstalling.md","Uninstalling LUMA"],["docs/install/distribution-architecture.md","Distribution architecture"]
     ]],
+    ["Website and community", [
+      ["docs/website/overview.md","Website architecture"],["docs/website/downloads.md","Downloads and releases"],["docs/website/forum.md","Community forum"],["docs/website/accounts-and-security.md","Accounts and security"],["docs/website/api-reference.md","Forum API reference"],["docs/website/database-schema.md","Forum database"],["docs/website/deployment.md","Deployment and configuration"],["docs/website/troubleshooting.md","Website troubleshooting"]
+    ]],
     ["Language guide", [
       ["docs/language-overview.md","Language overview"],["docs/syntax.md","Syntax"],["docs/types.md","Types"],["docs/control-flow.md","Control flow"],["docs/functions.md","Functions"],["docs/structs-and-enums.md","Structs and enums"],["docs/pattern-matching.md","Pattern matching"],["docs/functional-programming.md","Functional programming"],["docs/advanced-language.md","Advanced language features"],["docs/error-handling.md","Error handling"],["docs/errors.md","Error reference"],["docs/diagnostics.md","Diagnostics"],["docs/imports.md","Imports"],["docs/modules.md","Modules"],["docs/standard-library.md","Standard library"],["docs/interfaces.md","Interfaces"],["docs/filesystem.md","Filesystem"]
     ]],
