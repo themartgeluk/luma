@@ -388,6 +388,20 @@ class Table:
     def count(self):
         with self.db.connect() as con: return con.execute(f'SELECT COUNT(*) FROM "{self.name}"').fetchone()[0]
 
+def _allowed_methods(routes, path):
+    methods = set()
+    for route in routes:
+        if route.pattern.fullmatch(path):
+            methods.add(route.method)
+    if not methods:
+        return []
+    if "GET" in methods:
+        methods.add("HEAD")
+    methods.add("OPTIONS")
+    order = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+    return [method for method in order if method in methods]
+
+
 class LumaWebApp:
     def __init__(self,root,entry="src/main.luma",dev=False):
         self.root=Path(root).resolve(); self.entry=entry; self.dev=dev
@@ -403,7 +417,7 @@ class LumaWebApp:
         self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}; self.components={}
         def add_route(path,handler,method="GET",is_api=False):
             pattern,names=make_route(path); method=str(method).upper()
-            if method not in {"GET","POST","PUT","PATCH","DELETE"}: raise ValueError("unsupported HTTP method")
+            if method not in {"GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"}: raise ValueError("unsupported HTTP method")
             if any(r.path==path and r.method==method for r in self.routes): raise ValueError("duplicate route")
             self.routes.append(Route(path,method,handler,pattern,is_api))
         def page(title,body,options=None): return Page(str(title),body,_page_options(options))
@@ -495,12 +509,21 @@ class LumaWebApp:
             return Response(data.decode("utf-8",errors="replace"),200,{"Cache-Control":"public, max-age=3600"},kind+"; charset=utf-8")
         return Response(data,200,{"Cache-Control":"public, max-age=3600"},kind)
     def dispatch(self,method,target,headers,body):
+        method=str(method).upper()
         self.fresh(); parsed=urllib.parse.urlsplit(target); path=urllib.parse.unquote(parsed.path)
-        if path=="/__luma/client.js": return Response(CLIENT_JS,200,{},"application/javascript; charset=utf-8")
-        if path=="/__luma/reload": return Response(str(self.stamp),200,{"Cache-Control":"no-store"},"text/plain; charset=utf-8")
-        if path.startswith("/__luma/"): return Response("Not found",404)
+        internal=None
+        if path=="/__luma/client.js": internal=Response(CLIENT_JS,200,{},"application/javascript; charset=utf-8")
+        elif path=="/__luma/reload": internal=Response(str(self.stamp),200,{"Cache-Control":"no-store"},"text/plain; charset=utf-8")
+        elif path.startswith("/__luma/"): return Response("Not found",404)
+        if internal is not None:
+            if method=="OPTIONS": return Response("",204,{"Allow":"GET, HEAD, OPTIONS"})
+            if method not in {"GET","HEAD"}: return Response("Method Not Allowed",405,{"Allow":"GET, HEAD, OPTIONS"})
+            return internal
         static=self.static(path)
-        if static is not None: return static
+        if static is not None:
+            if method=="OPTIONS": return Response("",204,{"Allow":"GET, HEAD, OPTIONS"})
+            if method not in {"GET","HEAD"}: return Response("Method Not Allowed",405,{"Allow":"GET, HEAD, OPTIONS"})
+            return static
         if len(body)>MAX_BODY: return Response("Request body too large",413)
         headers_normalized={str(k).lower():str(v) for k,v in headers.items()}
         raw_content_type=headers_normalized.get("content-type","")
@@ -527,19 +550,30 @@ class LumaWebApp:
         query={k:v[-1] for k,v in query_all.items()}
         form={k:v[-1] for k,v in form_all.items()}
         token=cookies.get("luma_csrf")
-        if method in {"POST","PUT","PATCH","DELETE"}:
-            supplied=headers_normalized.get("x-csrf-token") or form.get("csrf_token")
-            if not token or not supplied or not secrets.compare_digest(token,supplied): return Response("CSRF validation failed",403)
-        if method=="GET" and not token: token=secrets.token_urlsafe(24)
+        if method in {"GET","HEAD"} and not token: token=secrets.token_urlsafe(24)
         self._csrf.token=token or ""
         matched=None; params={}
         for route in self.routes:
             if route.method==method:
                 m=route.pattern.fullmatch(path)
                 if m: matched=route; params={k:urllib.parse.unquote(v) for k,v in m.groupdict().items()}; break
-        if matched is None: return Response("Not found",404)
+        if matched is None and method=="HEAD":
+            for route in self.routes:
+                if route.method=="GET":
+                    m=route.pattern.fullmatch(path)
+                    if m: matched=route; params={k:urllib.parse.unquote(v) for k,v in m.groupdict().items()}; break
+        if matched is None:
+            allowed=_allowed_methods(self.routes,path)
+            if method=="OPTIONS" and allowed:
+                return Response("",204,{"Allow":", ".join(allowed)})
+            if allowed:
+                return Response("Method Not Allowed",405,{"Allow":", ".join(allowed)})
+            return Response("Not found",404)
+        if method in {"POST","PUT","PATCH","DELETE"}:
+            supplied=headers_normalized.get("x-csrf-token") or form.get("csrf_token")
+            if not token or not supplied or not secrets.compare_digest(token,supplied): return Response("CSRF validation failed",403)
         request={
-            "method":method, "path":path, "route":matched.path, "is_api":matched.api,
+            "method":method, "path":path, "route":matched.path, "route_method":matched.method, "is_api":matched.api,
             "params":params, "query":query, "query_all":query_all,
             "headers":headers, "headers_normalized":headers_normalized,
             "cookies":cookies, "form":form, "form_all":form_all, "json":payload,
@@ -570,7 +604,7 @@ class LumaWebApp:
                 result=Response(body_html)
             elif not isinstance(result,Response):
                 result=Response(json.dumps(result,ensure_ascii=False) if matched.api else render(result),200,{},"application/json; charset=utf-8" if matched.api else "text/html; charset=utf-8")
-            if token and method=="GET":
+            if token and method in {"GET","HEAD"}:
                 secure="; Secure" if os.environ.get("LUMA_SECURE_COOKIES")=="1" else ""
                 csrf_header=f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly{secure}"
                 cookie_key=next((key for key in result.headers if key.lower()=="set-cookie"),None)
@@ -855,6 +889,23 @@ if (document.currentScript && document.currentScript.src.includes("/__luma/")) {
 }
 })();"""
 
+def _send_http_response(handler, response, method):
+    payload = response.body if isinstance(response.body, bytes) else str(response.body).encode("utf-8")
+    handler.send_response(response.status)
+    handler.send_header("Content-Type", response.content_type)
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("X-Frame-Options", "DENY")
+    handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+    handler.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+    handler.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    for name, value in _response_header_items(response.headers):
+        handler.send_header(name, value)
+    handler.end_headers()
+    if str(method).upper() != "HEAD":
+        handler.wfile.write(payload)
+
+
 def serve(root,host="127.0.0.1",port=3000,dev=False,entry="src/main.luma"):
     app=LumaWebApp(root,entry,dev)
     class Handler(BaseHTTPRequestHandler):
@@ -865,15 +916,9 @@ def serve(root,host="127.0.0.1",port=3000,dev=False,entry="src/main.luma"):
             else:
                 body=self.rfile.read(length) if length else b""
                 response=app.dispatch(self.command,self.path,dict(self.headers.items()),body)
-            payload=response.body if isinstance(response.body,bytes) else str(response.body).encode("utf-8")
-            self.send_response(response.status); self.send_header("Content-Type",response.content_type); self.send_header("Content-Length",str(len(payload)))
-            self.send_header("X-Content-Type-Options","nosniff"); self.send_header("X-Frame-Options","DENY")
-            self.send_header("Referrer-Policy","strict-origin-when-cross-origin")
-            self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
-            self.send_header("Permissions-Policy","camera=(), microphone=(), geolocation=()")
-            for k,v in _response_header_items(response.headers): self.send_header(k,v)
-            self.end_headers(); self.wfile.write(payload)
-        do_GET=handle_request; do_POST=handle_request; do_PUT=handle_request; do_PATCH=handle_request; do_DELETE=handle_request
+            _send_http_response(self,response,self.command)
+        do_GET=handle_request; do_HEAD=handle_request; do_OPTIONS=handle_request
+        do_POST=handle_request; do_PUT=handle_request; do_PATCH=handle_request; do_DELETE=handle_request
         def log_message(self,fmt,*args):
             if dev: super().log_message(fmt,*args)
     server=ThreadingHTTPServer((host,port),Handler); server.daemon_threads=True

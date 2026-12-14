@@ -9,6 +9,7 @@ Every LUMA Web route handler receives a request object. The object contains pars
 | `method` | HTTP method, such as `GET` or `POST`. |
 | `path` | Decoded URL path for the current request. |
 | `route` | Registered route pattern that matched the request, including parameter placeholders. |
+| `route_method` | Method of the registered handler. For a HEAD request falling back to GET, this is GET while `method` remains HEAD. |
 | `is_api` | Whether the matched route was registered with `api(...)`. |
 | `params` | Named path parameters. |
 | `query` | Query parameters as a key/value object. Repeated keys retain the final value for compatibility. |
