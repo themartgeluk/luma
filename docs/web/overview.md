@@ -45,3 +45,6 @@ Component API details: [registration, props, children, nesting, and return value
 
 
 HTTP response construction, status validation, and safe custom headers are covered in [HTTP responses and headers](http-responses.md).
+
+
+Request parsing, cookies, headers, repeated query/form values, and input limits are documented in [HTTP requests and request data](http-requests.md).
