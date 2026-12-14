@@ -177,7 +177,13 @@ class Response:
             "te", "trailer", "upgrade", "x-content-type-options", "x-frame-options",
             "referrer-policy", "content-security-policy", "permissions-policy",
         }
-        for name, value in self.headers.i            if lowered == "set-cookie" and isinstance(value, (list, tuple)):
+        for name, value in self.headers.items():
+            if not isinstance(name, str) or len(name) > 256 or not re.fullmatch(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+", name):
+                raise ValueError("response header name is invalid")
+            lowered = name.lower()
+            if lowered in managed:
+                raise ValueError("response header is managed by the LUMA Web server: " + name)
+            if lowered == "set-cookie" and isinstance(value, (list, tuple)):
                 if not value:
                     raise ValueError("Set-Cookie must contain at least one header value")
                 if len(value) > MAX_SET_COOKIE_HEADERS:
@@ -199,11 +205,8 @@ def _response_header_items(headers):
                 yield name, cookie_value
         else:
             yield name, value
-rver: " + name)
-            if not isinstance(value, str):
-                raise ValueError("response header values must be strings")
-            if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) == 127 or ord(char) > 255 for char in value):
-                raise ValueError("response header value contains invalid control characters")
+
+
 @dataclass
 class Route:
     path: str
