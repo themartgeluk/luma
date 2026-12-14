@@ -2,7 +2,7 @@ from __future__ import annotations
 import io, json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css, CLIENT_JS, _send_http_response
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css, CLIENT_JS, Response, _send_http_response
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -518,10 +518,8 @@ route("/resource", get_page)
                 pass
 
         handler = FakeHandler()
-        response = LumaWebApp(self.root).dispatch("GET", "/", {}, b"") if (self.root / "luma.toml").exists() else None
-        if response is None:
-            response = __import__("luma.web", fromlist=["Response"]).Response("hello")
+        response = Response("hello")
         _send_http_response(handler, response, "GET")
-        self.assertEqual(handler.wfile.getvalue(), str(response.body).encode("utf-8"))
+        self.assertEqual(handler.wfile.getvalue(), b"hello")
 
 if __name__=="__main__": unittest.main()
