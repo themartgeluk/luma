@@ -75,7 +75,7 @@ def _inline_style(values):
     if not isinstance(values, dict): raise ValueError("style attribute must be an object")
     declarations=[]
     for key, value in values.items():
-        prop=re.sub(r"(?<!^)([A-Z])",r"-\\1",str(key)).lower()
+        prop=re.sub(r"(?<!^)([A-Z])",r"-\1",str(key)).lower()
         if not re.fullmatch(r"--[A-Za-z0-9_-]+|[a-z][a-z0-9-]*",prop):
             raise ValueError("invalid inline CSS property")
         if isinstance(value, bool) or value is None: raise ValueError("inline CSS values must be strings or numbers")
