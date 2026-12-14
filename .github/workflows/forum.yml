@@ -22,3 +22,7 @@ jobs:
         run: node --check 'functions/api/[[path]].js'
       - name: Check forum frontend syntax
         run: node --check website/forum.js
+      - name: Check documentation frontend syntax
+        run: node --check website/docs.js
+      - name: Check main website frontend syntax
+        run: node --check website/app.js
