@@ -13,7 +13,7 @@ class WebResponseValidationTests(unittest.TestCase):
             headers={
                 "Location": "/created/42",
                 "Cache-Control": "no-store",
-                "X-Request-Note": "created\\tby LUMA",
+                "X-Request-Note": "created\tby LUMA",
                 "Set-Cookie": "session=abc; Path=/; HttpOnly; SameSite=Lax",
             },
             content_type="application/json; charset=utf-8",
@@ -37,23 +37,23 @@ class WebResponseValidationTests(unittest.TestCase):
                 Response(body=body)
 
     def test_rejects_invalid_content_type(self):
-        for content_type in ("", "text/html\\r\\nX-Evil: yes", "text/html\\nInjected: yes", None):
+        for content_type in ("", "text/html\r\nX-Evil: yes", "text/html\nInjected: yes", None):
             with self.subTest(content_type=content_type), self.assertRaisesRegex(ValueError, "content type"):
                 Response(content_type=content_type)
 
     def test_rejects_invalid_header_names(self):
-        for name in ("Bad Header", "X-Test\\r\\nInjected", "X:Other", ""):
+        for name in ("Bad Header", "X-Test\r\nInjected", "X:Other", ""):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "header name"):
                 Response(headers={name: "value"})
 
     def test_rejects_header_value_line_breaks_and_controls(self):
-        for value in ("ok\\r\\nInjected: yes", "ok\\nInjected: yes", "bad\\x00value", "bad\\x7fvalue"):
+        for value in ("ok\r\nInjected: yes", "ok\nInjected: yes", "bad\x00value", "bad\x7fvalue"):
             with self.subTest(value=repr(value)), self.assertRaisesRegex(ValueError, "control characters"):
                 Response(headers={"X-Test": value})
 
     def test_allows_horizontal_tab_in_header_value(self):
-        response = Response(headers={"X-Note": "one\\ttwo"})
-        self.assertEqual(response.headers["X-Note"], "one\\ttwo")
+        response = Response(headers={"X-Note": "one\ttwo"})
+        self.assertEqual(response.headers["X-Note"], "one\ttwo")
 
     def test_rejects_non_string_header_values(self):
         with self.assertRaisesRegex(ValueError, "must be strings"):
