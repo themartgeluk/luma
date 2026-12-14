@@ -57,6 +57,16 @@ class WebResponseValidationTests(unittest.TestCase):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "cannot contain a body"):
                 Response(status=status, body="not empty")
 
+    def test_allows_empty_no_content_responses(self):
+        for status in (204, 205, 304):
+            with self.subTest(status=status):
+                self.assertEqual(Response(status=status).body, "")
+
+    def test_rejects_non_object_headers(self):
+        for headers in (None, [], "X-Test: value"):
+            with self.subTest(headers=headers), self.assertRaisesRegex(ValueError, "headers must be an object"):
+                Response(headers=headers)
+
     def test_rejects_non_integer_and_boolean_status(self):
         for status in (True, False, 200.0, "200", None):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "status"):
@@ -103,7 +113,7 @@ class WebResponseValidationTests(unittest.TestCase):
     def test_rejects_server_managed_headers_case_insensitively(self):
         names = (
             "Content-Type", "content-length", "Transfer-Encoding", "Connection",
-            "Date", "Server", "Content-Security-Policy", "X-Frame-Options", "Keep-Alive", "TE", "Trailer", "Upgrade",
+            "Date", "Server", "Content-Security-Policy", "X-Frame-Options", "Keep-Alive", "Proxy-Connection", "TE", "Trailer", "Upgrade",
         )
         for name in names:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "managed by"):
