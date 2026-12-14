@@ -522,4 +522,32 @@ route("/resource", get_page)
         _send_http_response(handler, response, "GET")
         self.assertEqual(handler.wfile.getvalue(), b"hello")
 
+
+    def test_explicit_options_route_takes_precedence(self):
+        self.write_app("""
+function get_page(request)
+    return "get"
+end
+function options_page(request)
+    return "custom options"
+end
+route("/resource", get_page)
+route("/resource", "OPTIONS", options_page)
+""")
+        response = LumaWebApp(self.root).dispatch("OPTIONS", "/resource", {}, b"")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.body, "custom options")
+
+    def test_static_head_options_and_method_mismatch(self):
+        (self.root / "public" / "site.css").write_text("body { color: black; }")
+        app = LumaWebApp(self.root)
+        head = app.dispatch("HEAD", "/site.css", {}, b"")
+        options = app.dispatch("OPTIONS", "/site.css", {}, b"")
+        post = app.dispatch("POST", "/site.css", {}, b"")
+        self.assertEqual(head.status, 200)
+        self.assertEqual(head.body, "body { color: black; }")
+        self.assertEqual(options.status, 204)
+        self.assertEqual(options.headers["Allow"], "GET, HEAD, OPTIONS")
+        self.assertEqual(post.status, 405)
+
 if __name__=="__main__": unittest.main()
