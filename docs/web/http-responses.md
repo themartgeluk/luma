@@ -85,3 +85,22 @@ Invalid response metadata raises a validation error. In development mode, LUMA W
 - [LUMA Web overview](overview.md)
 - [Browser runtime](browser-runtime.md)
 - [Page document options](page-document-options.md)
+
+## Multiple cookies
+
+A response can send multiple cookies by using a list or tuple as the Set-Cookie value. LUMA Web sends each item as a separate header, preserving order:
+
+```luma
+function preferences(request)
+    return respond("Saved", 200, {
+        "Set-Cookie": [
+            cookie("session", "session-token", {secure: true, http_only: true, same_site: "Lax"}),
+            cookie("theme", "dark", {path: "/", same_site: "Lax"})
+        ]
+    })
+end
+
+route("/preferences", preferences)
+```
+
+Only Set-Cookie accepts a list or tuple. Other response header values must remain strings. A response may contain at most 20 Set-Cookie values, with a combined value limit of 16 KiB; every individual value is validated using the normal response-header rules.
