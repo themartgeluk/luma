@@ -28,30 +28,34 @@ class Response:
     content_type: str = "text/html; charset=utf-8"
 
     def __post_init__(self):
-        if isinstance(self.status, bool) or not isinstance(self.status, int) or not 100 <= self.status <= 599:
-            raise ValueError("response status must be an integer from 100 to 599")
+        if isinstance(self.status, bool) or not isinstance(self.status, int) or not 200 <= self.status <= 599:
+            raise ValueError("response status must be an integer from 200 to 599")
         if not isinstance(self.body, (str, bytes)):
             raise ValueError("response body must be text or bytes")
+        if self.status in {204, 304} and self.body not in ("", b""):
+            raise ValueError("responses with status 204 or 304 cannot contain a body")
         if not isinstance(self.content_type, str) or not self.content_type.strip():
             raise ValueError("response content type must be a non-empty string")
-        if any(ord(char) < 32 or ord(char) == 127 for char in self.content_type):
+        if len(self.content_type) > 512 or any(ord(char) < 32 or ord(char) > 255 for char in self.content_type):
             raise ValueError("response content type contains invalid control characters")
         if not isinstance(self.headers, dict):
             raise ValueError("response headers must be an object")
+        if len(self.headers) > 100:
+            raise ValueError("response cannot contain more than 100 headers")
         managed = {
             "content-type", "content-length", "transfer-encoding", "connection",
             "date", "server", "x-content-type-options", "x-frame-options",
             "referrer-policy", "content-security-policy", "permissions-policy",
         }
         for name, value in self.headers.items():
-            if not isinstance(name, str) or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+            if not isinstance(name, str) or len(name) > 256 or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
                 raise ValueError("response header name is invalid")
             lowered = name.lower()
             if lowered in managed:
                 raise ValueError("response header is managed by the LUMA Web server: " + name)
             if not isinstance(value, str):
                 raise ValueError("response header values must be strings")
-            if any((ord(char) < 32 and char != "\t") or ord(char) == 127 for char in value):
+            if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) > 255 for char in value):
                 raise ValueError("response header value contains invalid control characters")
 @dataclass
 class Route:
