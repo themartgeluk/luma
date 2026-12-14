@@ -54,3 +54,6 @@ Cookie response helpers, validation, expiry, and deletion are documented in [HTT
 
 
 HTTP method matching, HEAD fallback, OPTIONS responses, and 405 handling are documented in [HTTP routing semantics](http-routing.md).
+
+
+Static asset ETags, Last-Modified validators, and conditional 304 responses are documented in [Static asset caching](static-caching.md).

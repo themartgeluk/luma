@@ -556,4 +556,115 @@ route("/", home)
         self.assertEqual(options.headers["Allow"], "GET, HEAD, OPTIONS")
         self.assertEqual(post.status, 405)
 
+
+    def test_static_assets_include_etag_last_modified_and_cache_control(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
+        (self.root / "public" / "asset.txt").write_text("cache me")
+        response = LumaWebApp(self.root).dispatch("GET", "/asset.txt", {}, b"")
+        self.assertEqual(response.status, 200)
+        self.assertTrue(response.headers["ETag"].startswith('"'))
+        self.assertTrue(response.headers["ETag"].endswith('"'))
+        self.assertIn("Last-Modified", response.headers)
+        self.assertEqual(response.headers["Cache-Control"], "public, max-age=3600")
+
+    def test_if_none_match_returns_304_for_strong_weak_and_wildcard_tags(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
+        (self.root / "public" / "asset.txt").write_text("cache me")
+        app = LumaWebApp(self.root)
+        first = app.dispatch("GET", "/asset.txt", {}, b"")
+        etag = first.headers["ETag"]
+        for value in (etag, "W/" + etag, "*"):
+            with self.subTest(value=value):
+                response = app.dispatch("GET", "/asset.txt", {"If-None-Match": value}, b"")
+                self.assertEqual(response.status, 304)
+                self.assertEqual(response.body, "")
+                self.assertEqual(response.headers["ETag"], etag)
+                self.assertIn("Last-Modified", response.headers)
+
+    def test_if_none_match_takes_precedence_over_if_modified_since(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
+        (self.root / "public" / "asset.txt").write_text("cache me")
+        app = LumaWebApp(self.root)
+        response = app.dispatch(
+            "GET", "/asset.txt",
+            {"If-None-Match": '"not-the-current-tag"', "If-Modified-Since": "Wed, 21 Oct 2099 07:28:00 GMT"},
+            b"",
+        )
+        self.assertEqual(response.status, 200)
+
+    def test_if_modified_since_returns_304_and_ignores_invalid_dates(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
+        (self.root / "public" / "asset.txt").write_text("cache me")
+        app = LumaWebApp(self.root)
+        first = app.dispatch("GET", "/asset.txt", {}, b"")
+        modified = first.headers["Last-Modified"]
+        unchanged = app.dispatch("GET", "/asset.txt", {"If-Modified-Since": modified}, b"")
+        invalid = app.dispatch("GET", "/asset.txt", {"If-Modified-Since": "not a date"}, b"")
+        self.assertEqual(unchanged.status, 304)
+        self.assertEqual(invalid.status, 200)
+
+    def test_static_etag_changes_when_file_content_changes(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
+        asset = self.root / "public" / "asset.txt"
+        asset.write_text("first version")
+        app = LumaWebApp(self.root)
+        first = app.dispatch("GET", "/asset.txt", {}, b"")
+        asset.write_text("second version")
+        second = app.dispatch("GET", "/asset.txt", {}, b"")
+        self.assertNotEqual(first.headers["ETag"], second.headers["ETag"])
+
+    def test_304_response_does_not_send_content_length(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
+        (self.root / "public" / "asset.txt").write_text("cache me")
+        app = LumaWebApp(self.root)
+        first = app.dispatch("GET", "/asset.txt", {}, b"")
+        response = app.dispatch("GET", "/asset.txt", {"If-None-Match": first.headers["ETag"]}, b"")
+
+        class FakeHandler:
+            def __init__(self):
+                self.wfile = io.BytesIO()
+                self.headers = []
+            def send_response(self, status):
+                self.status = status
+            def send_header(self, name, value):
+                self.headers.append((name, value))
+            def end_headers(self):
+                pass
+
+        handler = FakeHandler()
+        _send_http_response(handler, response, "GET")
+        self.assertEqual(handler.status, 304)
+        self.assertFalse(any(name == "Content-Length" for name, _ in handler.headers))
+        self.assertEqual(handler.wfile.getvalue(), b"")
+
 if __name__=="__main__": unittest.main()

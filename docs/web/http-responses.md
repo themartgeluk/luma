@@ -104,3 +104,7 @@ route("/preferences", preferences)
 ```
 
 Only Set-Cookie accepts a list or tuple. Other response header values must remain strings. A response may contain at most 20 Set-Cookie values, with a combined value limit of 16 KiB; every individual value is validated using the normal response-header rules. GET responses also receive the framework's CSRF cookie; it is appended to application cookies and counts toward the same limits.
+
+## No-content response headers
+
+The HTTP server omits Content-Length for 204 and 304 responses. For HEAD responses with a representation body, it preserves the representation Content-Length while suppressing the body bytes.
