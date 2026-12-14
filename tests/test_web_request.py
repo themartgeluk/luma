@@ -114,7 +114,10 @@ api("/submit", "POST", home)""")
 
 
     def test_rejects_excessive_form_fields(self):
-        self.write_app('function home(request)\\n return "ok"\\nend\\napi("/submit", "POST", home)')
+        self.write_app("""function home(request)
+ return "ok"
+end
+api("/submit", "POST", home)""")
         token = "test-csrf"
         target = "&".join("k" + str(i) + "=v" for i in range(1001)).encode("ascii")
         response = LumaWebApp(self.root).dispatch(
