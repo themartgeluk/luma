@@ -1,6 +1,8 @@
 name: LUMA production crawler smoke test
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
