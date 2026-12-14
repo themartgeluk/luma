@@ -129,7 +129,10 @@ api("/submit", "POST", home)""")
         self.assertEqual(response.status, 400)
 
     def test_rejects_invalid_utf8_in_query(self):
-        self.write_app('function home(request)\n return "ok"\nend\nroute("/", home)')
+        self.write_app("""function home(request)
+    return "ok"
+end
+route("/", home)""")
         response = LumaWebApp(self.root).dispatch("GET", "/?q=%FF", {}, b"")
         self.assertEqual(response.status, 400)
 
@@ -162,20 +165,29 @@ route("/items/{id}", inspect)
         self.assertEqual(json.loads(response.body), {"id": "%2e%2e"})
 
     def test_rejects_encoded_path_separators(self):
-        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/items/{id}", home)')
+        self.write_app("""function home(request)
+    return "ok"
+end
+route("/items/{id}", home)""")
         app = LumaWebApp(self.root)
         self.assertEqual(app.dispatch("GET", "/items/a%2Fb", {}, b"").status, 400)
         self.assertEqual(app.dispatch("GET", "/items/a%5Cb", {}, b"").status, 400)
 
     def test_rejects_malformed_percent_escapes_in_path_and_query(self):
-        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/items/{id}", home)')
+        self.write_app("""function home(request)
+    return "ok"
+end
+route("/items/{id}", home)""")
         app = LumaWebApp(self.root)
         self.assertEqual(app.dispatch("GET", "/items/%ZZ", {}, b"").status, 400)
         self.assertEqual(app.dispatch("GET", "/items/%FF", {}, b"").status, 400)
         self.assertEqual(app.dispatch("GET", "/items/abc?q=%ZZ", {}, b"").status, 400)
 
     def test_rejects_backslashes_dot_segments_and_control_characters_in_paths(self):
-        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/items/{id}", home)')
+        self.write_app("""function home(request)
+    return "ok"
+end
+route("/items/{id}", home)""")
         app = LumaWebApp(self.root)
         self.assertEqual(app.dispatch("GET", "/items/../secret", {}, b"").status, 400)
         self.assertEqual(app.dispatch("GET", "/items/a" + chr(92) + "b", {}, b"").status, 400)
@@ -197,7 +209,10 @@ api("/submit", "POST", submit)
         self.assertEqual(response.status, 400)
 
     def test_request_target_length_is_bounded(self):
-        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/", home)')
+        self.write_app("""function home(request)
+    return "ok"
+end
+route("/", home)""")
         target = "/" + ("a" * 16384)
         response = LumaWebApp(self.root).dispatch("GET", target, {}, b"")
         self.assertEqual(response.status, 414)
