@@ -19,6 +19,7 @@ class Element:
 class Page:
     title: str
     body: Any
+    options: dict = field(default_factory=dict)
 @dataclass
 class Response:
     body: Any = ""
@@ -33,6 +34,33 @@ class Route:
     pattern: Any
     api: bool = False
 
+def _local_asset(value, label):
+    if not isinstance(value, str) or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        raise ValueError(f"{label} must be a local absolute path beginning with /")
+    if any(ord(ch) < 32 for ch in value) or value.lower().startswith(("/javascript:", "/data:")):
+        raise ValueError(f"invalid {label}")
+    return value
+
+def _page_options(options):
+    if options is None: return {}
+    if not isinstance(options, dict): raise ValueError("page options must be an object")
+    allowed = {"description", "lang", "theme_color", "body_class", "favicon", "stylesheets", "scripts"}
+    unknown = set(options) - allowed
+    if unknown: raise ValueError("unknown page option(s): " + ", ".join(sorted(map(str, unknown))))
+    result = dict(options)
+    lang = result.get("lang", "en")
+    if not isinstance(lang, str) or not re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", lang):
+        raise ValueError("page lang must be a valid language tag")
+    result["lang"] = lang
+    for key in ("description", "theme_color", "body_class"):
+        if key in result and not isinstance(result[key], str): raise ValueError(f"{key} must be a string")
+    if "favicon" in result: result["favicon"] = _local_asset(result["favicon"], "favicon")
+    for key in ("stylesheets", "scripts"):
+        values = result.get(key, [])
+        if not isinstance(values, list): raise ValueError(f"{key} must be a list of local paths")
+        result[key] = [_local_asset(value, key[:-1]) for value in values]
+    return result
+
 def element(tag, attrs=None, children=None):
     if not isinstance(tag, str) or not TAG.fullmatch(tag): raise ValueError("invalid HTML tag")
     attrs = attrs or {}
@@ -43,6 +71,21 @@ def element(tag, attrs=None, children=None):
     kids = [] if children is None else children if isinstance(children, list) else [children]
     return Element(tag, dict(attrs), kids)
 
+def _inline_style(values):
+    if not isinstance(values, dict): raise ValueError("style attribute must be an object")
+    declarations=[]
+    for key, value in values.items():
+        prop=re.sub(r"(?<!^)([A-Z])",r"-\1",str(key)).lower()
+        if not re.fullmatch(r"--[A-Za-z0-9_-]+|[a-z][a-z0-9-]*",prop):
+            raise ValueError("invalid inline CSS property")
+        if isinstance(value, bool) or value is None: raise ValueError("inline CSS values must be strings or numbers")
+        text=str(value).strip()
+        lowered=text.lower()
+        if any(token in lowered for token in ("</style", "javascript:", "expression(", "{", "}", "<", ">", ";")):
+            raise ValueError("unsafe inline CSS value")
+        declarations.append(f"{prop}: {text}")
+    return "; ".join(declarations)
+
 def render(value):
     if value is None or value is False: return ""
     if isinstance(value, Element):
@@ -51,7 +94,9 @@ def render(value):
             if val is None or val is False: continue
             key = "class" if key == "className" else key
             if val is True: attrs.append(key)
-            else: attrs.append(f'{key}="{html.escape(str(val), quote=True)}"')
+            else:
+                if key == "style" and isinstance(val, dict): val = _inline_style(val)
+                attrs.append(f'{key}="{html.escape(str(val), quote=True)}"')
         opening="<"+value.tag+(" "+" ".join(attrs) if attrs else "")+">"
         if value.tag.lower() in {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}: return opening
         return opening+"".join(render(x) for x in value.children)+f"</{value.tag}>"
@@ -153,7 +198,7 @@ class LumaWebApp:
             if method not in {"GET","POST","PUT","PATCH","DELETE"}: raise ValueError("unsupported HTTP method")
             if any(r.path==path and r.method==method for r in self.routes): raise ValueError("duplicate route")
             self.routes.append(Route(path,method,handler,pattern,is_api))
-        def page(title,body): return Page(str(title),body)
+        def page(title,body,options=None): return Page(str(title),body,_page_options(options))
         def api(path,method,handler): return add_route(path,handler,method,True)
         def style(selector,values): self.styles.append(css_object(str(selector),values))
         def css(text):
@@ -170,7 +215,7 @@ class LumaWebApp:
             return element("input",{"type":"hidden","name":"csrf_token","value":getattr(self._csrf,"token","")})
         builtins={
             "route":NativeFunction("route",lambda path,*args:add_route(path,args[-1],args[0] if len(args)==2 else "GET"),2,3),
-            "api":NativeFunction("api",api,3,3),"page":NativeFunction("page",page,2,2),
+            "api":NativeFunction("api",api,3,3),"page":NativeFunction("page",page,2,3),
             "element":NativeFunction("element",element,1,3),"style":NativeFunction("style",style,2,2),
             "css":NativeFunction("css",css,1,1),"redirect":NativeFunction("redirect",redirect,1,2),
             "json":NativeFunction("json",json_response,1,2),"respond":NativeFunction("respond",make_response,0,4),
@@ -251,10 +296,21 @@ class LumaWebApp:
                 if isinstance(result,Response): return result
             result=self.interpreter.invoke_luma(matched.handler,[request])
             if isinstance(result,Page):
-                body_html="".join(self.styles)
-                body_html=("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                    f"<title>{html.escape(result.title)}</title><style>{body_html}</style></head><body>{render(result.body)}"
-                    '<script src="/__luma/client.js" defer></script><script src="/luma.js" defer></script></body></html>')
+                options=result.options
+                head=["<meta charset=\"utf-8\">","<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+                      f"<title>{html.escape(result.title)}</title>"]
+                if "description" in options: head.append(f'<meta name="description" content="{html.escape(options["description"],quote=True)}">')
+                if "theme_color" in options: head.append(f'<meta name="theme-color" content="{html.escape(options["theme_color"],quote=True)}">')
+                if "favicon" in options: head.append(f'<link rel="icon" href="{html.escape(options["favicon"],quote=True)}">')
+                for href in options.get("stylesheets", []): head.append(f'<link rel="stylesheet" href="{html.escape(href,quote=True)}">')
+                head.append("<style>"+"".join(self.styles)+"</style>")
+                body_class=options.get("body_class","")
+                body_attr=f' class="{html.escape(body_class,quote=True)}"' if body_class else ""
+                custom_scripts="".join(f'<script src="{html.escape(path,quote=True)}" defer></script>' for path in options.get("scripts", []))
+                body_html=("<!doctype html><html lang=\""+html.escape(options.get("lang","en"),quote=True)+"\"><head>"
+                    +"".join(head)+"</head><body"+body_attr+">"+render(result.body)
+                    +'<script src="/__luma/client.js" defer></script><script src="/luma.js" defer></script>'
+                    +custom_scripts+"</body></html>")
                 result=Response(body_html)
             elif not isinstance(result,Response):
                 result=Response(json.dumps(result,ensure_ascii=False) if matched.api else render(result),200,{},"application/json; charset=utf-8" if matched.api else "text/html; charset=utf-8")
