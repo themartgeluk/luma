@@ -38,3 +38,8 @@ The `page(title, body, options)` function accepts an optional third object for t
 ## Design tokens and themes
 
 Use `theme(name, tokens)` to define named color, spacing, radius, font, shadow, and size tokens as CSS custom properties. Select a theme on an individual page with the `theme` option in `page(title, body, options)`. See [Design tokens and themes](design-tokens-and-themes.md) for the token groups, generated variable names, validation rules, and examples.
+
+
+## Reusable components
+
+Define reusable server-rendered components with `component(name, handler)`, then call them with `use_component(name, props, children)`. Components are ordinary LUMA functions that return safe element trees. See [Reusable components](reusable-components.md) for the API, nested components, examples, and execution limits.
