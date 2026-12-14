@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from luma.web import Response
+from luma.web import LumaWebApp, Response
 
 
 class WebResponseValidationTests(unittest.TestCase):
@@ -20,6 +22,30 @@ class WebResponseValidationTests(unittest.TestCase):
         )
         self.assertEqual(response.status, 201)
         self.assertEqual(response.headers["Location"], "/created/42")
+
+    def test_luma_response_helpers_do_not_coerce_invalid_status_types(self):
+        cases = (
+            ('return json({ok: true}, "200")',),
+            ('return respond("ok", "201")',),
+            ('return redirect("/local", "302")',),
+            ('return json({ok: true}, 200.5)',),
+        )
+        for (statement,) in cases:
+            with self.subTest(statement=statement), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / "src").mkdir()
+                (root / "public").mkdir()
+                (root / "luma.toml").write_text(
+                    '[project]\\nname = "response-test"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n',
+                    encoding="utf-8",
+                )
+                (root / "src" / "main.luma").write_text(
+                    "function home(request)\\n    " + statement + "\\nend\\nroute(\"/\", home)",
+                    encoding="utf-8",
+                )
+                response = LumaWebApp(root, dev=True).dispatch("GET", "/", {}, b"")
+                self.assertEqual(response.status, 500)
+                self.assertIn("response status must be an integer", response.body)
 
     def test_rejects_status_outside_http_range(self):
         for status in (0, 99, 100, 101, 199, 600, 700, -1):
