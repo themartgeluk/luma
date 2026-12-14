@@ -48,3 +48,6 @@ HTTP response construction, status validation, and safe custom headers are cover
 
 
 Request parsing, cookies, headers, repeated query/form values, and input limits are documented in [HTTP requests and request data](http-requests.md).
+
+
+Cookie response helpers, validation, expiry, and deletion are documented in [HTTP cookies](http-cookies.md).

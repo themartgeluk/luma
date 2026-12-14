@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, html, json, mimetypes, os, re, secrets, shutil, sqlite3, threading, time, urllib.parse
+import argparse, datetime, email.utils, html, json, mimetypes, os, re, secrets, shutil, sqlite3, threading, time, urllib.parse
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,6 +12,93 @@ MAX_REQUEST_FIELDS = 1000
 MAX_COOKIE_HEADER = 8192
 MAX_COOKIE_COUNT = 100
 COOKIE_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+
+def _cookie_header(name, value, options=None, delete=False):
+    if not isinstance(name, str) or not COOKIE_NAME.fullmatch(name) or len(name) > 256:
+        raise ValueError("cookie name is invalid")
+    if not isinstance(value, str) or len(value) > 3800:
+        raise ValueError("cookie value must be text no longer than 3800 characters")
+    for char in value:
+        code = ord(char)
+        if not (code == 0x21 or 0x23 <= code <= 0x2b or 0x2d <= code <= 0x3a or 0x3c <= code <= 0x5b or 0x5d <= code <= 0x7e):
+            raise ValueError("cookie value contains characters that must be encoded")
+    if options is None:
+        options = {}
+    if not isinstance(options, dict):
+        raise ValueError("cookie options must be an object")
+    allowed = {"path", "domain", "max_age", "expires", "http_only", "secure", "same_site"}
+    unknown = set(options) - allowed
+    if unknown:
+        raise ValueError("unknown cookie option(s): " + ", ".join(sorted(map(str, unknown))))
+    path = options.get("path", "/")
+    if not isinstance(path, str) or not path.startswith("/") or len(path) > 1024:
+        raise ValueError("cookie path must be a local absolute path no longer than 1024 characters")
+    if any(ord(char) < 0x20 or ord(char) > 0x7e or char == ";" for char in path):
+        raise ValueError("cookie path contains invalid characters")
+    domain = options.get("domain")
+    if domain is not None:
+        if not isinstance(domain, str) or len(domain) > 253:
+            raise ValueError("cookie domain is invalid")
+        labels = domain.split(".")
+        if not all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label) for label in labels):
+            raise ValueError("cookie domain is invalid")
+        domain = domain.lower()
+    secure = options.get("secure", False)
+    http_only = options.get("http_only", False)
+    if not isinstance(secure, bool) or not isinstance(http_only, bool):
+        raise ValueError("cookie secure and http_only options must be booleans")
+    same_site = options.get("same_site")
+    if same_site is not None:
+        if not isinstance(same_site, str) or same_site.lower() not in {"strict", "lax", "none"}:
+            raise ValueError("cookie same_site must be Strict, Lax, or None")
+        same_site = {"strict": "Strict", "lax": "Lax", "none": "None"}[same_site.lower()]
+    if same_site == "None" and not secure:
+        raise ValueError("SameSite=None cookies must also be Secure")
+    if name.startswith("__Secure-") and not secure:
+        raise ValueError("__Secure- cookies must have the Secure attribute")
+    if name.startswith("__Host-") and (not secure or path != "/" or domain is not None):
+        raise ValueError("__Host- cookies require Secure, Path=/, and no Domain attribute")
+    max_age = options.get("max_age")
+    if delete:
+        max_age = 0
+    elif max_age is not None:
+        if isinstance(max_age, bool) or not isinstance(max_age, int) or not -(2 ** 31) <= max_age <= 2 ** 31 - 1:
+            raise ValueError("cookie max_age must be a 32-bit integer")
+    expires = options.get("expires")
+    if delete:
+        expires = "Thu, 01 Jan 1970 00:00:00 GMT"
+    elif expires is not None:
+        if not isinstance(expires, str) or len(expires) > 128 or any(ord(char) < 0x20 or ord(char) > 0x7e for char in expires):
+            raise ValueError("cookie expires must be a valid HTTP date")
+        try:
+            parsed = email.utils.parsedate_to_datetime(expires)
+            if parsed is None or parsed.tzinfo is None:
+                raise ValueError
+            expires = email.utils.format_datetime(parsed.astimezone(datetime.timezone.utc), usegmt=True)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("cookie expires must be a valid HTTP date") from None
+    parts = [name + "=" + value, "Path=" + path]
+    if domain is not None:
+        parts.append("Domain=" + domain)
+    if max_age is not None:
+        parts.append("Max-Age=" + str(max_age))
+    if expires is not None:
+        parts.append("Expires=" + expires)
+    if secure:
+        parts.append("Secure")
+    if http_only:
+        parts.append("HttpOnly")
+    if same_site is not None:
+        parts.append("SameSite=" + same_site)
+    header = "; ".join(parts)
+    if len(header) > 4096:
+        raise ValueError("Set-Cookie header is too large")
+    return header
+
+
+def _delete_cookie(name, options=None):
+    return _cookie_header(name, "", options, delete=True)
 
 def _parse_cookie_header(value):
     if not isinstance(value, str):
@@ -343,7 +430,9 @@ class LumaWebApp:
             "json":NativeFunction("json",json_response,1,2),"respond":NativeFunction("respond",make_response,0,4),
             "middleware":NativeFunction("middleware",lambda fn:self.middleware.append(fn),1,1),
             "sqlite":NativeFunction("sqlite",lambda path:Database(path,self.root),1,1),
-            "csrf":NativeFunction("csrf",csrf,0,0)}
+            "csrf":NativeFunction("csrf",csrf,0,0),
+            "cookie":NativeFunction("cookie",_cookie_header,2,3),
+            "delete_cookie":NativeFunction("delete_cookie",_delete_cookie,1,2)}
         for name,value in builtins.items(): interp.globals.define(name,value,True)
         interp.run(compile_source(source,str(path)))
         self.interpreter=interp; self.stamp=self.source_stamp()
