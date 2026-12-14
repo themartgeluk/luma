@@ -145,7 +145,7 @@ class WebResponseValidationTests(unittest.TestCase):
 
     def test_validates_each_set_cookie_value(self):
         with self.assertRaisesRegex(ValueError, "invalid control characters"):
-            Response(headers={"Set-Cookie": ["a=1", "b=bad\\rvalue"]})
+            Response(headers={"Set-Cookie": ["a=1", "b=bad" + chr(13) + "value"]})
 
     def test_bounds_combined_set_cookie_size(self):
         with self.assertRaisesRegex(ValueError, "combined Set-Cookie"):
