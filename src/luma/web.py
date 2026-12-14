@@ -71,6 +71,21 @@ def element(tag, attrs=None, children=None):
     kids = [] if children is None else children if isinstance(children, list) else [children]
     return Element(tag, dict(attrs), kids)
 
+def _inline_style(values):
+    if not isinstance(values, dict): raise ValueError("style attribute must be an object")
+    declarations=[]
+    for key, value in values.items():
+        prop=re.sub(r"(?<!^)([A-Z])",r"-\\1",str(key)).lower()
+        if not re.fullmatch(r"--[A-Za-z0-9_-]+|[a-z][a-z0-9-]*",prop):
+            raise ValueError("invalid inline CSS property")
+        if isinstance(value, bool) or value is None: raise ValueError("inline CSS values must be strings or numbers")
+        text=str(value).strip()
+        lowered=text.lower()
+        if any(token in lowered for token in ("</style", "javascript:", "expression(", "{", "}", "<", ">", ";")):
+            raise ValueError("unsafe inline CSS value")
+        declarations.append(f"{prop}: {text}")
+    return "; ".join(declarations)
+
 def render(value):
     if value is None or value is False: return ""
     if isinstance(value, Element):
@@ -79,7 +94,9 @@ def render(value):
             if val is None or val is False: continue
             key = "class" if key == "className" else key
             if val is True: attrs.append(key)
-            else: attrs.append(f'{key}="{html.escape(str(val), quote=True)}"')
+            else:
+                if key == "style" and isinstance(val, dict): val = _inline_style(val)
+                attrs.append(f'{key}="{html.escape(str(val), quote=True)}"')
         opening="<"+value.tag+(" "+" ".join(attrs) if attrs else "")+">"
         if value.tag.lower() in {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}: return opening
         return opening+"".join(render(x) for x in value.children)+f"</{value.tag}>"
