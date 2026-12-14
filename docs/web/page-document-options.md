@@ -37,3 +37,20 @@ The framework HTML-escapes attribute values when rendering the document. These o
 ## Compatibility and errors
 
 The third argument is optional, so current projects do not need to change. Unknown option names, invalid language tags, non-string text options, and non-local asset paths raise a validation error while the app is loading or handling the page.
+
+## Inline element styles
+
+An element's `style` attribute can also be an object. LUMA converts camelCase property names to CSS kebab-case:
+
+```luma
+element("section", {
+    style: {
+        backgroundColor: "#14243a",
+        color: "white",
+        padding: "2rem",
+        borderRadius: "1rem"
+    }
+}, ["A styled section"])
+```
+
+Inline style objects accept string or numeric values. Property names are validated and values containing markup delimiters, declaration separators, JavaScript URLs, or CSS expression syntax are rejected. For larger stylesheets, prefer the `style(selector, values)` helper or a file in `public/`.
