@@ -103,6 +103,36 @@ class WebTests(unittest.TestCase):
 
 
 
+
+    def test_registered_component_receives_props_and_children(self):
+        self.write_app('function panel(props, children)\n return element("section", {class: "panel"}, [element("h2", {}, [props.title]), children])\nend\ncomponent("Panel", panel)\nfunction home(request)\n return page("Components", use_component("Panel", {title: "Reusable"}, [element("p", {}, ["Child content"])]))\nend\nroute("/", home)')
+        response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
+        self.assertEqual(response.status,200)
+        self.assertIn('<section class="panel">',response.body)
+        self.assertIn("<h2>Reusable</h2>",response.body)
+        self.assertIn("<p>Child content</p>",response.body)
+
+    def test_components_can_be_nested(self):
+        self.write_app('function badge(props, children)\n return element("span", {class: "badge"}, [children])\nend\nfunction panel(props, children)\n return element("section", {}, [element("h2", {}, [props.title]), use_component("Badge", {}, children)])\nend\ncomponent("Badge", badge)\ncomponent("Panel", panel)\nfunction home(request)\n return page("Nested", use_component("Panel", {title: "Nested"}, ["Inside"]))\nend\nroute("/", home)')
+        response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
+        self.assertEqual(response.status,200)
+        self.assertIn('<span class="badge">Inside</span>',response.body)
+
+    def test_component_names_duplicates_and_unknown_names_are_rejected(self):
+        self.write_app('function panel(props, children)\n return element("div", {}, children)\nend\ncomponent("bad-name", panel)')
+        with self.assertRaises(Exception): LumaWebApp(self.root)
+        self.write_app('function panel(props, children)\n return element("div", {}, children)\nend\ncomponent("Panel", panel)\ncomponent("Panel", panel)')
+        with self.assertRaises(Exception): LumaWebApp(self.root)
+        self.write_app('function home(request)\n return page("Missing", use_component("Missing"))\nend\nroute("/", home)')
+        response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
+        self.assertEqual(response.status,500)
+
+    def test_component_nesting_limit_prevents_unbounded_recursion(self):
+        self.write_app('function loop(props, children)\n return use_component("Loop", {}, children)\nend\ncomponent("Loop", loop)\nfunction home(request)\n return page("Loop", use_component("Loop"))\nend\nroute("/", home)')
+        response=LumaWebApp(self.root,dev=True).dispatch("GET","/",{},b"")
+        self.assertEqual(response.status,500)
+        self.assertIn("nesting limit",response.body.lower())
+
     def test_named_design_tokens_render_on_selected_theme(self):
         self.write_app('theme("ocean", {colors: {primary: "#1463ff", surface: "#ffffff"}, spacing: {small: "0.5rem", large: "2rem"}, radii: {card: "1rem"}, fonts: {body: "system-ui"}})\nfunction home(request)\n return page("Theme", element("main", {}, ["Hello"]), {theme: "ocean"})\nend\nroute("/", home)')
         response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
