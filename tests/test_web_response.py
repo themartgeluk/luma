@@ -177,9 +177,8 @@ route("/", home)
             self.assertEqual(len(response.headers["set-cookie"]), 3)
             self.assertTrue(response.headers["set-cookie"][-1].startswith("luma_csrf="))
             self.assertEqual(
-                [value for _, value in _response_header_items(response.headers)],
+                [value for _, value in _response_header_items(response.headers)][:2],
                 ["session=abc; Path=/; Secure; HttpOnly", "theme=dark; Path=/"],
-            )[:2],
             )
 
 if __name__ == "__main__":
