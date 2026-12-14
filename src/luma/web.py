@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, datetime, email.utils, html, json, mimetypes, os, re, secrets, shutil, sqlite3, threading, time, urllib.parse
+import argparse, datetime, email.utils, hashlib, html, json, mimetypes, os, re, secrets, shutil, sqlite3, threading, time, urllib.parse
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -395,6 +395,31 @@ class Table:
     def count(self):
         with self.db.connect() as con: return con.execute(f'SELECT COUNT(*) FROM "{self.name}"').fetchone()[0]
 
+def _etag_matches(value, etag):
+    if not isinstance(value, str):
+        return False
+    for candidate in value.split(","):
+        candidate = candidate.strip()
+        if candidate == "*" or candidate == etag or (candidate.startswith("W/") and candidate[2:] == etag):
+            return True
+    return False
+
+
+def _is_not_modified(headers, etag, modified_time):
+    if "if-none-match" in headers:
+        return _etag_matches(headers.get("if-none-match"), etag)
+    value = headers.get("if-modified-since")
+    if not isinstance(value, str) or len(value) > 128:
+        return False
+    try:
+        parsed = email.utils.parsedate_to_datetime(value)
+        if parsed is None or parsed.tzinfo is None:
+            return False
+        return int(modified_time) <= int(parsed.timestamp())
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def _allowed_methods(routes, path):
     methods = set()
     for route in routes:
@@ -506,15 +531,23 @@ class LumaWebApp:
                             self.routes,self.middleware,self.styles,self.themes,self.components,self.interpreter=previous
                             self.stamp=stamp
                             print("LUMA Web reload failed: "+str(exc))
-    def static(self,path):
+    def static(self,path,headers=None):
         base=(self.root/"public").resolve(); target=(base/path.lstrip("/")).resolve()
         try: target.relative_to(base)
         except ValueError: return Response("Not found",404)
         if not target.is_file(): return None
-        data=target.read_bytes(); kind=mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        if kind.startswith("text/") or kind in {"application/javascript","application/json"}:
-            return Response(data.decode("utf-8",errors="replace"),200,{"Cache-Control":"public, max-age=3600"},kind+"; charset=utf-8")
-        return Response(data,200,{"Cache-Control":"public, max-age=3600"},kind)
+        stat=target.stat()
+        data=target.read_bytes()
+        kind=mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        etag='"'+hashlib.sha256(data).hexdigest()+'"'
+        last_modified=email.utils.formatdate(stat.st_mtime,usegmt=True)
+        response_headers={"Cache-Control":"public, max-age=3600","ETag":etag,"Last-Modified":last_modified}
+        content_type=kind+"; charset=utf-8" if kind.startswith("text/") or kind in {"application/javascript","application/json"} else kind
+        if _is_not_modified(headers or {},etag,stat.st_mtime):
+            return Response("",304,response_headers,content_type)
+        if content_type != kind:
+            return Response(data.decode("utf-8",errors="replace"),200,response_headers,content_type)
+        return Response(data,200,response_headers,kind)
     def dispatch(self,method,target,headers,body):
         method=str(method).upper()
         self.fresh()
@@ -544,6 +577,7 @@ class LumaWebApp:
                 raise ValueError("dot segments are not allowed in paths")
         except (UnicodeDecodeError,ValueError):
             return Response("Invalid request target",400)
+        headers_normalized={str(k).lower():str(v) for k,v in headers.items()}
         internal=None
         if path=="/__luma/client.js": internal=Response(CLIENT_JS,200,{},"application/javascript; charset=utf-8")
         elif path=="/__luma/reload": internal=Response(str(self.stamp),200,{"Cache-Control":"no-store"},"text/plain; charset=utf-8")
@@ -552,13 +586,12 @@ class LumaWebApp:
             if method=="OPTIONS": return Response("",204,{"Allow":"GET, HEAD, OPTIONS"})
             if method not in {"GET","HEAD"}: return Response("Method Not Allowed",405,{"Allow":"GET, HEAD, OPTIONS"})
             return internal
-        static=self.static(path)
+        static=self.static(path,headers_normalized)
         if static is not None:
             if method=="OPTIONS": return Response("",204,{"Allow":"GET, HEAD, OPTIONS"})
             if method not in {"GET","HEAD"}: return Response("Method Not Allowed",405,{"Allow":"GET, HEAD, OPTIONS"})
             return static
         if len(body)>MAX_BODY: return Response("Request body too large",413)
-        headers_normalized={str(k).lower():str(v) for k,v in headers.items()}
         raw_content_type=headers_normalized.get("content-type","")
         content_type=raw_content_type.split(";",1)[0].strip().lower()
         try:
@@ -928,7 +961,8 @@ def _send_http_response(handler, response, method):
     payload = response.body if isinstance(response.body, bytes) else str(response.body).encode("utf-8")
     handler.send_response(response.status)
     handler.send_header("Content-Type", response.content_type)
-    handler.send_header("Content-Length", str(len(payload)))
+    if response.status not in {204, 304}:
+        handler.send_header("Content-Length", str(len(payload)))
     handler.send_header("X-Content-Type-Options", "nosniff")
     handler.send_header("X-Frame-Options", "DENY")
     handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
