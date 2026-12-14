@@ -8,6 +8,39 @@ from .runtime import LumaFunction, NativeFunction
 from .errors import LumaError
 
 MAX_BODY = 1_048_576
+MAX_REQUEST_FIELDS = 1000
+MAX_COOKIE_HEADER = 8192
+MAX_COOKIE_COUNT = 100
+COOKIE_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+def _parse_cookie_header(value):
+    if not isinstance(value, str):
+        raise ValueError("cookie header must be text")
+    if len(value) > MAX_COOKIE_HEADER:
+        raise ValueError("cookie header is too large")
+    result = {}
+    if not value:
+        return result
+    for pair in value.split(";"):
+        pair = pair.strip()
+        if not pair:
+            continue
+        if "=" not in pair:
+            raise ValueError("malformed cookie pair")
+        name, item = pair.split("=", 1)
+        name, item = name.strip(), item.strip()
+        if not COOKIE_NAME.fullmatch(name):
+            raise ValueError("invalid cookie name")
+        if len(item) > 4096 or any(ord(char) < 0x21 or ord(char) > 0x7e or char == ";" for char in item):
+            raise ValueError("invalid cookie value")
+        if item.startswith('"') and item.endswith('"') and len(item) >= 2:
+            item = item[1:-1]
+        elif '"' in item:
+            raise ValueError("malformed quoted cookie value")
+        result[name] = item
+        if len(result) > MAX_COOKIE_COUNT:
+            raise ValueError("too many request cookies")
+    return result
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 TAG = re.compile(r"^[A-Za-z][A-Za-z0-9:-]*$")
 @dataclass
@@ -26,6 +59,38 @@ class Response:
     status: int = 200
     headers: dict = field(default_factory=dict)
     content_type: str = "text/html; charset=utf-8"
+
+    def __post_init__(self):
+        if isinstance(self.status, bool) or not isinstance(self.status, int) or not 200 <= self.status <= 599:
+            raise ValueError("response status must be an integer from 200 to 599")
+        if not isinstance(self.body, (str, bytes)):
+            raise ValueError("response body must be text or bytes")
+        if self.status in {204, 205, 304} and self.body not in ("", b""):
+            raise ValueError("responses with status 204, 205, or 304 cannot contain a body")
+        if not isinstance(self.content_type, str) or not self.content_type.strip():
+            raise ValueError("response content type must be a non-empty string")
+        if len(self.content_type) > 512 or any(ord(char) < 32 or ord(char) == 127 or ord(char) > 255 for char in self.content_type):
+            raise ValueError("response content type contains invalid control characters")
+        if not isinstance(self.headers, dict):
+            raise ValueError("response headers must be an object")
+        if len(self.headers) > 100:
+            raise ValueError("response cannot contain more than 100 headers")
+        managed = {
+            "content-type", "content-length", "transfer-encoding", "connection",
+            "date", "server", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization",
+            "te", "trailer", "upgrade", "x-content-type-options", "x-frame-options",
+            "referrer-policy", "content-security-policy", "permissions-policy",
+        }
+        for name, value in self.headers.items():
+            if not isinstance(name, str) or len(name) > 256 or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+                raise ValueError("response header name is invalid")
+            lowered = name.lower()
+            if lowered in managed:
+                raise ValueError("response header is managed by the LUMA Web server: " + name)
+            if not isinstance(value, str):
+                raise ValueError("response header values must be strings")
+            if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) == 127 or ord(char) > 255 for char in value):
+                raise ValueError("response header value contains invalid control characters")
 @dataclass
 class Route:
     path: str
@@ -261,11 +326,11 @@ class LumaWebApp:
             self.styles.append(text)
         def redirect(path,status=303):
             if not str(path).startswith("/") or str(path).startswith("//"): raise ValueError("redirect must be local")
-            return Response("",int(status),{"Location":str(path)})
+            return Response("",status,{"Location":str(path)})
         def json_response(data,status=200):
-            return Response(json.dumps(data,ensure_ascii=False),int(status),{},"application/json; charset=utf-8")
+            return Response(json.dumps(data,ensure_ascii=False),status,{},"application/json; charset=utf-8")
         def make_response(body="",status=200,headers=None,content_type="text/html; charset=utf-8"):
-            return Response(body,int(status),dict(headers or {}),str(content_type))
+            return Response(body,status,dict(headers or {}),content_type)
         def csrf():
             return element("input",{"type":"hidden","name":"csrf_token","value":getattr(self._csrf,"token","")})
         builtins={
@@ -319,23 +384,33 @@ class LumaWebApp:
         static=self.static(path)
         if static is not None: return static
         if len(body)>MAX_BODY: return Response("Request body too large",413)
-        query=urllib.parse.parse_qs(parsed.query,keep_blank_values=True); form={}; payload=None
-        ctype=headers.get("Content-Type","").split(";")[0].lower()
+        headers_normalized={str(k).lower():str(v) for k,v in headers.items()}
+        raw_content_type=headers_normalized.get("content-type","")
+        content_type=raw_content_type.split(";",1)[0].strip().lower()
         try:
-            if body and ctype=="application/json":
+            query_all=urllib.parse.parse_qs(
+                parsed.query, keep_blank_values=True, max_num_fields=MAX_REQUEST_FIELDS,
+                encoding="utf-8", errors="strict"
+            )
+            form_all={}
+            payload=None
+            if body and content_type=="application/json":
                 payload=json.loads(body.decode("utf-8"))
                 if not isinstance(payload,(dict,list)): return Response("JSON body must be an object or array",400)
-            elif body and ctype=="application/x-www-form-urlencoded":
-                form={k:v[-1] for k,v in urllib.parse.parse_qs(body.decode("utf-8"),keep_blank_values=True).items()}
+            elif body and content_type=="application/x-www-form-urlencoded":
+                form_all=urllib.parse.parse_qs(
+                    body.decode("utf-8"), keep_blank_values=True, max_num_fields=MAX_REQUEST_FIELDS,
+                    encoding="utf-8", errors="strict"
+                )
             elif body: return Response("Unsupported request content type",415)
-        except (UnicodeDecodeError,json.JSONDecodeError): return Response("Invalid request body",400)
-        cookies={}
-        for pair in headers.get("Cookie","").split(";"):
-            if "=" in pair:
-                k,v=pair.strip().split("=",1); cookies[k]=v
+            cookies=_parse_cookie_header(headers_normalized.get("cookie",""))
+        except (UnicodeDecodeError,json.JSONDecodeError,ValueError):
+            return Response("Invalid request data",400)
+        query={k:v[-1] for k,v in query_all.items()}
+        form={k:v[-1] for k,v in form_all.items()}
         token=cookies.get("luma_csrf")
         if method in {"POST","PUT","PATCH","DELETE"}:
-            supplied=headers.get("X-CSRF-Token") or form.get("csrf_token")
+            supplied=headers_normalized.get("x-csrf-token") or form.get("csrf_token")
             if not token or not supplied or not secrets.compare_digest(token,supplied): return Response("CSRF validation failed",403)
         if method=="GET" and not token: token=secrets.token_urlsafe(24)
         self._csrf.token=token or ""
@@ -345,8 +420,13 @@ class LumaWebApp:
                 m=route.pattern.fullmatch(path)
                 if m: matched=route; params={k:urllib.parse.unquote(v) for k,v in m.groupdict().items()}; break
         if matched is None: return Response("Not found",404)
-        request={"method":method,"path":path,"params":params,"query":{k:v[-1] for k,v in query.items()},
-                 "headers":headers,"cookies":cookies,"form":form,"json":payload}
+        request={
+            "method":method, "path":path, "route":matched.path, "is_api":matched.api,
+            "params":params, "query":query, "query_all":query_all,
+            "headers":headers, "headers_normalized":headers_normalized,
+            "cookies":cookies, "form":form, "form_all":form_all, "json":payload,
+            "content_type":content_type, "body_size":len(body),
+        }
         try:
             for fn in self.middleware:
                 result=self.interpreter.invoke_luma(fn,[request])
