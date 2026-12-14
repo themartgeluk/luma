@@ -71,7 +71,7 @@ api("/inspect", "GET", inspect)
     def test_form_preserves_repeated_values_and_last_value_compatibility(self):
         self.write_app('''
 function inspect(request)
-    return json({form: request.form, form_all: request.form_all})
+    return json({form: request.form, form_all: request.form_all, content_type: request.content_type, body_size: request.body_size})
 end
 api("/submit", "POST", inspect)
 ''')
@@ -85,6 +85,8 @@ api("/submit", "POST", inspect)
         data = json.loads(response.body)
         self.assertEqual(data["form"], {"tag": "two", "empty": ""})
         self.assertEqual(data["form_all"], {"tag": ["one", "two"], "empty": [""]})
+        self.assertEqual(data["content_type"], "application/x-www-form-urlencoded")
+        self.assertEqual(data["body_size"], len(b"tag=one&tag=two&empty="))
 
     def test_header_lookup_for_csrf_is_case_insensitive(self):
         self.write_app('''
@@ -106,6 +108,19 @@ api("/submit", "POST", inspect)
         response = LumaWebApp(self.root).dispatch("GET", target, {}, b"")
         self.assertEqual(response.status, 400)
         self.assertEqual(response.body, "Invalid request data")
+
+
+    def test_rejects_excessive_form_fields(self):
+        self.write_app('function home(request)\\n return "ok"\\nend\\napi("/submit", "POST", home)')
+        token = "test-csrf"
+        target = "&".join("k" + str(i) + "=v" for i in range(1001)).encode("ascii")
+        response = LumaWebApp(self.root).dispatch(
+            "POST", "/submit",
+            {"Cookie": "luma_csrf=" + token, "X-CSRF-Token": token,
+             "Content-Type": "application/x-www-form-urlencoded"},
+            target,
+        )
+        self.assertEqual(response.status, 400)
 
     def test_rejects_invalid_utf8_in_query(self):
         self.write_app('function home(request)\n return "ok"\nend\nroute("/", home)')
