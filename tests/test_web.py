@@ -539,6 +539,12 @@ route("/resource", "OPTIONS", options_page)
         self.assertEqual(response.body, "custom options")
 
     def test_static_head_options_and_method_mismatch(self):
+        self.write_app("""
+function home(request)
+    return "ok"
+end
+route("/", home)
+""")
         (self.root / "public" / "site.css").write_text("body { color: black; }")
         app = LumaWebApp(self.root)
         head = app.dispatch("HEAD", "/site.css", {}, b"")
