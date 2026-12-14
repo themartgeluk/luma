@@ -3,7 +3,7 @@ name: Publish LUMA 1.3.0 Windows and Linux builds
 on:
   push:
     branches:
-      - publish-luma-1.3.0
+      - phase-29-download-website
 
 permissions:
   actions: read
