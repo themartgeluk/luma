@@ -30,7 +30,7 @@ function home(request)
                 ]),
                 element("div", {class: "preview-window"}, [
                     element("div", {class: "window-bar"}, [element("i", {}, []), element("i", {}, []), element("i", {}, [])]),
-                    element("pre", {}, ["function home(request)\n    return page(\"Hello, web.\", element(\"main\", {}, [\n        element(\"h1\", {}, [\"Built with LUMA\"])\n    ]))\nend\n\nroute(\"/\", home)"]),
+                    element("pre", {}, ["function home(request)\n    return page(\"Hello, web.\", \"Built with LUMA\")\nend\n\nroute(\"/\", home)"]),
                     element("div", {class: "preview-status"}, [element("span", {class: "status-dot"}, []), " Server-rendered. Ready."])
                 ])
             ]),
