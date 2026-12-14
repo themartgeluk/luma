@@ -37,7 +37,7 @@ For redirects, use `redirect(path, status)`. Redirect destinations must be local
 
 Status codes must be integers from `200` through `599`. Booleans, strings, floating-point values, informational statuses, and out-of-range values are rejected.
 
-Responses with status `204` or `304` must have an empty body.
+Responses with status `204`, `205`, or `304` must have an empty body.
 
 ## Response headers
 
@@ -46,7 +46,7 @@ Custom headers must be supplied as an object whose keys are valid HTTP header na
 - Header names are case-insensitive for validation.
 - Header values cannot contain line breaks, NUL, DEL, or unsupported control characters. Horizontal tabs are allowed.
 - Header names are limited to 256 characters.
-- Header values are limited to 8,192 characters.
+- Header values are limited to 8,192 characters and must fit the HTTP header character range.
 - A response can contain at most 100 custom headers.
 - Content types must be non-empty, contain no control characters, and be no longer than 512 characters.
 
@@ -70,7 +70,7 @@ Cookie values are application data: generate unpredictable session tokens, set a
 Applications cannot override headers that LUMA Web must control. This includes:
 
 - `Content-Type`, `Content-Length`, and `Transfer-Encoding`
-- `Connection`, `Date`, and `Server`
+- `Connection`, `Keep-Alive`, `TE`, `Trailer`, `Upgrade`, `Date`, and `Server`
 - `X-Content-Type-Options`, `X-Frame-Options`, and `Referrer-Policy`
 - `Content-Security-Policy` and `Permissions-Policy`
 
