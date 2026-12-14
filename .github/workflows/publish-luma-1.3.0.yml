@@ -1,0 +1,59 @@
+name: Publish LUMA 1.3.0 Windows and Linux builds
+
+on:
+  push:
+    branches:
+      - phase-29-download-website
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish verified Windows and Linux downloads
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the already-tested Windows and Linux build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/windows dist/linux release-assets
+          gh run download 49138596594 --repo "${GITHUB_REPOSITORY}" --name luma-Windows-X64 --dir dist/windows
+          gh run download 49138596594 --repo "${GITHUB_REPOSITORY}" --name luma-Linux-X64 --dir dist/linux
+          cp dist/windows/luma-1.3.0-Windows-X64-setup.exe release-assets/
+          cp dist/windows/luma-1.3.0-Windows-X64-setup.exe.sha256 release-assets/
+          cp dist/windows/luma-1.3.0-Windows-X64.zip release-assets/
+          cp dist/windows/luma-1.3.0-Windows-X64.zip.sha256 release-assets/
+          cp dist/linux/luma-1.3.0-Linux-X64.tar.gz release-assets/
+          cp dist/linux/luma-1.3.0-Linux-X64.tar.gz.sha256 release-assets/
+      - name: Verify every package checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          for package in *.exe *.zip *.tar.gz; do
+            test -s "$package"
+            sidecar="$package.sha256"
+            test -s "$sidecar"
+            expected="$(awk '{print tolower($1)}' "$sidecar")"
+            actual="$(sha256sum "$package" | awk '{print $1}')"
+            test "$actual" = "$expected" || { echo "Checksum mismatch: $package" >&2; exit 1; }
+          done
+          sha256sum -c *.sha256
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.3.0
+          target_commitish: ${{ github.sha }}
+          name: LUMA 1.3.0
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/luma-1.3.0-Windows-X64-setup.exe
+            release-assets/luma-1.3.0-Windows-X64-setup.exe.sha256
+            release-assets/luma-1.3.0-Windows-X64.zip
+            release-assets/luma-1.3.0-Windows-X64.zip.sha256
+            release-assets/luma-1.3.0-Linux-X64.tar.gz
+            release-assets/luma-1.3.0-Linux-X64.tar.gz.sha256
