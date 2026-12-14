@@ -46,6 +46,12 @@ class WebTests(unittest.TestCase):
             render(element("img", {"src": "//attacker.example/image.png"}, []))
         with self.assertRaises(ValueError):
             element("iframe", {"srcdoc": "<script>alert(1)</script>"}, [])
+        with self.assertRaises(ValueError):
+            render(element("object", {"data": "data:text/html,hello"}, []))
+        with self.assertRaises(ValueError):
+            render(element("img", {"srcset": "https://safe.example/a.png 1x, javascript:alert(1) 2x"}, []))
+        with self.assertRaises(ValueError):
+            render(element("meta", {"http-equiv": "refresh", "content": "0;url=/other"}, []))
 
     def test_renderer_handles_boolean_and_aria_attributes(self):
         markup = render(element("button", {"disabled": True, "aria-expanded": True, "data-ready": True}, ["Open"]))
@@ -84,7 +90,7 @@ class WebTests(unittest.TestCase):
         app=LumaWebApp(self.root,dev=True); self.assertIn("A",app.dispatch("GET","/",{},b"").body)
         self.write_app('function home(request)\n return page("B", element("p", {}, ["B"]))\nend\nroute("/", home)')
         app.stamp=0; self.assertIn("B",app.dispatch("GET","/",{},b"").body)
-    def test_all_three_example_projects_build_and_render(self):
+    def test_all_web_example_projects_build_and_render(self):
         import shutil
         source_root=Path(__file__).parent.parent/"examples"/"web"
         for name in ("portfolio","blog","interactive","sitebuilder"):
