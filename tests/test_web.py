@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -101,6 +101,27 @@ class WebTests(unittest.TestCase):
             server.shutdown(); server.server_close(); thread.join(timeout=2)
 
 
+
+
+    def test_named_design_tokens_render_on_selected_theme(self):
+        self.write_app('theme("ocean", {colors: {primary: "#1463ff", surface: "#ffffff"}, spacing: {small: "0.5rem", large: "2rem"}, radii: {card: "1rem"}, fonts: {body: "system-ui"}})\nfunction home(request)\n return page("Theme", element("main", {}, ["Hello"]), {theme: "ocean"})\nend\nroute("/", home)')
+        response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
+        self.assertEqual(response.status,200)
+        self.assertIn('data-luma-theme="ocean"',response.body)
+        self.assertIn('--luma-color-primary: #1463ff;',response.body)
+        self.assertIn('--luma-space-large: 2rem;',response.body)
+        self.assertIn('--luma-radius-card: 1rem;',response.body)
+
+    def test_theme_validation_rejects_bad_names_groups_and_values(self):
+        with self.assertRaises(ValueError): _theme_css("bad name", {"colors":{"primary":"red"}})
+        with self.assertRaises(ValueError): _theme_css("default", {"unknown":{"x":"y"}})
+        with self.assertRaises(ValueError): _theme_css("default", {"colors":{"primary":"red; } body { display:none"}})
+        with self.assertRaises(ValueError): _theme_css("default", {"colors":{"primary":"url(https://evil.test)"}})
+        with self.assertRaises(ValueError): _page_options({"theme":"bad theme"})
+
+    def test_duplicate_theme_registration_is_rejected(self):
+        self.write_app('theme("default", {colors: {primary: "blue"}})\ntheme("default", {colors: {primary: "red"}})\nfunction home(request)\n return page("Home", element("p", {}, ["ok"]))\nend\nroute("/", home)')
+        with self.assertRaises(Exception): LumaWebApp(self.root)
 
     def test_element_supports_safe_object_inline_styles(self):
         markup=render(element("div", {"style":{"backgroundColor":"#102030","padding":"1rem","--accent":"orange"}}, ["Styled"]))

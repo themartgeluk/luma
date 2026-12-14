@@ -44,7 +44,7 @@ def _local_asset(value, label):
 def _page_options(options):
     if options is None: return {}
     if not isinstance(options, dict): raise ValueError("page options must be an object")
-    allowed = {"description", "lang", "theme_color", "body_class", "favicon", "stylesheets", "scripts"}
+    allowed = {"description", "lang", "theme_color", "body_class", "favicon", "stylesheets", "scripts", "theme"}
     unknown = set(options) - allowed
     if unknown: raise ValueError("unknown page option(s): " + ", ".join(sorted(map(str, unknown))))
     result = dict(options)
@@ -52,6 +52,7 @@ def _page_options(options):
     if not isinstance(lang, str) or not re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", lang):
         raise ValueError("page lang must be a valid language tag")
     result["lang"] = lang
+    if "theme" in result and (not isinstance(result["theme"], str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", result["theme"])): raise ValueError("theme must be a valid theme name")
     for key in ("description", "theme_color", "body_class"):
         if key in result and not isinstance(result[key], str): raise ValueError(f"{key} must be a string")
     if "favicon" in result: result["favicon"] = _local_asset(result["favicon"], "favicon")
@@ -113,6 +114,32 @@ def make_route(path):
             names.append(name); pieces.append(f"(?P<{name}>[^/]+)")
         else: pieces.append(re.escape(part))
     return re.compile("^/"+"/".join(pieces)+"/?$"),names
+
+
+def _theme_css(name, tokens):
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", name):
+        raise ValueError("theme name must start with a letter and contain only letters, numbers, _ or -")
+    if not isinstance(tokens, dict) or not tokens:
+        raise ValueError("theme expects a non-empty object of token groups")
+    allowed_groups = {"colors": "color", "spacing": "space", "radii": "radius", "fonts": "font", "shadows": "shadow", "sizes": "size"}
+    declarations = []
+    for group, values in tokens.items():
+        if group not in allowed_groups or not isinstance(values, dict) or not values:
+            raise ValueError("theme groups must be colors, spacing, radii, fonts, shadows, or sizes with non-empty objects")
+        prefix = allowed_groups[group]
+        for key, value in values.items():
+            if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", key):
+                raise ValueError("invalid design token name")
+            if isinstance(value, bool) or value is None or not isinstance(value, (str, int, float)):
+                raise ValueError("design token values must be strings or numbers")
+            text = str(value).strip()
+            lowered = text.lower()
+            if not text or any(char in text for char in ";{}<>\\\\") or any(term in lowered for term in ("javascript:", "expression(", "url(", "</style")):
+                raise ValueError("unsafe design token value")
+            declarations.append(f"--luma-{prefix}-{key.replace('_', '-')}: {text};")
+    if not declarations:
+        raise ValueError("theme has no design tokens")
+    return f':root[data-luma-theme="{name}"] {{\n  ' + "\n  ".join(declarations) + "\n}"
 
 def css_object(selector, values):
     if not re.fullmatch(r"[A-Za-z0-9_#.*\-\[\]=\"' :>+~(),]+",selector): raise ValueError("invalid CSS selector")
@@ -183,7 +210,7 @@ class Table:
 class LumaWebApp:
     def __init__(self,root,entry="src/main.luma",dev=False):
         self.root=Path(root).resolve(); self.entry=entry; self.dev=dev
-        self.routes=[]; self.middleware=[]; self.styles=[]; self._csrf=threading.local(); self._lock=threading.RLock(); self.stamp=0
+        self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}; self._csrf=threading.local(); self._lock=threading.RLock(); self.stamp=0
         self.reload()
     def reload(self):
         from .cli import compile_source
@@ -192,7 +219,7 @@ class LumaWebApp:
         try: path.relative_to(self.root)
         except ValueError: raise ValueError("entry point must be inside project root")
         source=path.read_text(encoding="utf-8"); interp=Interpreter(source=source,filename=str(path))
-        self.routes=[]; self.middleware=[]; self.styles=[]
+        self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}
         def add_route(path,handler,method="GET",is_api=False):
             pattern,names=make_route(path); method=str(method).upper()
             if method not in {"GET","POST","PUT","PATCH","DELETE"}: raise ValueError("unsupported HTTP method")
@@ -201,6 +228,10 @@ class LumaWebApp:
         def page(title,body,options=None): return Page(str(title),body,_page_options(options))
         def api(path,method,handler): return add_route(path,handler,method,True)
         def style(selector,values): self.styles.append(css_object(str(selector),values))
+        def register_theme(name,tokens):
+            name=str(name)
+            if name in self.themes: raise ValueError("duplicate LUMA theme: "+name)
+            self.themes[name]=_theme_css(name,tokens)
         def css(text):
             if not isinstance(text,str) or "</style" in text.lower(): raise ValueError("unsafe CSS")
             self.styles.append(text)
@@ -217,6 +248,7 @@ class LumaWebApp:
             "route":NativeFunction("route",lambda path,*args:add_route(path,args[-1],args[0] if len(args)==2 else "GET"),2,3),
             "api":NativeFunction("api",api,3,3),"page":NativeFunction("page",page,2,3),
             "element":NativeFunction("element",element,1,3),"style":NativeFunction("style",style,2,2),
+            "theme":NativeFunction("theme",register_theme,2,2),
             "css":NativeFunction("css",css,1,1),"redirect":NativeFunction("redirect",redirect,1,2),
             "json":NativeFunction("json",json_response,1,2),"respond":NativeFunction("respond",make_response,0,4),
             "middleware":NativeFunction("middleware",lambda fn:self.middleware.append(fn),1,1),
@@ -238,11 +270,11 @@ class LumaWebApp:
             if stamp!=self.stamp:
                 with self._lock:
                     if stamp!=self.stamp:
-                        previous=(self.routes,self.middleware,self.styles,self.interpreter)
+                        previous=(self.routes,self.middleware,self.styles,self.themes,self.interpreter)
                         try:
                             self.reload()
                         except Exception as exc:
-                            self.routes,self.middleware,self.styles,self.interpreter=previous
+                            self.routes,self.middleware,self.styles,self.themes,self.interpreter=previous
                             self.stamp=stamp
                             print("LUMA Web reload failed: "+str(exc))
     def static(self,path):
@@ -303,11 +335,12 @@ class LumaWebApp:
                 if "theme_color" in options: head.append(f'<meta name="theme-color" content="{html.escape(options["theme_color"],quote=True)}">')
                 if "favicon" in options: head.append(f'<link rel="icon" href="{html.escape(options["favicon"],quote=True)}">')
                 for href in options.get("stylesheets", []): head.append(f'<link rel="stylesheet" href="{html.escape(href,quote=True)}">')
-                head.append("<style>"+"".join(self.styles)+"</style>")
+                head.append("<style>"+"".join(self.styles)+"".join(self.themes.values())+"</style>")
                 body_class=options.get("body_class","")
                 body_attr=f' class="{html.escape(body_class,quote=True)}"' if body_class else ""
                 custom_scripts="".join(f'<script src="{html.escape(path,quote=True)}" defer></script>' for path in options.get("scripts", []))
-                body_html=("<!doctype html><html lang=\""+html.escape(options.get("lang","en"),quote=True)+"\"><head>"
+                theme_attr=(' data-luma-theme="'+html.escape(options["theme"],quote=True)+'"') if options.get("theme") else ""
+                body_html=("<!doctype html><html lang=\""+html.escape(options.get("lang","en"),quote=True)+"\""+theme_attr+"><head>"
                     +"".join(head)+"</head><body"+body_attr+">"+render(result.body)
                     +'<script src="/__luma/client.js" defer></script><script src="/luma.js" defer></script>'
                     +custom_scripts+"</body></html>")
