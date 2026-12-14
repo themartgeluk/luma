@@ -8,7 +8,7 @@ LUMA Web is the official server-rendered web framework shipped with LUMA 0.5.0. 
 - The web runtime registers native functions such as route, page, element, api, style, sqlite and csrf in the application's interpreter.
 - A threaded Python HTTP server adapts HTTP requests into LUMA request objects and invokes registered LUMA functions.
 - HTML is generated from element trees; text and attribute values are escaped.
-- Browser JavaScript is a separate small runtime exposed as window.luma.fetch. It never evaluates LUMA source.
+- Browser JavaScript is a separate helper runtime exposed as `window.luma`. It provides same-origin fetch/JSON helpers, delegated events, reactive state, text/value bindings, component mounting/cleanup, and scoped reactive render regions. It never evaluates LUMA source.
 - SQLite is accessed through native adapters. Values are bound as SQL parameters.
 
 ## Project structure
@@ -27,8 +27,9 @@ The first release uses a single application entry file. Additional modules can b
 
 ## Current boundaries
 
-The initial release is server-rendered. It supports reusable components as LUMA functions returning element trees, dynamic content through normal LUMA expressions and loops, CSS helpers, forms and JSON endpoints. It does not compile arbitrary LUMA functions into browser JavaScript, hydrate component state, or implement a virtual DOM. Use browser JavaScript for client-only behavior and call APIs through window.luma.fetch. The small browser runtime also exposes window.luma.on(selector, event, handler) for delegated DOM events and window.luma.state(initial, render) for local state with an explicit render callback.
+The initial release is server-rendered. It supports reusable components as LUMA functions, with browser-side lifecycle and reactive DOM helpers. `luma.render()` updates the contents of a selected region when its state dependencies change; it does not implement virtual-DOM diffing, keyed reconciliation, hydration, or browser-side LUMA execution.
 
+Use browser JavaScript for client-only behavior and call server APIs through `window.luma.fetch()` or `window.luma.json()`. The full browser API, including component lifecycle and reactive rendering, is documented in [Browser runtime](browser-runtime.md).
 
 ## Document metadata and assets
 
