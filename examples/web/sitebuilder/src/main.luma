@@ -51,7 +51,7 @@ function home(request)
                     element("p", {class: "eyebrow"}, ["DESIGN WITHOUT LIMITS"]),
                     element("h2", {}, ["Make it feel like your website."]),
                     element("p", {}, ["LUMA outputs HTML. CSS does the visual work: typography, color, spacing, layout, hover states and motion."]),
-                    element("a", {class: "text-link", href: "/assets/site.css"}, ["View the demo stylesheet"])
+                    element("a", {class: "text-link", href: "/site.css"}, ["View the demo stylesheet"])
                 ]),
                 element("div", {class: "design-showcase"}, [
                     element("div", {class: "showcase-orbit orbit-one"}, []),
