@@ -578,7 +578,10 @@ class LumaWebApp:
                     result.headers["Set-Cookie"]=csrf_header
                 else:
                     existing=result.headers[cookie_key]
-                    result.headers[cookie_key]=[existing,csrf_header] if isinstance(existing,str) else [*existing,csrf_header]
+                    values=[existing] if isinstance(existing,str) else list(existing)
+                    if len(values) >= MAX_SET_COOKIE_HEADERS or sum(len(value) for value in values) + len(csrf_header) > MAX_SET_COOKIE_BYTES:
+                        raise ValueError("application cookies leave no room for the automatic CSRF cookie")
+                    result.headers[cookie_key]=values+[csrf_header]
             return result
         except Exception as exc:
             return Response("Internal Server Error" if not self.dev else "Internal Server Error: "+str(exc),500)
