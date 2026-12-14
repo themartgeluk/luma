@@ -3,7 +3,7 @@ import hashlib, io, json, os, tarfile, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from luma.package_manager import (LPMError, PackageManager, Registry, create_archive,
+from luma.package_manager import (LPMError, MAX_ARCHIVE_BYTES, PackageManager, Registry, create_archive,
                                   parse_version, satisfies, read_toml)
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
@@ -34,6 +34,10 @@ class LPMTests(unittest.TestCase):
             '[project]\nname = "demo"\nversion = "1.0.0"\ndescription = "test"\nentry-point = "main.luma"\n'
             f'\n[registry]\nurl = "{self.registry_url}"\n',encoding="utf-8")
         return PackageManager(self.root,output=lambda _:None)
+    def test_file_registry_uri_resolves_to_native_absolute_path(self):
+        registry=Registry(self.registry_url)
+        self.assertEqual(registry._local_root(),self.registry_path.resolve())
+
     def test_semver_ranges(self):
         self.assertTrue(satisfies("1.8.2","^1.2.0"))
         self.assertFalse(satisfies("2.0.0","^1.2.0"))
@@ -91,6 +95,14 @@ class LPMTests(unittest.TestCase):
         info=manager._resolve({"greeting":"*"})["greeting"]
         info["sha256"]="0"*64
         with self.assertRaises(LPMError):manager._install_one("greeting",info)
+    def test_registry_resource_size_is_bounded_before_read(self):
+        registry = Registry(self.registry_url)
+        oversized = self.registry_path / "oversized.bin"
+        with oversized.open("wb") as stream:
+            stream.truncate(MAX_ARCHIVE_BYTES + 1)
+        with self.assertRaisesRegex(LPMError, "50 MiB download limit"):
+            registry._read("oversized.bin")
+
     def test_archive_path_traversal_is_rejected(self):
         manager=self.make_project()
         buf=io.BytesIO()
@@ -101,6 +113,31 @@ class LPMTests(unittest.TestCase):
         fake={"version":"1.0.0","archive":"packages/greeting/1.0.0.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
         with self.assertRaises(LPMError):manager._install_one("greeting",fake)
         self.assertFalse((self.root/"escape.txt").exists())
+    def test_archive_duplicate_paths_are_rejected(self):
+        manager=self.make_project()
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf,mode="w:gz") as tar:
+            for _ in range(2):
+                info=tarfile.TarInfo("duplicate.txt");data=b"x";info.size=len(data)
+                tar.addfile(info,io.BytesIO(data))
+        archive=buf.getvalue()
+        Registry(self.registry_url)._write_local("packages/greeting/duplicate.tar.gz",archive)
+        fake={"version":"1.0.0","archive":"packages/greeting/duplicate.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
+        with self.assertRaisesRegex(LPMError,"Duplicate archive path"):
+            manager._install_one("greeting",fake)
+
+    def test_archive_entry_count_is_bounded(self):
+        manager=self.make_project()
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf,mode="w:gz") as tar:
+            for index in range(10_001):
+                tar.addfile(tarfile.TarInfo(f"empty/{index}"))
+        archive=buf.getvalue()
+        Registry(self.registry_url)._write_local("packages/greeting/many.tar.gz",archive)
+        fake={"version":"1.0.0","archive":"packages/greeting/many.tar.gz","sha256":hashlib.sha256(archive).hexdigest()}
+        with self.assertRaisesRegex(LPMError,"more than 10,000 entries"):
+            manager._install_one("greeting",fake)
+
     def test_lockfile_pins_exact_version(self):
         self.make_package("greeting","1.0.0")
         manager=self.make_project();manager.install(["greeting"])

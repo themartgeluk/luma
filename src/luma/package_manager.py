@@ -23,6 +23,7 @@ from typing import Any
 from . import __version__
 
 DEFAULT_REGISTRY = "https://registry.luma-lang.org"
+MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 class LPMError(Exception):
@@ -160,24 +161,39 @@ class Registry:
     @property
     def local(self): return urllib.parse.urlparse(self.url).scheme=="file"
 
+    def _local_root(self) -> Path:
+        parsed=urllib.parse.urlparse(self.url)
+        if parsed.netloc not in ("", "localhost"):
+            raise LPMError("File registries must use a local filesystem path")
+        return Path(urllib.request.url2pathname(parsed.path)).resolve()
+
     def _read(self, relative: str) -> bytes:
         path=safe_relative(relative)
         if self.local:
-            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
+            base=self._local_root()
             target=(base/Path(*path.parts)).resolve()
             try: target.relative_to(base)
             except ValueError: raise LPMError("Registry path escapes its root")
-            try: return target.read_bytes()
+            try:
+                if target.stat().st_size > MAX_ARCHIVE_BYTES:
+                    raise LPMError("Registry resource exceeds the 50 MiB download limit")
+                return target.read_bytes()
+            except LPMError:
+                raise
             except OSError as exc: raise LPMError(f"Registry resource unavailable: {relative}: {exc}")
         req=urllib.request.Request(urllib.parse.urljoin(self.url,str(path)))
         if self.token: req.add_header("Authorization","Bearer "+self.token)
         try:
-            with urllib.request.urlopen(req,timeout=self.timeout) as response: return response.read()
+            with urllib.request.urlopen(req,timeout=self.timeout) as response:
+                data = response.read(MAX_ARCHIVE_BYTES + 1)
+                if len(data) > MAX_ARCHIVE_BYTES:
+                    raise LPMError("Registry resource exceeds the 50 MiB download limit")
+                return data
         except urllib.error.HTTPError as exc: raise LPMError(f"Registry returned HTTP {exc.code} for {relative}")
         except (urllib.error.URLError,TimeoutError) as exc: raise LPMError(f"Cannot reach registry: {exc}")
 
     def _write_local(self, relative: str, data: bytes):
-        path=safe_relative(relative);base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()
+        path=safe_relative(relative);base=self._local_root()
         target=(base/Path(*path.parts)).resolve()
         try:target.relative_to(base)
         except ValueError:raise LPMError("Registry path escapes its root")
@@ -202,7 +218,7 @@ class Registry:
 
     def search(self, query: str) -> list[dict[str,Any]]:
         if self.local:
-            base=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/"index"
+            base=self._local_root()/"index"
             if not base.exists(): return []
             result=[]
             for path in sorted(base.glob("*.json")):
@@ -226,7 +242,7 @@ class Registry:
             index["versions"].append({"version":version,"archive":archive_path,"sha256":hashlib.sha256(archive).hexdigest(),"dependencies":metadata.get("dependencies",{})})
             index["versions"].sort(key=lambda x:parse_version(x["version"]),reverse=True)
             index["description"]=metadata.get("description","")
-            target=Path(urllib.parse.unquote(urllib.parse.urlparse(self.url).path)).resolve()/index_path
+            target=self._local_root()/index_path
             target.parent.mkdir(parents=True,exist_ok=True)
             temp=target.with_suffix(".tmp")
             temp.write_text(json.dumps(index,indent=2),encoding="utf-8");temp.replace(target)
@@ -313,10 +329,12 @@ class PackageManager:
     def _install_one(self,name: str,info: dict[str,Any]):
         cache=self.root/".luma"/"cache"/f"{name}-{info['version']}.tar.gz"
         if cache.is_file():
+            if cache.stat().st_size > MAX_ARCHIVE_BYTES:
+                raise LPMError(f"Cached package archive for {name} exceeds the 50 MiB download limit")
             archive=cache.read_bytes()
         else:
             archive=self.registry.download(info["archive"])
-        if len(archive) > 50 * 1024 * 1024: raise LPMError(f"Package archive for {name} exceeds the 50 MiB download limit")
+        if len(archive) > MAX_ARCHIVE_BYTES: raise LPMError(f"Package archive for {name} exceeds the 50 MiB download limit")
         digest=hashlib.sha256(archive).hexdigest()
         if digest!=info["sha256"]: raise LPMError(f"Integrity verification failed for {name}@{info['version']}")
         cache.parent.mkdir(parents=True,exist_ok=True)
@@ -332,11 +350,18 @@ class PackageManager:
                 with tarfile.open(fileobj=__import__("io").BytesIO(archive),mode="r:gz") as tar:
                     members=tar.getmembers()
                     if not members: raise LPMError(f"Package archive for {name} is empty")
+                    if len(members) > 10_000:
+                        raise LPMError(f"Package archive for {name} contains more than 10,000 entries")
                     total_size=0
+                    seen_paths=set()
                     for member in members:
                         total_size += member.size
                         if total_size > 200 * 1024 * 1024: raise LPMError(f"Expanded package {name} exceeds the 200 MiB extraction limit")
                         rel=safe_relative(member.name)
+                        normalized=rel.as_posix().rstrip("/")
+                        if normalized in seen_paths:
+                            raise LPMError(f"Duplicate archive path in {name}: {member.name}")
+                        seen_paths.add(normalized)
                         if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
                             raise LPMError(f"Unsafe archive entry in {name}: {member.name}")
                         dest=(temp/Path(*rel.parts)).resolve()

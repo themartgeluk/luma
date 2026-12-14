@@ -54,6 +54,22 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(ctx.exception.filename,"test.luma")
         self.assertEqual(ctx.exception.line,2)
         self.assertIn("say missing",str(ctx.exception))
+    def test_diagnostics_expose_stable_codes_and_suggestions(self):
+        from luma.errors import LumaError
+        with self.assertRaises(LexError) as lexical:
+            compile_source("say @", "bad.luma")
+        self.assertEqual(lexical.exception.code, "LUMA1001")
+        self.assertIn("[LUMA1001]", str(lexical.exception))
+        with self.assertRaises(ParseError) as syntax:
+            compile_source("let = 3", "bad.luma")
+        self.assertEqual(syntax.exception.code, "LUMA2001")
+        self.assertIn("[LUMA2001]", str(syntax.exception))
+        runtime = RuntimeLumaError("example", filename="sample.luma", line=2, column=3,
+                                   source="one\\ntwo", suggestion="check the value")
+        self.assertEqual(runtime.code, "LUMA3001")
+        self.assertIn("suggestion: check the value", str(runtime))
+        self.assertIsInstance(runtime, LumaError)
+
     def test_invalid_syntax_and_lexing(self):
         with self.assertRaises(ParseError):compile_source('let = 3','bad.luma')
         with self.assertRaises(LexError):compile_source('say @','bad.luma')
