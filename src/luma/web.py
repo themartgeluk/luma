@@ -51,7 +51,7 @@ class Response:
                 raise ValueError("response header is managed by the LUMA Web server: " + name)
             if not isinstance(value, str):
                 raise ValueError("response header values must be strings")
-            if any((ord(char) < 32 and char != "\\t") or ord(char) == 127 for char in value):
+            if any((ord(char) < 32 and char != "\t") or ord(char) == 127 for char in value):
                 raise ValueError("response header value contains invalid control characters")
 @dataclass
 class Route:
