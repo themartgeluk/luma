@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css, CLIENT_JS
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -103,6 +103,53 @@ class WebTests(unittest.TestCase):
 
 
 
+
+
+    def test_browser_runtime_exposes_reactive_and_dom_helpers(self):
+        for api in ("json:", "on:", "state:", "bindText:", "bindValue:", "ready:"):
+            self.assertIn(api, CLIENT_JS)
+        self.assertIn("textContent", CLIENT_JS)
+        self.assertIn('credentials: "same-origin"', CLIENT_JS)
+        self.assertIn("removeEventListener", CLIENT_JS)
+
+    def test_browser_runtime_javascript_syntax(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        result=subprocess.run([node,"--check",str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_browser_state_api_behaves_in_node(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        harness=self.root/"test-client.cjs"
+        harness.write_text("""
+const fs = require("fs");
+const vm = require("vm");
+const source = fs.readFileSync(process.argv[2], "utf8");
+const context = {window: {}, document: {currentScript: null, readyState: "complete"}, fetch: async () => ({ok:true,status:200,text:async()=>"{}"}), Headers, Element: class Element {}};
+vm.runInNewContext(source, context);
+const state = context.window.luma.state(2);
+let seen = [];
+const off = state.subscribe(value => seen.push(value), {immediate:true});
+state.set(value => value + 3);
+state.update(value => value * 2);
+if (state.get() !== 10 || seen.join(",") !== "2,5,10") throw new Error("state notifications or update failed");
+off();
+state.set(11);
+if (seen.join(",") !== "2,5,10") throw new Error("unsubscribe failed");
+state.destroy();
+state.set(12);
+if (state.get() !== 11) throw new Error("destroy should freeze state");
+if (typeof context.window.luma.bindText !== "function" || typeof context.window.luma.json !== "function") throw new Error("missing browser helper");
+""",encoding="utf-8")
+        result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
 
     def test_registered_component_receives_props_and_children(self):
         self.write_app('function panel(props, children)\n return element("section", {class: "panel"}, [element("h2", {}, [props.title]), children])\nend\ncomponent("Panel", panel)\nfunction home(request)\n return page("Components", use_component("Panel", {title: "Reusable"}, [element("p", {}, ["Child content"])]))\nend\nroute("/", home)')
