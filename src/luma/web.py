@@ -9,6 +9,8 @@ from .errors import LumaError
 
 MAX_BODY = 1_048_576
 MAX_REQUEST_FIELDS = 1000
+MAX_REQUEST_TARGET = 16_384
+MAX_REQUEST_PATH = 8_192
 MAX_COOKIE_HEADER = 8192
 MAX_COOKIE_COUNT = 100
 MAX_SET_COOKIE_HEADERS = 20
@@ -101,6 +103,11 @@ def _cookie_header(name, value, options=None, delete=False):
 
 def _delete_cookie(name, options=None):
     return _cookie_header(name, "", options, delete=True)
+
+def _validate_percent_encoding(value):
+    if not isinstance(value, str) or re.search(r"%(?![0-9A-Fa-f]{2})", value):
+        raise ValueError("malformed percent-encoding")
+
 
 def _parse_cookie_header(value):
     if not isinstance(value, str):
@@ -510,7 +517,33 @@ class LumaWebApp:
         return Response(data,200,{"Cache-Control":"public, max-age=3600"},kind)
     def dispatch(self,method,target,headers,body):
         method=str(method).upper()
-        self.fresh(); parsed=urllib.parse.urlsplit(target); path=urllib.parse.unquote(parsed.path)
+        self.fresh()
+        if not isinstance(target, str) or len(target) > MAX_REQUEST_TARGET:
+            return Response("Request target too long",414)
+        if any(ord(char) < 0x20 or ord(char) == 0x7f for char in target):
+            return Response("Invalid request target",400)
+        try:
+            parsed=urllib.parse.urlsplit(target)
+            raw_path=parsed.path
+            if parsed.scheme or parsed.netloc or parsed.fragment or "#" in target:
+                raise ValueError("invalid request target form")
+            if not raw_path.startswith("/") or raw_path.startswith("//"):
+                raise ValueError("request path must be origin-form")
+            if len(raw_path) > MAX_REQUEST_PATH or len(parsed.query) > MAX_REQUEST_TARGET:
+                return Response("Request target too long",414)
+            _validate_percent_encoding(raw_path)
+            _validate_percent_encoding(parsed.query)
+            if re.search(r"%(?:2f|5c)", raw_path, re.IGNORECASE):
+                raise ValueError("encoded path separators are not allowed")
+            path=urllib.parse.unquote(raw_path, encoding="utf-8", errors="strict")
+            if len(path) > MAX_REQUEST_PATH or "\\" in path:
+                raise ValueError("invalid decoded request path")
+            if any(ord(char) < 0x20 or ord(char) == 0x7f for char in path):
+                raise ValueError("control characters are not allowed in paths")
+            if any(segment in {".", ".."} for segment in path.split("/")):
+                raise ValueError("dot segments are not allowed in paths")
+        except (UnicodeDecodeError,ValueError):
+            return Response("Invalid request target",400)
         internal=None
         if path=="/__luma/client.js": internal=Response(CLIENT_JS,200,{},"application/javascript; charset=utf-8")
         elif path=="/__luma/reload": internal=Response(str(self.stamp),200,{"Cache-Control":"no-store"},"text/plain; charset=utf-8")
@@ -539,8 +572,10 @@ class LumaWebApp:
                 payload=json.loads(body.decode("utf-8"))
                 if not isinstance(payload,(dict,list)): return Response("JSON body must be an object or array",400)
             elif body and content_type=="application/x-www-form-urlencoded":
+                form_text=body.decode("utf-8")
+                _validate_percent_encoding(form_text)
                 form_all=urllib.parse.parse_qs(
-                    body.decode("utf-8"), keep_blank_values=True, max_num_fields=MAX_REQUEST_FIELDS,
+                    form_text, keep_blank_values=True, max_num_fields=MAX_REQUEST_FIELDS,
                     encoding="utf-8", errors="strict"
                 )
             elif body: return Response("Unsupported request content type",415)
@@ -556,7 +591,7 @@ class LumaWebApp:
         for route in self.routes:
             if route.method==method:
                 m=route.pattern.fullmatch(path)
-                if m: matched=route; params={k:urllib.parse.unquote(v) for k,v in m.groupdict().items()}; break
+                if m: matched=route; params={k:v for k,v in m.groupdict().items()}; break
         if matched is None and method=="HEAD":
             for route in self.routes:
                 if route.method=="GET":
