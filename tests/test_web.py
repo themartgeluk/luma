@@ -1,8 +1,8 @@
 from __future__ import annotations
-import json, tempfile, threading, urllib.request, urllib.parse, unittest
+import io, json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css, CLIENT_JS
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style, _theme_css, CLIENT_JS, _send_http_response
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -415,5 +415,113 @@ if(!invalid)throw Error("empty dependency list should be rejected");
         with self.assertRaises(ValueError): _page_options({"favicon":"//example.com/icon.svg"})
         with self.assertRaises(ValueError): _page_options({"unknown":"value"})
         with self.assertRaises(ValueError): _page_options({"lang":"<script>"})
+
+
+    def test_head_falls_back_to_get_and_preserves_route_method(self):
+        self.write_app("""
+function get_page(request)
+    return json({method: request.method, route_method: request.route_method})
+end
+route("/resource", get_page)
+""")
+        app = LumaWebApp(self.root)
+        response = app.dispatch("HEAD", "/resource", {}, b"")
+        data = json.loads(response.body)
+        self.assertEqual(data, {"method": "HEAD", "route_method": "GET"})
+
+    def test_explicit_head_route_takes_precedence(self):
+        self.write_app("""
+function get_page(request)
+    return json({selected: "get"})
+end
+function head_page(request)
+    return json({selected: "head", route_method: request.route_method})
+end
+route("/resource", get_page)
+route("/resource", "HEAD", head_page)
+""")
+        response = LumaWebApp(self.root).dispatch("HEAD", "/resource", {}, b"")
+        self.assertEqual(json.loads(response.body), {"selected": "head", "route_method": "HEAD"})
+
+    def test_options_auto_response_and_allow_header(self):
+        self.write_app("""
+function get_page(request)
+    return "ok"
+end
+route("/resource", get_page)
+""")
+        response = LumaWebApp(self.root).dispatch("OPTIONS", "/resource", {}, b"")
+        self.assertEqual(response.status, 204)
+        self.assertEqual(response.body, "")
+        self.assertEqual(response.headers["Allow"], "GET, HEAD, OPTIONS")
+
+    def test_method_mismatch_returns_405_before_csrf_validation(self):
+        self.write_app("""
+function get_page(request)
+    return "ok"
+end
+route("/resource", get_page)
+""")
+        response = LumaWebApp(self.root).dispatch("POST", "/resource", {}, b"")
+        self.assertEqual(response.status, 405)
+        self.assertEqual(response.headers["Allow"], "GET, HEAD, OPTIONS")
+
+    def test_unknown_path_remains_404(self):
+        self.write_app("""
+function get_page(request)
+    return "ok"
+end
+route("/resource", get_page)
+""")
+        self.assertEqual(LumaWebApp(self.root).dispatch("GET", "/missing", {}, b"").status, 404)
+        self.assertEqual(LumaWebApp(self.root).dispatch("OPTIONS", "/missing", {}, b"").status, 404)
+
+    def test_head_http_response_suppresses_body_but_keeps_content_length(self):
+        self.write_app("""
+function get_page(request)
+    return "Hello from LUMA"
+end
+route("/resource", get_page)
+""")
+        response = LumaWebApp(self.root).dispatch("HEAD", "/resource", {}, b"")
+
+        class FakeHandler:
+            def __init__(self):
+                self.wfile = io.BytesIO()
+                self.headers = []
+                self.status = None
+            def send_response(self, status):
+                self.status = status
+            def send_header(self, name, value):
+                self.headers.append((name, value))
+            def end_headers(self):
+                pass
+
+        handler = FakeHandler()
+        _send_http_response(handler, response, "HEAD")
+        self.assertEqual(handler.status, 200)
+        self.assertEqual(handler.wfile.getvalue(), b"")
+        self.assertIn(("Content-Length", str(len(b"Hello from LUMA"))), handler.headers)
+        self.assertTrue(any(name == "Set-Cookie" and value.startswith("luma_csrf=") for name, value in handler.headers))
+
+    def test_http_response_helper_writes_body_for_get(self):
+        class FakeHandler:
+            def __init__(self):
+                self.wfile = io.BytesIO()
+                self.headers = []
+                self.status = None
+            def send_response(self, status):
+                self.status = status
+            def send_header(self, name, value):
+                self.headers.append((name, value))
+            def end_headers(self):
+                pass
+
+        handler = FakeHandler()
+        response = LumaWebApp(self.root).dispatch("GET", "/", {}, b"") if (self.root / "luma.toml").exists() else None
+        if response is None:
+            response = __import__("luma.web", fromlist=["Response"]).Response("hello")
+        _send_http_response(handler, response, "GET")
+        self.assertEqual(handler.wfile.getvalue(), str(response.body).encode("utf-8"))
 
 if __name__=="__main__": unittest.main()
