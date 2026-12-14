@@ -1,0 +1,87 @@
+name: LUMA production crawler smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  public-endpoint-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Test production endpoints as browsers and crawlers
+        run: |
+          python - <<'PY'
+          import urllib.request
+          import urllib.error
+          import xml.etree.ElementTree as ET
+
+          base = "https://luma-downloads.pages.dev"
+          paths = [
+              "/",
+              "/robots.txt",
+              "/sitemap.xml",
+              "/docs.html",
+              "/reference/docs/language-reference/index.html",
+          ]
+          agents = {
+              "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+              "GPTBot": "GPTBot/1.3",
+              "ChatGPT-User": "ChatGPT-User/1.0",
+              "OAI-SearchBot": "OAI-SearchBot/1.0",
+              "ClaudeBot": "ClaudeBot/1.0",
+              "PerplexityBot": "PerplexityBot/1.0",
+              "Googlebot": "Googlebot/2.1 (+http://www.google.com/bot.html)",
+          }
+          failures = []
+          saved = {}
+          for label, ua in agents.items():
+              print(f"\n=== User-Agent: {label} ===")
+              for path in paths:
+                  req = urllib.request.Request(base + path, headers={"User-Agent": ua, "Accept": "*/*"})
+                  try:
+                      with urllib.request.urlopen(req, timeout=25) as response:
+                          body = response.read()
+                          status = response.status
+                          ctype = response.headers.get("Content-Type", "")
+                          challenge = response.headers.get("cf-mitigated", "")
+                          text = body[:12000].decode("utf-8", "replace")
+                          print(f"{path}: HTTP {status}; {ctype}; bytes={len(body)}; cf-mitigated={challenge or '-'}")
+                          if status >= 400 or challenge:
+                              failures.append(f"{label} {path}: HTTP {status}, cf-mitigated={challenge}")
+                          if label == "browser":
+                              saved[path] = (body, ctype)
+                          if path.endswith(".html") or path == "/":
+                              if "text/html" not in ctype:
+                                  failures.append(f"{label} {path}: not HTML ({ctype})")
+                              if path.startswith("/reference/") and "<article>" not in text:
+                                  failures.append(f"{label} {path}: static article missing")
+                          if path == "/robots.txt" and ("Allow: /" not in text or "/sitemap.xml" not in text):
+                              failures.append(f"{label}: robots.txt content incomplete")
+                          if path == "/sitemap.xml":
+                              try:
+                                  root = ET.fromstring(body)
+                                  count = len(root)
+                                  print(f"  sitemap URLs: {count}")
+                                  if count < 100:
+                                      failures.append(f"{label}: sitemap has only {count} URLs")
+                              except ET.ParseError as exc:
+                                  failures.append(f"{label}: invalid sitemap XML: {exc}")
+                  except urllib.error.HTTPError as exc:
+                      detail = exc.read(1000).decode("utf-8", "replace").replace("\n", " ")
+                      print(f"{path}: HTTP {exc.code}; {exc.headers.get('Content-Type','')}; {detail[:180]}")
+                      failures.append(f"{label} {path}: HTTP {exc.code}")
+                  except Exception as exc:
+                      print(f"{path}: REQUEST ERROR {type(exc).__name__}: {exc}")
+                      failures.append(f"{label} {path}: {type(exc).__name__}: {exc}")
+          if failures:
+              print("\nFAILURES:")
+              for failure in failures:
+                  print(" - " + failure)
+              raise SystemExit(1)
+          print("\nAll production endpoints returned accessible content for every tested user agent.")
+          PY
