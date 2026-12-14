@@ -76,5 +76,5 @@ JSON request bodies must be objects or arrays. URL-encoded form bodies are decod
 ## Related references
 
 - [HTTP responses and headers](http-responses.md)
-- [CSRF protection](security.md)
+- [LUMA Web overview](overview.md)
 - [LUMA Web overview](overview.md)
