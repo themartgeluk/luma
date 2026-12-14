@@ -12,7 +12,7 @@ IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 TAG = re.compile(r"^[A-Za-z][A-Za-z0-9:-]*$")
 BOOLEAN_ATTRIBUTES = {"allowfullscreen","async","autofocus","autoplay","checked","controls","default","defer","disabled","formnovalidate","hidden","inert","ismap","itemscope","loop","multiple","muted","nomodule","novalidate","open","playsinline","readonly","required","reversed","selected"}
 URL_ATTRIBUTES = {"href","src","action","formaction","poster","cite","xlink:href"}
-PAGE_OPTION_KEYS = {"description","lang","theme_color","stylesheets","scripts"}
+PAGE_OPTION_KEYS = {"description","lang","theme_color","stylesheets","scripts","favicon","canonical","robots","og_title","og_description","og_image"}
 
 def safe_web_url(value, *, allow_mail=False):
     if not isinstance(value, str) or not value or value != value.strip():
@@ -49,6 +49,12 @@ def validate_page_options(options):
             if not all(isinstance(item, str) for item in values):
                 raise ValueError(f"page {key} must contain URL strings")
             result[key] = [safe_web_url(item) for item in values]
+    for key in ("favicon", "canonical", "og_image"):
+        if key in result:
+            result[key] = safe_web_url(result[key])
+    for key in ("robots", "og_title", "og_description"):
+        if key in result and not isinstance(result[key], str):
+            raise ValueError(f"page {key} must be a string")
     return result
 @dataclass
 class Element:
@@ -79,7 +85,7 @@ def element(tag, attrs=None, children=None):
     attrs = attrs or {}
     if not isinstance(attrs, dict): raise ValueError("attributes must be an object")
     for key in attrs:
-        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_.:-]*", key) or key.lower().startswith("on"):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_.:-]*", key) or key.lower().startswith("on") or key.lower() == "srcdoc":
             raise ValueError("invalid or unsafe HTML attribute")
     kids = [] if children is None else children if isinstance(children, list) else [children]
     return Element(tag, dict(attrs), kids)
@@ -130,6 +136,19 @@ def render_page(page, styles):
         head.append(f'<meta name="description" content="{html.escape(options["description"], quote=True)}">')
     if options.get("theme_color"):
         head.append(f'<meta name="theme-color" content="{html.escape(options["theme_color"], quote=True)}">')
+    if options.get("robots"):
+        head.append(f'<meta name="robots" content="{html.escape(options["robots"], quote=True)}">')
+    if options.get("og_title") or page.title:
+        head.append(f'<meta property="og:title" content="{html.escape(options.get("og_title", str(page.title)), quote=True)}">')
+    if options.get("og_description") or options.get("description"):
+        description = options.get("og_description", options.get("description", ""))
+        head.append(f'<meta property="og:description" content="{html.escape(description, quote=True)}">')
+    if options.get("og_image"):
+        head.append(f'<meta property="og:image" content="{html.escape(options["og_image"], quote=True)}">')
+    if options.get("canonical"):
+        head.append(f'<link rel="canonical" href="{html.escape(options["canonical"], quote=True)}">')
+    if options.get("favicon"):
+        head.append(f'<link rel="icon" href="{html.escape(options["favicon"], quote=True)}">')
     for href in options.get("stylesheets", []):
         head.append(f'<link rel="stylesheet" href="{html.escape(href, quote=True)}">')
     if styles:
@@ -158,7 +177,7 @@ def css_object(selector, values):
         prop=re.sub(r"(?<!^)([A-Z])",r"-\1",str(key)).lower()
         if not re.fullmatch(r"--[A-Za-z0-9_-]+|[a-z][a-z0-9-]*",prop): raise ValueError("invalid CSS property")
         text=str(value).strip()
-        if any(x in text.lower() for x in ("</style","javascript:","expression(")): raise ValueError("unsafe CSS value")
+        if any(x in text.lower() for x in ("</style","javascript:","expression(","@import")): raise ValueError("unsafe CSS value")
         parts.append(f"{prop}: {text};")
     return selector+" {\n  "+"\n  ".join(parts)+"\n}"
 
