@@ -11,7 +11,7 @@ MAX_BODY = 1_048_576
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 TAG = re.compile(r"^[A-Za-z][A-Za-z0-9:-]*$")
 BOOLEAN_ATTRIBUTES = {"allowfullscreen","async","autofocus","autoplay","checked","controls","default","defer","disabled","formnovalidate","hidden","inert","ismap","itemscope","loop","multiple","muted","nomodule","novalidate","open","playsinline","readonly","required","reversed","selected"}
-URL_ATTRIBUTES = {"href","src","action","formaction","poster","cite","xlink:href"}
+URL_ATTRIBUTES = {"href","src","action","formaction","poster","cite","xlink:href","data","manifest"}
 PAGE_OPTION_KEYS = {"description","lang","theme_color","stylesheets","scripts","favicon","canonical","robots","og_title","og_description","og_image"}
 
 def safe_web_url(value, *, allow_mail=False):
@@ -102,9 +102,17 @@ def render(value):
             lower_key = key.lower()
             if lower_key in URL_ATTRIBUTES:
                 val = safe_web_url(str(val), allow_mail=lower_key == "href")
+            if lower_key == "srcset":
+                candidates = [candidate.strip().split() for candidate in str(val).split(",")]
+                if not candidates or any(not candidate for candidate in candidates):
+                    raise ValueError("invalid srcset URL list")
+                for candidate in candidates:
+                    safe_web_url(candidate[0])
+            if value.tag.lower() == "meta" and lower_key == "http-equiv" and str(val).lower() == "refresh":
+                raise ValueError("meta refresh redirects are not allowed")
             if lower_key == "style":
                 style_text = str(val).lower()
-                if any(token in style_text for token in ("javascript:", "expression(", "</style", "@import")):
+                if any(token in style_text for token in ("javascript:", "data:", "expression(", "</style", "@import")):
                     raise ValueError("unsafe inline style attribute")
             if val is True:
                 if lower_key in BOOLEAN_ATTRIBUTES:
@@ -177,7 +185,7 @@ def css_object(selector, values):
         prop=re.sub(r"(?<!^)([A-Z])",r"-\1",str(key)).lower()
         if not re.fullmatch(r"--[A-Za-z0-9_-]+|[a-z][a-z0-9-]*",prop): raise ValueError("invalid CSS property")
         text=str(value).strip()
-        if any(x in text.lower() for x in ("</style","javascript:","expression(","@import")): raise ValueError("unsafe CSS value")
+        if any(x in text.lower() for x in ("</style","javascript:","data:","expression(","@import")): raise ValueError("unsafe CSS value")
         parts.append(f"{prop}: {text};")
     return selector+" {\n  "+"\n  ".join(parts)+"\n}"
 
