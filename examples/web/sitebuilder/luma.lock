@@ -1,0 +1,3 @@
+lock-version = 1
+registry = "https://registry.luma-lang.org"
+project = "luma-sitebuilder-demo"
