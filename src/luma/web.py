@@ -44,7 +44,7 @@ class Response:
             raise ValueError("response cannot contain more than 100 headers")
         managed = {
             "content-type", "content-length", "transfer-encoding", "connection",
-            "date", "server", "keep-alive", "proxy-authenticate", "proxy-authorization",
+            "date", "server", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization",
             "te", "trailer", "upgrade", "x-content-type-options", "x-frame-options",
             "referrer-policy", "content-security-policy", "permissions-policy",
         }
