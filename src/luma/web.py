@@ -497,20 +497,32 @@ const luma = {
       }
       return found;
     };
-    const mountNode = node => {
-      if (!active || mounted.has(node)) return;
-      const cleanup = setup(node);
-      if (cleanup != null && typeof cleanup !== "function") {
-        throw new TypeError("A mounted component setup function must return a cleanup function or nothing.");
-      }
-      mounted.set(node, cleanup || null);
+    const reportError = (error, node, phase) => {
+      if (typeof options.onError === "function") options.onError(error, node, phase);
+      else if (typeof console !== "undefined" && typeof console.error === "function") console.error("LUMA component " + phase + " failed:", error);
     };
-    const mountTree = scope => collect(scope).forEach(mountNode);
+    const mountNode = (node, fromObserver = false) => {
+      if (!active || mounted.has(node)) return;
+      try {
+        const cleanup = setup(node);
+        if (cleanup != null && typeof cleanup !== "function") {
+          throw new TypeError("A mounted component setup function must return a cleanup function or nothing.");
+        }
+        mounted.set(node, cleanup || null);
+      } catch (error) {
+        if (!fromObserver) throw error;
+        reportError(error, node, "mount");
+      }
+    };
+    const mountTree = (scope, fromObserver = false) => collect(scope).forEach(node => mountNode(node, fromObserver));
     const unmountNode = node => {
       if (!mounted.has(node)) return;
       const cleanup = mounted.get(node);
       mounted.delete(node);
-      if (cleanup) cleanup();
+      if (cleanup) {
+        try { cleanup(); }
+        catch (error) { reportError(error, node, "cleanup"); }
+      }
     };
     const unmountTree = scope => {
       const nodes = [];
@@ -533,7 +545,7 @@ const luma = {
           }
         }
         for (const record of records) {
-          for (const node of record.addedNodes || []) mountTree(node);
+          for (const node of record.addedNodes || []) mountTree(node, true);
         }
       });
       observer.observe(root, {childList: true, subtree: true});
