@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, validate_page_options
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -35,8 +35,9 @@ class WebTests(unittest.TestCase):
 
     def test_page_rejects_unsafe_asset_urls(self):
         with self.assertRaises(ValueError):
-            self.write_app('function home(request)\n return page("Bad", element("p", {}, ["x"]), {scripts: ["javascript:alert(1)"]})\nend\nroute("/", home)')
-            LumaWebApp(self.root).dispatch("GET", "/", {}, b"")
+            validate_page_options({"scripts": ["javascript:alert(1)"]})
+        with self.assertRaises(ValueError):
+            validate_page_options({"stylesheets": ["//attacker.example/site.css"]})
 
     def test_renderer_rejects_unsafe_navigation_urls(self):
         with self.assertRaises(ValueError):
