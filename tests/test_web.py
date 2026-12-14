@@ -36,7 +36,7 @@ class WebTests(unittest.TestCase):
     def test_page_rejects_unsafe_asset_urls(self):
         with self.assertRaises(ValueError):
             self.write_app('function home(request)\n return page("Bad", element("p", {}, ["x"]), {scripts: ["javascript:alert(1)"]})\nend\nroute("/", home)')
-            LumaWebApp(self.root)
+            LumaWebApp(self.root).dispatch("GET", "/", {}, b"")
 
     def test_renderer_rejects_unsafe_navigation_urls(self):
         with self.assertRaises(ValueError):
