@@ -11,6 +11,8 @@ MAX_BODY = 1_048_576
 MAX_REQUEST_FIELDS = 1000
 MAX_COOKIE_HEADER = 8192
 MAX_COOKIE_COUNT = 100
+MAX_SET_COOKIE_HEADERS = 20
+MAX_SET_COOKIE_BYTES = 16_384
 COOKIE_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 
 
@@ -140,6 +142,13 @@ class Page:
     title: str
     body: Any
     options: dict = field(default_factory=dict)
+def _validate_response_header_value(value):
+    if not isinstance(value, str):
+        raise ValueError("response header values must be strings")
+    if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) == 127 or ord(char) > 255 for char in value):
+        raise ValueError("response header value contains invalid control characters")
+
+
 @dataclass
 class Response:
     body: Any = ""
@@ -169,15 +178,35 @@ class Response:
             "referrer-policy", "content-security-policy", "permissions-policy",
         }
         for name, value in self.headers.items():
-            if not isinstance(name, str) or len(name) > 256 or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+            if not isinstance(name, str) or len(name) > 256 or not re.fullmatch(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+", name):
                 raise ValueError("response header name is invalid")
             lowered = name.lower()
             if lowered in managed:
                 raise ValueError("response header is managed by the LUMA Web server: " + name)
-            if not isinstance(value, str):
-                raise ValueError("response header values must be strings")
-            if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) == 127 or ord(char) > 255 for char in value):
-                raise ValueError("response header value contains invalid control characters")
+            if lowered == "set-cookie" and isinstance(value, (list, tuple)):
+                if not value:
+                    raise ValueError("Set-Cookie must contain at least one header value")
+                if len(value) > MAX_SET_COOKIE_HEADERS:
+                    raise ValueError("response cannot contain more than 20 Set-Cookie headers")
+                total_size = 0
+                for cookie_value in value:
+                    _validate_response_header_value(cookie_value)
+                    total_size += len(cookie_value)
+                if total_size > MAX_SET_COOKIE_BYTES:
+                    raise ValueError("combined Set-Cookie headers are too large")
+            else:
+                _validate_response_header_value(value)
+
+
+def _response_header_items(headers):
+    for name, value in headers.items():
+        if name.lower() == "set-cookie" and isinstance(value, (list, tuple)):
+            for cookie_value in value:
+                yield name, cookie_value
+        else:
+            yield name, value
+
+
 @dataclass
 class Route:
     path: str
@@ -543,7 +572,16 @@ class LumaWebApp:
                 result=Response(json.dumps(result,ensure_ascii=False) if matched.api else render(result),200,{},"application/json; charset=utf-8" if matched.api else "text/html; charset=utf-8")
             if token and method=="GET":
                 secure="; Secure" if os.environ.get("LUMA_SECURE_COOKIES")=="1" else ""
-                result.headers.setdefault("Set-Cookie",f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly{secure}")
+                csrf_header=f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly{secure}"
+                cookie_key=next((key for key in result.headers if key.lower()=="set-cookie"),None)
+                if cookie_key is None:
+                    result.headers["Set-Cookie"]=csrf_header
+                else:
+                    existing=result.headers[cookie_key]
+                    values=[existing] if isinstance(existing,str) else list(existing)
+                    if len(values) >= MAX_SET_COOKIE_HEADERS or sum(len(value) for value in values) + len(csrf_header) > MAX_SET_COOKIE_BYTES:
+                        raise ValueError("application cookies leave no room for the automatic CSRF cookie")
+                    result.headers[cookie_key]=values+[csrf_header]
             return result
         except Exception as exc:
             return Response("Internal Server Error" if not self.dev else "Internal Server Error: "+str(exc),500)
@@ -833,7 +871,7 @@ def serve(root,host="127.0.0.1",port=3000,dev=False,entry="src/main.luma"):
             self.send_header("Referrer-Policy","strict-origin-when-cross-origin")
             self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
             self.send_header("Permissions-Policy","camera=(), microphone=(), geolocation=()")
-            for k,v in response.headers.items(): self.send_header(k,v)
+            for k,v in _response_header_items(response.headers): self.send_header(k,v)
             self.end_headers(); self.wfile.write(payload)
         do_GET=handle_request; do_POST=handle_request; do_PUT=handle_request; do_PATCH=handle_request; do_DELETE=handle_request
         def log_message(self,fmt,*args):
