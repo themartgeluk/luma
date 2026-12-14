@@ -90,9 +90,9 @@ class WebTests(unittest.TestCase):
         for name in ("portfolio","blog","interactive","sitebuilder"):
             project=self.root/name
             shutil.copytree(source_root/name,project)
-            app=LumaWebApp(project)
+            app=LumaWebApp(project, dev=True)
             page=app.dispatch("GET","/",{},b"")
-            self.assertEqual(page.status,200,name)
+            self.assertEqual(page.status,200,f"{name}: {page.body}")
             self.assertIn("<html",page.body,name)
             if name == "sitebuilder":
                 self.assertIn('name="description"', page.body)
