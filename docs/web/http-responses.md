@@ -84,4 +84,4 @@ Invalid response metadata raises a validation error. In development mode, LUMA W
 
 - [LUMA Web overview](overview.md)
 - [Browser runtime](browser-runtime.md)
-- [CSRF and request handling](security.md)
+- [Page document options](page-document-options.md)
