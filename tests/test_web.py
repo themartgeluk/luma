@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -99,5 +99,24 @@ class WebTests(unittest.TestCase):
             self.assertIn("Hello Jamie",urllib.request.urlopen(request).read().decode())
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=2)
+
+
+    def test_page_document_metadata_and_local_assets(self):
+        self.write_app('function home(request)\n return page("Site", element("h1", {}, ["Hello"]), {lang: "nl", description: "A \\"great\\" site", theme_color: "#102030", body_class: "site-shell", favicon: "/favicon.svg", stylesheets: ["/site.css"], scripts: ["/app.js"]})\nend\nroute("/", home)')
+        response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
+        self.assertEqual(response.status,200)
+        self.assertIn('<html lang="nl">',response.body)
+        self.assertIn('name="description" content="A &quot;great&quot; site"',response.body)
+        self.assertIn('name="theme-color" content="#102030"',response.body)
+        self.assertIn('<body class="site-shell">',response.body)
+        self.assertIn('href="/favicon.svg"',response.body)
+        self.assertIn('href="/site.css"',response.body)
+        self.assertIn('src="/app.js" defer',response.body)
+
+    def test_page_options_reject_remote_assets_and_unknown_keys(self):
+        with self.assertRaises(ValueError): _page_options({"scripts":["https://example.com/app.js"]})
+        with self.assertRaises(ValueError): _page_options({"favicon":"//example.com/icon.svg"})
+        with self.assertRaises(ValueError): _page_options({"unknown":"value"})
+        with self.assertRaises(ValueError): _page_options({"lang":"<script>"})
 
 if __name__=="__main__": unittest.main()
