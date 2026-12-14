@@ -79,3 +79,13 @@ JSON request bodies must be objects or arrays. URL-encoded form bodies are decod
 - [HTTP responses and headers](http-responses.md)
 - [LUMA Web overview](overview.md)
 - [Browser runtime](browser-runtime.md)
+
+## URL decoding and path limits
+
+LUMA Web accepts origin-form request targets with a maximum length of 16 KiB and a decoded path maximum of 8 KiB. Longer targets receive HTTP 414.
+
+Path and query percent escapes are validated before parsing. Invalid percent escapes, invalid UTF-8 path bytes, control characters, dot segments, encoded slash/backslash separators, and backslash path characters receive HTTP 400. Path separators cannot be smuggled into a single route parameter using percent encoding.
+
+The URL path is decoded once before route matching. Named route parameters are taken from that decoded path without another decoding pass. For example, a parameter sent as %252e%252e is exposed as the literal string %2e%2e, not decoded again into two dots.
+
+Query values and URL-encoded form values are also decoded once, with malformed percent escapes and invalid UTF-8 rejected. Percent-encoded separators remain valid inside query and form values because they do not change route structure.
