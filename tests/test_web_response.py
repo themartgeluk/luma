@@ -164,7 +164,7 @@ entry-point = "src/main.luma"
             (root / "src" / "main.luma").write_text('''
 function home(request)
     return respond("ok", 200, {
-        "Set-Cookie": [
+        "set-cookie": [
             cookie("session", "abc", {secure: true, http_only: true}),
             cookie("theme", "dark", {path: "/"})
         ]
@@ -174,10 +174,12 @@ route("/", home)
 ''', encoding="utf-8")
             response = LumaWebApp(root).dispatch("GET", "/", {}, b"")
             self.assertEqual(response.status, 200)
-            self.assertEqual(len(response.headers["Set-Cookie"]), 2)
+            self.assertEqual(len(response.headers["set-cookie"]), 3)
+            self.assertTrue(response.headers["set-cookie"][-1].startswith("luma_csrf="))
             self.assertEqual(
                 [value for _, value in _response_header_items(response.headers)],
                 ["session=abc; Path=/; Secure; HttpOnly", "theme=dark; Path=/"],
+            )[:2],
             )
 
 if __name__ == "__main__":
