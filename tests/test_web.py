@@ -129,7 +129,7 @@ class WebTests(unittest.TestCase):
 
     def test_component_nesting_limit_prevents_unbounded_recursion(self):
         self.write_app('function loop(props, children)\n return use_component("Loop", {}, children)\nend\ncomponent("Loop", loop)\nfunction home(request)\n return page("Loop", use_component("Loop"))\nend\nroute("/", home)')
-        response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
+        response=LumaWebApp(self.root,dev=True).dispatch("GET","/",{},b"")
         self.assertEqual(response.status,500)
         self.assertIn("nesting limit",response.body.lower())
 
