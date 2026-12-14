@@ -18,6 +18,32 @@ class WebTests(unittest.TestCase):
         markup=render(element("p",{"title":'"<x>'},["<script>alert(1)</script>"]))
         self.assertIn("&lt;script&gt;",markup); self.assertIn("&quot;&lt;x&gt;",markup)
         with self.assertRaises(ValueError): element("img",{"onerror":"alert(1)"},[])
+    def test_page_metadata_and_asset_injection(self):
+        self.write_app('function home(request)\n return page("Mijn site", element("main", {}, ["Welkom"]), {lang: "nl-NL", description: "Een LUMA website", theme_color: "#123456", stylesheets: ["/site.css"], scripts: ["/app.js"]})\nend\nroute("/", home)')
+        response = LumaWebApp(self.root).dispatch("GET", "/", {}, b"")
+        self.assertIn('<html lang="nl-NL">', response.body)
+        self.assertIn('<meta name="description" content="Een LUMA website">', response.body)
+        self.assertIn('<meta name="theme-color" content="#123456">', response.body)
+        self.assertIn('<link rel="stylesheet" href="/site.css">', response.body)
+        self.assertIn('<script src="/app.js" defer></script>', response.body)
+
+    def test_page_rejects_unsafe_asset_urls(self):
+        with self.assertRaises(ValueError):
+            self.write_app('function home(request)\n return page("Bad", element("p", {}, ["x"]), {scripts: ["javascript:alert(1)"]})\nend\nroute("/", home)')
+            LumaWebApp(self.root)
+
+    def test_renderer_rejects_unsafe_navigation_urls(self):
+        with self.assertRaises(ValueError):
+            render(element("a", {"href": "javascript:alert(1)"}, ["click"]))
+        with self.assertRaises(ValueError):
+            render(element("img", {"src": "//attacker.example/image.png"}, []))
+
+    def test_renderer_handles_boolean_and_aria_attributes(self):
+        markup = render(element("button", {"disabled": True, "aria-expanded": True, "data-ready": True}, ["Open"]))
+        self.assertIn(" disabled", markup)
+        self.assertIn('aria-expanded="true"', markup)
+        self.assertIn('data-ready="true"', markup)
+
     def test_route_params_query_and_page_rendering(self):
         self.write_app('function user(request)\n return page("User", element("h1", {}, ["User {request.params.id} / {request.query.q}"]))\nend\nroute("/users/{id}", user)')
         response=LumaWebApp(self.root).dispatch("GET","/users/42?q=hello",{},b"")
