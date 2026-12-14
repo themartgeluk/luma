@@ -424,17 +424,18 @@ const luma = {
       if (typeof render === "function") render(value);
       for (const subscriber of Array.from(subscribers)) subscriber(value);
     };
+    const set = next => {
+      if (!active) return value;
+      value = typeof next === "function" ? next(value) : next;
+      notify();
+      return value;
+    };
     return {
       get: () => value,
-      set: next => {
-        if (!active) return value;
-        value = typeof next === "function" ? next(value) : next;
-        notify();
-        return value;
-      },
+      set,
       update: updater => {
         if (typeof updater !== "function") throw new TypeError("state.update expects a function.");
-        return this.set(updater);
+        return set(updater);
       },
       subscribe: (subscriber, options = {}) => {
         if (!active || typeof subscriber !== "function") throw new TypeError("state.subscribe expects a function.");
