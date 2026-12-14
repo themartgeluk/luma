@@ -69,7 +69,7 @@ Cookie names and values are validated before they are exposed. The parser limits
 
 ## Input limits and errors
 
-LUMA Web limits request bodies to 1 MiB and parsed query/form fields to 1,000. Invalid UTF-8, malformed cookie metadata, malformed JSON, and excessive field counts receive HTTP 400. Unsupported non-empty request content types receive HTTP 415. These checks happen before the route handler runs.
+LUMA Web limits request bodies to 1 MiB and parsed query/form fields to 1,000. Oversized bodies receive HTTP 413. Invalid UTF-8, malformed cookie metadata, malformed JSON, and excessive field counts receive HTTP 400. Unsupported non-empty request content types receive HTTP 415. These checks happen before the route handler runs.
 
 JSON request bodies must be objects or arrays. URL-encoded form bodies are decoded as UTF-8. Other request body formats are not currently supported.
 
@@ -77,4 +77,4 @@ JSON request bodies must be objects or arrays. URL-encoded form bodies are decod
 
 - [HTTP responses and headers](http-responses.md)
 - [LUMA Web overview](overview.md)
-- [LUMA Web overview](overview.md)
+- [Browser runtime](browser-runtime.md)
