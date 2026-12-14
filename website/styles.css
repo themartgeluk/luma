@@ -84,7 +84,9 @@ h1 { margin-bottom: 17px; color: var(--blue-dark); font-size: clamp(36px, 5vw, 5
 .release-panel>a { font-size: 13px; font-weight: 700; }
 .download-list { border-top: 1px solid var(--line); }
 .download-row { display: grid; grid-template-columns: 58px 1fr 190px; align-items: center; gap: 18px; padding: 22px 15px; border-bottom: 1px solid var(--line); }
-.os-icon { width: 44px; height: 44px; display: grid; place-items: center; background: #eaf2f7; color: #244b66; font-size: 23px; }
+.os-icon { width: 44px; height: 44px; display: grid; place-items: center; background: #eaf2f7; color: #244b66; }
+.os-icon svg { display: block; width: 32px; height: 32px; }
+.os-icon-apple svg { width: 29px; height: 29px; }
 .download-details h2 { margin: 0 0 2px; color: #244b66; font-size: 19px; }
 .download-details p { margin: 0 0 7px; color: #5d666c; font-size: 13px; }
 .download-details code { color: #59646b; font: 11px Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
