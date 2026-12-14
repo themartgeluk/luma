@@ -476,10 +476,11 @@ const luma = {
   render: (target, dependencies, renderFn, options = {}) => {
     if (typeof renderFn !== "function") throw new TypeError("luma.render expects a render function.");
     if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("luma.render options must be an object.");
-    const signals = Array.from(new Set(Array.isArray(dependencies) ? dependencies : [dependencies]));
+    const signals = Array.isArray(dependencies) ? dependencies : [dependencies];
     if (!signals.length || signals.some(signal => !signal || typeof signal.get !== "function" || typeof signal.subscribe !== "function")) {
       throw new TypeError("luma.render expects one or more LUMA state objects.");
     }
+    const subscriptions = Array.from(new Set(signals));
     const root = options.root || document;
     const targets = typeof target === "string"
       ? Array.from(root.querySelectorAll(target))
@@ -522,7 +523,7 @@ const luma = {
     draw(true);
     const unsubscribers = [];
     try {
-      signals.forEach(signal => unsubscribers.push(signal.subscribe(() => draw(false))));
+      subscriptions.forEach(signal => unsubscribers.push(signal.subscribe(() => draw(false))));
     } catch (error) {
       unsubscribers.forEach(unsubscribe => unsubscribe());
       throw error;
