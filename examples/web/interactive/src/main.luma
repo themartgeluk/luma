@@ -1,5 +1,5 @@
 function home(request)
-    return page("LUMA Guestbook", element("main", {class: "shell"}, [element("h1", {}, ["Guestbook"]), element("form", {method: "post", action: "/submit"}, [csrf(), element("label", {for: "name"}, ["Your name"]), element("input", {id: "name", name: "name", required: true, maxlength: "60"}), element("button", {type: "submit"}, ["Send greeting"])]), element("p", {}, ["Try the JSON endpoint at /api/hello."])]))
+    return page("LUMA Guestbook", element("main", {class: "shell", style: {maxWidth: "38rem", margin: "4rem auto", padding: "2rem"}}, [element("h1", {}, ["Guestbook"]), element("form", {method: "post", action: "/submit"}, [csrf(), element("label", {for: "name"}, ["Your name"]), element("input", {id: "name", name: "name", required: true, maxlength: "60"}), element("button", {type: "submit"}, ["Send greeting"])]), element("p", {}, ["Try the JSON endpoint at /api/hello."])]), {lang: "en", description: "A small guestbook built with LUMA Web.", theme_color: "#101827", body_class: "guestbook"})
 end
 
 function submit(request)
