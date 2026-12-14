@@ -103,7 +103,7 @@ api("/submit", "POST", inspect)
         self.assertEqual(response.status, 200)
 
     def test_rejects_excessive_query_fields(self):
-        self.write_app('function home(request)\n return "ok"\nend\nroute("/", home)')
+        self.write_app('function home(request)\n return "ok"\nend\napi("/submit", "POST", home)')
         target = "/?" + "&".join("k" + str(i) + "=v" for i in range(1001))
         response = LumaWebApp(self.root).dispatch("GET", target, {}, b"")
         self.assertEqual(response.status, 400)
