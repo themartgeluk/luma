@@ -64,9 +64,9 @@ The renderer escapes text nodes and quoted attribute values. Event-handler attri
 
 Boolean HTML attributes such as `disabled`, `required`, `checked`, and `hidden` render in HTML boolean form when true and are omitted when false or nil. True values for `aria-*` and `data-*` attributes render as the string `"true"`, which is appropriate for those attribute families.
 
-The `srcdoc` attribute is rejected because it embeds an independent HTML document. URL-bearing attributes (`href`, `src`, `action`, `formaction`, `poster`, `cite`, and `xlink:href`) are checked during rendering. Safe relative URLs and HTTPS URLs are accepted. `mailto:` and `tel:` are accepted for links. Scriptable or local-file schemes, protocol-relative URLs, control characters, and backslashes are rejected.
+The `srcdoc` attribute is rejected because it embeds an independent HTML document. Meta refresh redirects are rejected. URL-bearing attributes (`href`, `src`, `action`, `formaction`, `poster`, `cite`, `xlink:href`, `data`, and `manifest`) are checked during rendering. The `srcset` candidate URLs are validated individually. Safe relative URLs and HTTPS URLs are accepted. `mailto:` and `tel:` are accepted for links. Scriptable or local-file schemes, protocol-relative URLs, control characters, and backslashes are rejected.
 
-Inline style attributes are checked for a small set of dangerous constructs. For larger stylesheets, prefer the `style(selector, values)` and `css(text)` helpers. The CSS helper rejects style-tag termination, scriptable URL schemes, CSS expression syntax, and CSS imports.
+Inline style attributes are checked for a small set of dangerous constructs, including scriptable and data URL schemes. For larger stylesheets, prefer the `style(selector, values)` and `css(text)` helpers. The CSS helper rejects style-tag termination, scriptable URL schemes, CSS expression syntax, and CSS imports.
 
 ## Security and compatibility
 
