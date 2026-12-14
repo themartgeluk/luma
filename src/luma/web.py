@@ -377,7 +377,123 @@ class LumaWebApp:
         except Exception as exc:
             return Response("Internal Server Error" if not self.dev else "Internal Server Error: "+str(exc),500)
 
-CLIENT_JS = r"""(()=>{const luma={fetch:(url,options={})=>fetch(url,{credentials:"same-origin",...options}),on:(selector,event,handler)=>document.addEventListener(event,e=>{const target=e.target.closest(selector);if(target)handler(e,target)}),state:(initial,render)=>{let value=initial;return {get:()=>value,set:next=>{value=typeof next==="function"?next(value):next;if(render)render(value);return value}}}};window.luma=luma;if(document.currentScript&&document.currentScript.src.includes("/__luma/")){let last="";setInterval(async()=>{try{let r=await fetch("/__luma/reload",{cache:"no-store"}),n=await r.text();if(last&&last!==n)location.reload();last=n}catch(e){}},800)}})();"""
+CLIENT_JS = r"""(()=> {
+"use strict";
+const luma = {
+  fetch: (url, options = {}) => fetch(url, { credentials: "same-origin", ...options }),
+  json: async (url, options = {}) => {
+    const headers = new Headers(options.headers || {});
+    if (!headers.has("Accept")) headers.set("Accept", "application/json");
+    const response = await luma.fetch(url, { ...options, headers });
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); }
+      catch (_) { throw new Error("The server returned an invalid JSON response (HTTP " + response.status + ")."); }
+    }
+    if (!response.ok) {
+      const message = data && (data.error || data.message);
+      throw new Error(message || ("Request failed (HTTP " + response.status + ")."));
+    }
+    return data;
+  },
+  on: (selector, eventName, handler, options = {}) => {
+    if (typeof selector !== "string" || typeof eventName !== "string" || typeof handler !== "function") {
+      throw new TypeError("luma.on expects a selector, event name, and handler.");
+    }
+    const root = options.root || document;
+    const listener = event => {
+      const origin = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+      const target = origin && origin.closest(selector);
+      if (target && (root === document || root === target || root.contains(target))) handler(event, target);
+    };
+    root.addEventListener(eventName, listener, options.listenerOptions || false);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      root.removeEventListener(eventName, listener, options.listenerOptions || false);
+    };
+  },
+  state: (initial, render) => {
+    let value = initial;
+    let active = true;
+    const subscribers = new Set();
+    const notify = () => {
+      if (!active) return;
+      if (typeof render === "function") render(value);
+      for (const subscriber of Array.from(subscribers)) subscriber(value);
+    };
+    const set = next => {
+      if (!active) return value;
+      value = typeof next === "function" ? next(value) : next;
+      notify();
+      return value;
+    };
+    return {
+      get: () => value,
+      set,
+      update: updater => {
+        if (typeof updater !== "function") throw new TypeError("state.update expects a function.");
+        return set(updater);
+      },
+      subscribe: (subscriber, options = {}) => {
+        if (!active || typeof subscriber !== "function") throw new TypeError("state.subscribe expects a function.");
+        subscribers.add(subscriber);
+        if (options.immediate) subscriber(value);
+        let subscribed = true;
+        return () => { if (subscribed) { subscribed = false; subscribers.delete(subscriber); } };
+      },
+      destroy: () => { active = false; subscribers.clear(); }
+    };
+  },
+  bindText: (selector, signal, root = document) => {
+    if (!signal || typeof signal.get !== "function" || typeof signal.subscribe !== "function") {
+      throw new TypeError("luma.bindText expects a LUMA state object.");
+    }
+    const nodes = typeof selector === "string" ? Array.from(root.querySelectorAll(selector)) : [selector];
+    const update = value => nodes.forEach(node => { if (node) node.textContent = value == null ? "" : String(value); });
+    update(signal.get());
+    return signal.subscribe(update);
+  },
+  bindValue: (selector, signal, root = document) => {
+    if (!signal || typeof signal.get !== "function" || typeof signal.set !== "function" || typeof signal.subscribe !== "function") {
+      throw new TypeError("luma.bindValue expects a writable LUMA state object.");
+    }
+    const nodes = typeof selector === "string" ? Array.from(root.querySelectorAll(selector)) : [selector];
+    const update = value => nodes.forEach(node => {
+      if (node && node.value !== String(value == null ? "" : value)) node.value = value == null ? "" : String(value);
+    });
+    const listeners = nodes.filter(Boolean).map(node => {
+      const listener = () => signal.set(node.value);
+      node.addEventListener("input", listener);
+      return () => node.removeEventListener("input", listener);
+    });
+    update(signal.get());
+    const unsubscribe = signal.subscribe(update);
+    return () => { unsubscribe(); listeners.forEach(remove => remove()); };
+  },
+  ready: callback => {
+    if (typeof callback !== "function") throw new TypeError("luma.ready expects a function.");
+    if (document.readyState === "loading") {
+      const listener = () => { document.removeEventListener("DOMContentLoaded", listener); callback(); };
+      document.addEventListener("DOMContentLoaded", listener);
+    } else callback();
+  }
+};
+window.luma = luma;
+if (document.currentScript && document.currentScript.src.includes("/__luma/")) {
+  let last = "";
+  setInterval(async () => {
+    try {
+      const response = await fetch("/__luma/reload", { cache: "no-store" });
+      const stamp = await response.text();
+      if (last && last !== stamp) location.reload();
+      last = stamp;
+    } catch (_) {}
+  }, 800);
+}
+})();"""
 
 def serve(root,host="127.0.0.1",port=3000,dev=False,entry="src/main.luma"):
     app=LumaWebApp(root,entry,dev)
