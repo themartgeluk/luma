@@ -132,3 +132,49 @@ The LUMA page supplies matching elements and includes `{scripts: ["/app.js"]}` i
 - Keep secrets and privileged operations out of browser JavaScript.
 
 The API is intentionally small and framework-neutral. It adds reactive state and DOM helpers without changing the existing server-rendering model.
+
+
+## Component lifecycle with `luma.mount()`
+
+Use `luma.mount(selector, setup, options)` when a browser-side component needs initialization and deterministic cleanup. The setup callback runs once for each matching element and receives that element. It may return a cleanup function.
+
+```javascript
+const components = window.luma.mount("[data-luma-component='counter']", element => {
+  const count = window.luma.state(0);
+  const stopText = window.luma.bindText("[data-count]", count, element);
+  const stopClick = window.luma.on("[data-action='increment']", "click", () => {
+    count.update(value => value + 1);
+  }, {root: element});
+
+  return () => {
+    stopClick();
+    stopText();
+    count.destroy();
+  };
+});
+```
+
+By default, `mount()` scans the current document and watches for matching elements added or removed later with `MutationObserver`. Nested matching elements are initialized too. Moving an already-mounted element within the observed root does not initialize it twice.
+
+### Lifecycle handle
+
+The returned handle provides:
+
+- `refresh()`: scan the observed root again and return the number of active mounted elements. Useful when observation is disabled or a nonstandard DOM integration is used.
+- `destroy()`: disconnect the observer and call every remaining cleanup function. Safe to call more than once.
+- `size`: number of currently mounted elements.
+- `active`: whether the lifecycle manager is still active.
+
+Options:
+
+- `root`: an element or document to scan and observe. Defaults to `document`.
+- `observe`: set to `false` to disable automatic DOM observation.
+- `onError(error, element, phase)`: optional error callback for setup failures during DOM observation and cleanup failures. Without it, those errors are reported with `console.error`. Errors during the initial scan are thrown to the caller.
+
+A setup callback must return either a cleanup function or nothing. Setup and cleanup callbacks are synchronous; asynchronous component lifecycle callbacks are not currently supported.
+
+### Lifecycle responsibilities
+
+Always clean up subscriptions, event listeners, timers, and other resources created by a component. For example, return the unsubscribe functions from `bindText`, `bindValue`, and `on` inside the component cleanup function. Destroy state objects owned by the component when they are no longer needed.
+
+The lifecycle manager does not create DOM, render LUMA components in the browser, or automatically persist state. It manages setup and teardown for DOM elements that already exist in server-rendered HTML or are inserted by your own JavaScript.
