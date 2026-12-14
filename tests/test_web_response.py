@@ -181,5 +181,48 @@ route("/", home)
                 ["session=abc; Path=/; Secure; HttpOnly", "theme=dark; Path=/"],
             )
 
+
+    def test_csrf_cookie_respects_total_set_cookie_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "src").mkdir()
+            (root / "public").mkdir()
+            (root / "luma.toml").write_text("""[project]
+name = "cookie-limit"
+version = "1.0.0"
+entry-point = "src/main.luma"
+""", encoding="utf-8")
+            (root / "src" / "main.luma").write_text('''
+function home(request)
+    return respond("ok", 200, {
+        "Set-Cookie": [
+            cookie("c0", "v"),
+            cookie("c1", "v"),
+            cookie("c2", "v"),
+            cookie("c3", "v"),
+            cookie("c4", "v"),
+            cookie("c5", "v"),
+            cookie("c6", "v"),
+            cookie("c7", "v"),
+            cookie("c8", "v"),
+            cookie("c9", "v"),
+            cookie("c10", "v"),
+            cookie("c11", "v"),
+            cookie("c12", "v"),
+            cookie("c13", "v"),
+            cookie("c14", "v"),
+            cookie("c15", "v"),
+            cookie("c16", "v"),
+            cookie("c17", "v"),
+            cookie("c18", "v"),
+            cookie("c19", "v")
+        ]
+    })
+end
+route("/", home)
+''', encoding="utf-8")
+            response = LumaWebApp(root).dispatch("GET", "/", {}, b"")
+            self.assertEqual(response.status, 500)
+
 if __name__ == "__main__":
     unittest.main()
