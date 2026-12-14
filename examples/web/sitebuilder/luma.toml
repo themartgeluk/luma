@@ -1,0 +1,6 @@
+[project]
+name = "luma-sitebuilder-demo"
+version = "1.0.0"
+description = "A responsive, animated LUMA Web showcase"
+entry-point = "src/main.luma"
+requires-luma = ">=0.5.0"

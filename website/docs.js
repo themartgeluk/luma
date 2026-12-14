@@ -47,7 +47,8 @@
       ["studio/README.md","LUMA Studio"],["docs/ui/introduction.md","UI introduction"],["docs/ui/architecture.md","UI architecture"],["docs/ui/components.md","Components"],["docs/ui/layouts.md","Layouts"],["docs/ui/state.md","Reactive state"],["docs/ui/syntax.md","UI syntax"],["docs/ui/desktop.md","Desktop applications"],["docs/ui/mobile.md","Mobile status and limits"],["docs/ui/installation.md","UI installation"],["docs/ui/packaging.md","UI packaging"],["docs/ui/examples.md","UI examples"]
     ]],
     ["Web and backend", [
-      ["docs/web/overview.md","LUMA Web overview"],["docs/web/getting-started.md","Web getting started"],["docs/web/routing.md","Routing"],["docs/web/templates.md","Templates"],["docs/web/components.md","Web components"],["docs/web/styling.md","Styling"],["docs/web/backend.md","Backend and APIs"],["docs/web/database.md","Database"],["docs/web/deployment.md","Deployment"],["docs/server/overview.md","LUMA Server"]
+      ["docs/web/overview.md","LUMA Web overview"],
+      ["docs/web/sitebuilder-foundation.md","Sitebuilder foundation"],["docs/web/getting-started.md","Web getting started"],["docs/web/routing.md","Routing"],["docs/web/templates.md","Templates"],["docs/web/components.md","Web components"],["docs/web/styling.md","Styling"],["docs/web/backend.md","Backend and APIs"],["docs/web/database.md","Database"],["docs/web/deployment.md","Deployment"],["docs/server/overview.md","LUMA Server"]
     ]],
     ["AI, data and machine learning", [
       ["docs/ai/overview.md","LUMA AI overview"],["docs/ai/providers.md","AI providers"],["docs/ai/security.md","AI security"],["docs/ai/data-science.md","Data science"],["docs/ai/machine-learning.md","Machine learning"],["docs/ai/vectors.md","Vector search"]

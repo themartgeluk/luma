@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, validate_page_options
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -18,6 +18,47 @@ class WebTests(unittest.TestCase):
         markup=render(element("p",{"title":'"<x>'},["<script>alert(1)</script>"]))
         self.assertIn("&lt;script&gt;",markup); self.assertIn("&quot;&lt;x&gt;",markup)
         with self.assertRaises(ValueError): element("img",{"onerror":"alert(1)"},[])
+    def test_page_metadata_and_asset_injection(self):
+        self.write_app('function home(request)\n return page("Mijn site", element("main", {}, ["Welkom"]), {lang: "nl-NL", description: "Een LUMA website", theme_color: "#123456", robots: "index,follow", og_title: "Mijn site", og_description: "Open Graph tekst", og_image: "/social.png", canonical: "https://example.com/", favicon: "/favicon.svg", stylesheets: ["/site.css"], scripts: ["/app.js"]})\nend\nroute("/", home)')
+        response = LumaWebApp(self.root).dispatch("GET", "/", {}, b"")
+        self.assertIn('<html lang="nl-NL">', response.body)
+        self.assertIn('<meta name="description" content="Een LUMA website">', response.body)
+        self.assertIn('<meta name="theme-color" content="#123456">', response.body)
+        self.assertIn('<link rel="stylesheet" href="/site.css">', response.body)
+        self.assertIn('<script src="/app.js" defer></script>', response.body)
+        self.assertIn('<meta name="robots" content="index,follow">', response.body)
+        self.assertIn('<meta property="og:title" content="Mijn site">', response.body)
+        self.assertIn('<meta property="og:description" content="Open Graph tekst">', response.body)
+        self.assertIn('<meta property="og:image" content="/social.png">', response.body)
+        self.assertIn('<link rel="canonical" href="https://example.com/">', response.body)
+        self.assertIn('<link rel="icon" href="/favicon.svg">', response.body)
+
+    def test_page_rejects_unsafe_asset_urls(self):
+        with self.assertRaises(ValueError):
+            validate_page_options({"scripts": ["javascript:alert(1)"]})
+        with self.assertRaises(ValueError):
+            validate_page_options({"stylesheets": ["//attacker.example/site.css"]})
+
+    def test_renderer_rejects_unsafe_navigation_urls(self):
+        with self.assertRaises(ValueError):
+            render(element("a", {"href": "javascript:alert(1)"}, ["click"]))
+        with self.assertRaises(ValueError):
+            render(element("img", {"src": "//attacker.example/image.png"}, []))
+        with self.assertRaises(ValueError):
+            element("iframe", {"srcdoc": "<script>alert(1)</script>"}, [])
+        with self.assertRaises(ValueError):
+            render(element("object", {"data": "data:text/html,hello"}, []))
+        with self.assertRaises(ValueError):
+            render(element("img", {"srcset": "https://safe.example/a.png 1x, javascript:alert(1) 2x"}, []))
+        with self.assertRaises(ValueError):
+            render(element("meta", {"http-equiv": "refresh", "content": "0;url=/other"}, []))
+
+    def test_renderer_handles_boolean_and_aria_attributes(self):
+        markup = render(element("button", {"disabled": True, "aria-expanded": True, "data-ready": True}, ["Open"]))
+        self.assertIn(" disabled", markup)
+        self.assertIn('aria-expanded="true"', markup)
+        self.assertIn('data-ready="true"', markup)
+
     def test_route_params_query_and_page_rendering(self):
         self.write_app('function user(request)\n return page("User", element("h1", {}, ["User {request.params.id} / {request.query.q}"]))\nend\nroute("/users/{id}", user)')
         response=LumaWebApp(self.root).dispatch("GET","/users/42?q=hello",{},b"")
@@ -49,16 +90,21 @@ class WebTests(unittest.TestCase):
         app=LumaWebApp(self.root,dev=True); self.assertIn("A",app.dispatch("GET","/",{},b"").body)
         self.write_app('function home(request)\n return page("B", element("p", {}, ["B"]))\nend\nroute("/", home)')
         app.stamp=0; self.assertIn("B",app.dispatch("GET","/",{},b"").body)
-    def test_all_three_example_projects_build_and_render(self):
+    def test_all_web_example_projects_build_and_render(self):
         import shutil
         source_root=Path(__file__).parent.parent/"examples"/"web"
-        for name in ("portfolio","blog","interactive"):
+        for name in ("portfolio","blog","interactive","sitebuilder"):
             project=self.root/name
             shutil.copytree(source_root/name,project)
-            app=LumaWebApp(project)
+            app=LumaWebApp(project, dev=True)
             page=app.dispatch("GET","/",{},b"")
-            self.assertEqual(page.status,200,name)
+            self.assertEqual(page.status,200,f"{name}: {page.body}")
             self.assertIn("<html",page.body,name)
+            if name == "sitebuilder":
+                self.assertIn('name="description"', page.body)
+                self.assertIn('href="/site.css"', page.body)
+                self.assertIn('src="/site.js"', page.body)
+                self.assertIn("Build the web.", page.body)
             build_project(project)
         api=LumaWebApp(self.root/"interactive").dispatch("GET","/api/hello?from=test",{},b"")
         self.assertEqual(json.loads(api.body)["query"]["from"],"test")
