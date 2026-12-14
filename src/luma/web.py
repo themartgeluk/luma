@@ -475,7 +475,8 @@ const luma = {
   },
   render: (target, dependencies, renderFn, options = {}) => {
     if (typeof renderFn !== "function") throw new TypeError("luma.render expects a render function.");
-    const signals = Array.isArray(dependencies) ? dependencies : [dependencies];
+    if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("luma.render options must be an object.");
+    const signals = Array.from(new Set(Array.isArray(dependencies) ? dependencies : [dependencies]));
     if (!signals.length || signals.some(signal => !signal || typeof signal.get !== "function" || typeof signal.subscribe !== "function")) {
       throw new TypeError("luma.render expects one or more LUMA state objects.");
     }
