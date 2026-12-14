@@ -65,7 +65,7 @@ end
 route("/account", account)
 ```
 
-Cookie names and values are validated before they are exposed. The parser limits the Cookie header to 8 KiB, accepts at most 100 distinct cookies, and rejects malformed names, control characters, and oversized values. Repeated cookie names use the final value.
+Cookie names and values are validated before they are exposed. The parser limits the Cookie header to 8 KiB, accepts at most 100 distinct cookies, and rejects malformed names, control characters, and oversized values. Repeated cookie names use the final value. Cookie values are returned as sent in the Cookie header; percent-encoded sequences are not decoded automatically.
 
 ## Input limits and errors
 
