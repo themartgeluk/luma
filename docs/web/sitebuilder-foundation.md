@@ -23,6 +23,12 @@ Supported options:
 | `theme_color` | string | Browser theme-color metadata |
 | `stylesheets` | string or list | Stylesheet URLs inserted in the document head |
 | `scripts` | string or list | Deferred script URLs inserted before the LUMA client runtime |
+| `favicon` | string | Favicon URL |
+| `canonical` | string | Canonical page URL |
+| `robots` | string | Robots indexing directives |
+| `og_title` | string | Open Graph title |
+| `og_description` | string | Open Graph description |
+| `og_image` | string | Open Graph image URL |
 
 Example:
 
@@ -36,6 +42,12 @@ function home(request)
         lang: "en",
         description: "A small example of a LUMA-powered website.",
         theme_color: "#172554",
+        favicon: "/favicon.svg",
+        canonical: "https://example.com/",
+        robots: "index,follow",
+        og_title: "My LUMA site",
+        og_description: "A LUMA-powered website.",
+        og_image: "/social-card.png",
         stylesheets: ["/assets/site.css"],
         scripts: ["/assets/site.js"]
     })
@@ -52,7 +64,7 @@ The renderer escapes text nodes and quoted attribute values. Event-handler attri
 
 Boolean HTML attributes such as `disabled`, `required`, `checked`, and `hidden` render in HTML boolean form when true and are omitted when false or nil. True values for `aria-*` and `data-*` attributes render as the string `"true"`, which is appropriate for those attribute families.
 
-URL-bearing attributes (`href`, `src`, `action`, `formaction`, `poster`, `cite`, and `xlink:href`) are checked during rendering. Safe relative URLs and HTTPS URLs are accepted. `mailto:` and `tel:` are accepted for links. Scriptable or local-file schemes, protocol-relative URLs, control characters, and backslashes are rejected.
+The `srcdoc` attribute is rejected because it embeds an independent HTML document. URL-bearing attributes (`href`, `src`, `action`, `formaction`, `poster`, `cite`, and `xlink:href`) are checked during rendering. Safe relative URLs and HTTPS URLs are accepted. `mailto:` and `tel:` are accepted for links. Scriptable or local-file schemes, protocol-relative URLs, control characters, and backslashes are rejected.
 
 Inline style attributes are checked for a small set of dangerous constructs. For larger stylesheets, prefer the `style(selector, values)` and `css(text)` helpers. The CSS helper rejects style-tag termination, scriptable URL schemes, CSS expression syntax, and CSS imports.
 
