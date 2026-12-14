@@ -76,13 +76,14 @@
 
   function esc(value) { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
   function slug(value) { return value.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""); }
+  function staticDocUrl(path) { return `reference/${path.replace(/\.md$/i, ".html")}`; }
   function renderNav(filter="") {
     const term=filter.trim().toLowerCase();
     const visible=all.filter(x => !term || (x.label+" "+x.path+" "+x.group).toLowerCase().includes(term));
     nav.innerHTML=groups.map(([group]) => {
       const items=visible.filter(x=>x.group===group);
       if(!items.length)return "";
-      return `<section class="docs-nav-group"><h2>${esc(group)}</h2><ul>${items.map(x=>`<li><a href="docs.html?doc=${encodeURIComponent(x.path)}" data-doc="${esc(x.path)}" class="${x.path===current?"current":""}">${esc(x.label)}</a></li>`).join("")}</ul></section>`;
+      return `<section class="docs-nav-group"><h2>${esc(group)}</h2><ul>${items.map(x=>`<li><a href="${esc(staticDocUrl(x.path))}" data-doc="${esc(x.path)}" class="${x.path===current?"current":""}">${esc(x.label)}</a></li>`).join("")}</ul></section>`;
     }).join("") || '<p class="docs-no-results">No matching pages. Try another search.</p>';
     searchCount.textContent=term?`${visible.length} page${visible.length===1?"":"s"}`:"";
   }
@@ -96,7 +97,7 @@
       if(clean.startsWith("#")) return `<a href="${esc(clean)}">${label}</a>`;
       if(clean.endsWith(".md")) {
         const path=resolveMarkdownPath(current,clean);
-        if(all.some(x=>x.path===path)) return `<a href="docs.html?doc=${encodeURIComponent(path)}">${label}</a>`;
+        if(all.some(x=>x.path===path)) return `<a href="${esc(staticDocUrl(path))}">${label}</a>`;
         return `<a href="https://github.com/${repo}/blob/${branch}/${esc(path)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
       }
       return `<a href="https://github.com/${repo}/blob/${branch}/docs/${esc(clean.replace(/^\.\//,""))}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
@@ -150,12 +151,12 @@
   }
   function showWelcome() {
     content.innerHTML=`<div class="docs-welcome"><p class="kicker">LUMA documentation · 1.3.0</p><h1>Welcome to LUMA.</h1><p class="docs-lead">Everything you need to install LUMA, learn the language, build applications, use the toolchain and understand the runtime.</p><div class="docs-start-grid">
-      <a href="docs.html?doc=docs/install/installation.md"><strong>Install LUMA</strong><span>Choose your operating system and get set up.</span></a>
-      <a href="docs.html?doc=docs/language-overview.md"><strong>Learn the language</strong><span>Start with syntax, types, functions and control flow.</span></a>
-      <a href="docs.html?doc=docs/tooling/overview.md"><strong>Use the tools</strong><span>Explore the REPL, formatter, linter, debugger and LSP.</span></a>
-      <a href="docs.html?doc=studio/README.md"><strong>LUMA Studio</strong><span>Set up the desktop IDE and learn its current features.</span></a>
-      <a href="docs.html?doc=docs/ui/introduction.md"><strong>Build desktop UI</strong><span>Create native desktop interfaces with LUMA UI.</span></a>
-      <a href="docs.html?doc=docs/ai/overview.md"><strong>Explore LUMA AI</strong><span>Chat, embeddings, data tools and CPU machine learning.</span></a>
+      <a href="reference/docs/install/installation.html"><strong>Install LUMA</strong><span>Choose your operating system and get set up.</span></a>
+      <a href="reference/docs/language-overview.html"><strong>Learn the language</strong><span>Start with syntax, types, functions and control flow.</span></a>
+      <a href="reference/docs/tooling/overview.html"><strong>Use the tools</strong><span>Explore the REPL, formatter, linter, debugger and LSP.</span></a>
+      <a href="reference/studio/README.html"><strong>LUMA Studio</strong><span>Set up the desktop IDE and learn its current features.</span></a>
+      <a href="reference/docs/ui/introduction.html"><strong>Build desktop UI</strong><span>Create native desktop interfaces with LUMA UI.</span></a>
+      <a href="reference/docs/ai/overview.html"><strong>Explore LUMA AI</strong><span>Chat, embeddings, data tools and CPU machine learning.</span></a>
     </div><h2>Browse by subject</h2><p>The navigation on the left contains the complete documentation catalogue from the LUMA repository. Use search to filter pages by title, topic or path.</p><div class="docs-callout"><strong>Documentation accuracy</strong><p>Some pages are design notes, historical phase records or describe planned capabilities. Each page is shown from the repository as written; check its status and limitations before relying on a feature. The Studio, UI, compiler and platform guides document known boundaries as well as implemented functionality.</p></div></div>`;
   }
   async function loadDoc(path) {

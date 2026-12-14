@@ -1,0 +1,51 @@
+name: LUMA website accessibility build
+
+on:
+  pull_request:
+    branches: [phase-29-download-website]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "studio/README.md"
+      - "README.md"
+      - "scripts/build_website.py"
+      - ".github/workflows/website-accessibility.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-documentation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate generator syntax
+        run: python -m py_compile scripts/build_website.py
+      - name: Generate static documentation and sitemap
+        run: python scripts/build_website.py
+      - name: Validate crawler entry points and generated pages
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          site = Path("website")
+          robots = (site / "robots.txt").read_text()
+          sitemap = (site / "sitemap.xml").read_text()
+          docs = list((site / "reference").rglob("*.html"))
+          assert "User-agent: *" in robots and "Allow: /" in robots
+          assert "https://luma-downloads.pages.dev/sitemap.xml" in robots
+          assert "https://luma-downloads.pages.dev/docs.html" in sitemap
+          assert len(docs) >= 100, f"Expected the complete docs catalogue, got {len(docs)} pages"
+          for page in docs:
+              source = page.read_text()
+              assert "<title>" in source and 'name="description"' in source
+              assert 'rel="canonical"' in source and 'application/ld+json' in source
+              assert "<article>" in source
+          print(f"Validated {len(docs)} static documentation pages and sitemap.")
+          PY
+      - name: Validate frontend JavaScript
+        run: node --check website/docs.js && node --check website/app.js && node --check website/forum.js
