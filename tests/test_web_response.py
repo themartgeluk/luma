@@ -36,11 +36,11 @@ class WebResponseValidationTests(unittest.TestCase):
                 (root / "src").mkdir()
                 (root / "public").mkdir()
                 (root / "luma.toml").write_text(
-                    '[project]\\nname = "response-test"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n',
+                    '[project]\nname = "response-test"\nversion = "1.0.0"\nentry-point = "src/main.luma"\n',
                     encoding="utf-8",
                 )
                 (root / "src" / "main.luma").write_text(
-                    "function home(request)\\n    " + statement + "\\nend\\nroute(\"/\", home)",
+                    "function home(request)\n    " + statement + "\nend\nroute(\"/\", home)",
                     encoding="utf-8",
                 )
                 response = LumaWebApp(root, dev=True).dispatch("GET", "/", {}, b"")
