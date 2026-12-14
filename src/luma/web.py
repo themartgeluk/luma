@@ -596,7 +596,7 @@ class LumaWebApp:
             for route in self.routes:
                 if route.method=="GET":
                     m=route.pattern.fullmatch(path)
-                    if m: matched=route; params={k:urllib.parse.unquote(v) for k,v in m.groupdict().items()}; break
+                    if m: matched=route; params={k:v for k,v in m.groupdict().items()}; break
         if matched is None:
             allowed=_allowed_methods(self.routes,path)
             if method=="OPTIONS" and allowed:
