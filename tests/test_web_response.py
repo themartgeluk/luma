@@ -22,9 +22,14 @@ class WebResponseValidationTests(unittest.TestCase):
         self.assertEqual(response.headers["Location"], "/created/42")
 
     def test_rejects_status_outside_http_range(self):
-        for status in (0, 99, 600, 700, -1):
+        for status in (0, 99, 100, 101, 199, 600, 700, -1):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "status"):
                 Response(status=status)
+
+    def test_rejects_bodies_for_no_content_statuses(self):
+        for status in (204, 304):
+            with self.subTest(status=status), self.assertRaisesRegex(ValueError, "cannot contain a body"):
+                Response(status=status, body="not empty")
 
     def test_rejects_non_integer_and_boolean_status(self):
         for status in (True, False, 200.0, "200", None):
