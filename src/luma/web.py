@@ -210,7 +210,7 @@ class Table:
 class LumaWebApp:
     def __init__(self,root,entry="src/main.luma",dev=False):
         self.root=Path(root).resolve(); self.entry=entry; self.dev=dev
-        self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}; self._csrf=threading.local(); self._lock=threading.RLock(); self.stamp=0
+        self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}; self.components={}; self._csrf=threading.local(); self._component_state=threading.local(); self._lock=threading.RLock(); self.stamp=0
         self.reload()
     def reload(self):
         from .cli import compile_source
@@ -219,7 +219,7 @@ class LumaWebApp:
         try: path.relative_to(self.root)
         except ValueError: raise ValueError("entry point must be inside project root")
         source=path.read_text(encoding="utf-8"); interp=Interpreter(source=source,filename=str(path))
-        self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}
+        self.routes=[]; self.middleware=[]; self.styles=[]; self.themes={}; self.components={}
         def add_route(path,handler,method="GET",is_api=False):
             pattern,names=make_route(path); method=str(method).upper()
             if method not in {"GET","POST","PUT","PATCH","DELETE"}: raise ValueError("unsupported HTTP method")
@@ -232,6 +232,28 @@ class LumaWebApp:
             name=str(name)
             if name in self.themes: raise ValueError("duplicate LUMA theme: "+name)
             self.themes[name]=_theme_css(name,tokens)
+        def register_component(name,handler):
+            if not isinstance(name,str) or not re.fullmatch(r"[A-Z][A-Za-z0-9_]{0,63}",name):
+                raise ValueError("component names must start with an uppercase letter")
+            if name in self.components: raise ValueError("duplicate LUMA component: "+name)
+            self.components[name]=handler
+            return name
+        def use_component(name,props=None,children=None):
+            if not isinstance(name,str) or name not in self.components:
+                raise ValueError("unknown LUMA component: "+str(name))
+            if props is None: props={}
+            if not isinstance(props,dict): raise ValueError("component props must be an object")
+            kids=[] if children is None else children if isinstance(children,list) else [children]
+            depth=getattr(self._component_state,"depth",0)
+            if depth>=32: raise ValueError("LUMA component nesting limit exceeded")
+            self._component_state.depth=depth+1
+            try:
+                result=self.interpreter.invoke_luma(self.components[name],[dict(props),kids])
+            finally:
+                self._component_state.depth=depth
+            if not isinstance(result,(Element,list,tuple,str,int,float,bool,type(None))):
+                raise ValueError("LUMA components must return an element, children, or text")
+            return result
         def css(text):
             if not isinstance(text,str) or "</style" in text.lower(): raise ValueError("unsafe CSS")
             self.styles.append(text)
@@ -248,7 +270,7 @@ class LumaWebApp:
             "route":NativeFunction("route",lambda path,*args:add_route(path,args[-1],args[0] if len(args)==2 else "GET"),2,3),
             "api":NativeFunction("api",api,3,3),"page":NativeFunction("page",page,2,3),
             "element":NativeFunction("element",element,1,3),"style":NativeFunction("style",style,2,2),
-            "theme":NativeFunction("theme",register_theme,2,2),
+            "theme":NativeFunction("theme",register_theme,2,2),\n            "component":NativeFunction("component",register_component,2,2),"use_component":NativeFunction("use_component",use_component,1,3),
             "css":NativeFunction("css",css,1,1),"redirect":NativeFunction("redirect",redirect,1,2),
             "json":NativeFunction("json",json_response,1,2),"respond":NativeFunction("respond",make_response,0,4),
             "middleware":NativeFunction("middleware",lambda fn:self.middleware.append(fn),1,1),
@@ -270,11 +292,11 @@ class LumaWebApp:
             if stamp!=self.stamp:
                 with self._lock:
                     if stamp!=self.stamp:
-                        previous=(self.routes,self.middleware,self.styles,self.themes,self.interpreter)
+                        previous=(self.routes,self.middleware,self.styles,self.themes,self.components,self.interpreter)
                         try:
                             self.reload()
                         except Exception as exc:
-                            self.routes,self.middleware,self.styles,self.themes,self.interpreter=previous
+                            self.routes,self.middleware,self.styles,self.themes,self.components,self.interpreter=previous
                             self.stamp=stamp
                             print("LUMA Web reload failed: "+str(exc))
     def static(self,path):
