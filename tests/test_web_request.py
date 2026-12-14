@@ -150,5 +150,67 @@ api("/submit", "POST", home)""")
         self.assertEqual(_parse_cookie_header("session=old; session=new"), {"session": "new"})
 
 
+
+    def test_route_parameters_are_decoded_exactly_once(self):
+        self.write_app("""
+function inspect(request)
+    return json({id: request.params.id})
+end
+route("/items/{id}", inspect)
+""")
+        response = LumaWebApp(self.root).dispatch("GET", "/items/%252e%252e", {}, b"")
+        self.assertEqual(json.loads(response.body), {"id": "%2e%2e"})
+
+    def test_rejects_encoded_path_separators(self):
+        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/items/{id}", home)')
+        app = LumaWebApp(self.root)
+        self.assertEqual(app.dispatch("GET", "/items/a%2Fb", {}, b"").status, 400)
+        self.assertEqual(app.dispatch("GET", "/items/a%5Cb", {}, b"").status, 400)
+
+    def test_rejects_malformed_percent_escapes_in_path_and_query(self):
+        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/items/{id}", home)')
+        app = LumaWebApp(self.root)
+        self.assertEqual(app.dispatch("GET", "/items/%ZZ", {}, b"").status, 400)
+        self.assertEqual(app.dispatch("GET", "/items/%FF", {}, b"").status, 400)
+        self.assertEqual(app.dispatch("GET", "/items/abc?q=%ZZ", {}, b"").status, 400)
+
+    def test_rejects_backslashes_dot_segments_and_control_characters_in_paths(self):
+        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/items/{id}", home)')
+        app = LumaWebApp(self.root)
+        self.assertEqual(app.dispatch("GET", "/items/../secret", {}, b"").status, 400)
+        self.assertEqual(app.dispatch("GET", "/items/a" + chr(92) + "b", {}, b"").status, 400)
+        self.assertEqual(app.dispatch("GET", "/items/%00", {}, b"").status, 400)
+
+    def test_rejects_malformed_percent_escapes_in_form_body(self):
+        self.write_app("""
+function submit(request)
+    return "ok"
+end
+api("/submit", "POST", submit)
+""")
+        response = LumaWebApp(self.root).dispatch(
+            "POST", "/submit",
+            {"Cookie": "luma_csrf=token", "X-CSRF-Token": "token",
+             "Content-Type": "application/x-www-form-urlencoded"},
+            b"tag=%ZZ",
+        )
+        self.assertEqual(response.status, 400)
+
+    def test_request_target_length_is_bounded(self):
+        self.write_app('function home(request)\\n return "ok"\\nend\\nroute("/", home)')
+        target = "/" + ("a" * 16384)
+        response = LumaWebApp(self.root).dispatch("GET", target, {}, b"")
+        self.assertEqual(response.status, 414)
+
+    def test_valid_encoded_unicode_path_is_decoded_once(self):
+        self.write_app("""
+function inspect(request)
+    return json({name: request.params.name})
+end
+route("/users/{name}", inspect)
+""")
+        response = LumaWebApp(self.root).dispatch("GET", "/users/%C3%A9", {}, b"")
+        self.assertEqual(json.loads(response.body), {"name": "é"})
+
 if __name__ == "__main__":
     unittest.main()
