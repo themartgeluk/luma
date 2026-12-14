@@ -572,7 +572,13 @@ class LumaWebApp:
                 result=Response(json.dumps(result,ensure_ascii=False) if matched.api else render(result),200,{},"application/json; charset=utf-8" if matched.api else "text/html; charset=utf-8")
             if token and method=="GET":
                 secure="; Secure" if os.environ.get("LUMA_SECURE_COOKIES")=="1" else ""
-                result.headers.setdefault("Set-Cookie",f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly{secure}")
+                csrf_header=f"luma_csrf={token}; Path=/; SameSite=Strict; HttpOnly{secure}"
+                cookie_key=next((key for key in result.headers if key.lower()=="set-cookie"),None)
+                if cookie_key is None:
+                    result.headers["Set-Cookie"]=csrf_header
+                else:
+                    existing=result.headers[cookie_key]
+                    result.headers[cookie_key]=[existing,csrf_header] if isinstance(existing,str) else [*existing,csrf_header]
             return result
         except Exception as exc:
             return Response("Internal Server Error" if not self.dev else "Internal Server Error: "+str(exc),500)
