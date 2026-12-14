@@ -7,7 +7,7 @@ function FeatureCard(title, description, number)
 end
 
 function home(request)
-    let content = element("div", {class: "site"},
+    let content = element("div", {class: "site"}, [
         element("header", {class: "topbar"}, [
             element("a", {class: "brand", href: "/"}, ["LUMA", element("span", {}, ["WEB"])]),
             element("button", {class: "menu-toggle", type: "button", "aria-expanded": "false", "aria-controls": "main-nav"}, ["Menu"]),
@@ -70,7 +70,7 @@ function home(request)
             element("a", {class: "brand", href: "/"}, ["LUMA", element("span", {}, ["WEB"])]),
             element("p", {}, ["A web framework built on the LUMA language."])
         ])
-    )
+    ])
     return page("LUMA Web — Build the web your way", content, {
         lang: "en",
         description: "Explore responsive design, real CSS and server-rendered pages with LUMA Web.",
