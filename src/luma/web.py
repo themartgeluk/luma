@@ -32,11 +32,11 @@ class Response:
             raise ValueError("response status must be an integer from 200 to 599")
         if not isinstance(self.body, (str, bytes)):
             raise ValueError("response body must be text or bytes")
-        if self.status in {204, 304} and self.body not in ("", b""):
+        if self.status in {204, 205, 304} and self.body not in ("", b""):
             raise ValueError("responses with status 204 or 304 cannot contain a body")
         if not isinstance(self.content_type, str) or not self.content_type.strip():
             raise ValueError("response content type must be a non-empty string")
-        if len(self.content_type) > 512 or any(ord(char) < 32 or ord(char) > 255 for char in self.content_type):
+        if len(self.content_type) > 512 or any(ord(char) < 32 or ord(char) == 127 or ord(char) > 255 for char in self.content_type):
             raise ValueError("response content type contains invalid control characters")
         if not isinstance(self.headers, dict):
             raise ValueError("response headers must be an object")
@@ -44,7 +44,7 @@ class Response:
             raise ValueError("response cannot contain more than 100 headers")
         managed = {
             "content-type", "content-length", "transfer-encoding", "connection",
-            "date", "server", "x-content-type-options", "x-frame-options",
+            "date", "server", "keep-alive", "proxy-authenticate", "proxy-authorization",\n            "te", "trailer", "upgrade", "x-content-type-options", "x-frame-options",
             "referrer-policy", "content-security-policy", "permissions-policy",
         }
         for name, value in self.headers.items():
@@ -55,7 +55,7 @@ class Response:
                 raise ValueError("response header is managed by the LUMA Web server: " + name)
             if not isinstance(value, str):
                 raise ValueError("response header values must be strings")
-            if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) > 255 for char in value):
+            if len(value) > 8192 or any((ord(char) < 32 and char != "\t") or ord(char) == 127 or ord(char) > 255 for char in value):
                 raise ValueError("response header value contains invalid control characters")
 @dataclass
 class Route:
