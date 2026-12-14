@@ -51,3 +51,6 @@ Request parsing, cookies, headers, repeated query/form values, and input limits 
 
 
 Cookie response helpers, validation, expiry, and deletion are documented in [HTTP cookies](http-cookies.md).
+
+
+HTTP method matching, HEAD fallback, OPTIONS responses, and 405 handling are documented in [HTTP routing semantics](http-routing.md).
