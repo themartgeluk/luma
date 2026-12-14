@@ -18,8 +18,10 @@ function home(request)
             element("label", {for: "name"}, ["Your name"]),
             element("input", {id: "name", name: "name", required: true, maxlength: "60", value: "Guest"}),
             element("p", {}, ["Live preview: ", element("strong", {id: "name-preview"}, ["Guest"])]),
-            element("p", {}, ["Button clicks: ", element("strong", {id: "click-count"}, ["0"])]),
-            element("button", {type: "button", class: "button", "data-action": "increment"}, ["Increment"]),
+            element("div", {"data-luma-component": "counter"}, [
+                element("p", {}, ["Button clicks: ", element("strong", {"data-count": true}, ["0"])]),
+                element("button", {type: "button", class: "button", "data-action": "increment"}, ["Increment"])
+            ]),
             use_component("ActionButton", {type: "submit"}, ["Send greeting"])
         ]),
         element("p", {}, ["Try the JSON endpoint at /api/hello."])

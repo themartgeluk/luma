@@ -151,6 +151,91 @@ if (typeof context.window.luma.bindText !== "function" || typeof context.window.
         result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
 
+
+    def test_browser_component_lifecycle_mounts_dynamic_nodes_and_cleans_up(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        harness=self.root/"test-lifecycle.cjs"
+        harness.write_text(r"""
+const fs = require("fs");
+const vm = require("vm");
+class FakeElement {
+  constructor(name, classes = []) { this.nodeType = 1; this.name = name; this.classes = new Set(classes); this.children = []; this.parent = null; }
+  matches(selector) { return selector === ".widget" && this.classes.has("widget"); }
+  querySelectorAll(selector) { const found = []; const visit = node => { for (const child of node.children) { if (child.matches(selector)) found.push(child); visit(child); } }; visit(this); return found; }
+  contains(node) { if (node === this) return true; return this.children.some(child => child.contains(node)); }
+  append(node) { if (node.parent) node.parent.remove(node); this.children.push(node); node.parent = this; }
+  remove(node) { this.children = this.children.filter(child => child !== node); node.parent = null; }
+}
+class FakeObserver {
+  constructor(callback) { this.callback = callback; this.disconnected = false; FakeObserver.latest = this; }
+  observe(root, options) { this.root = root; this.options = options; }
+  disconnect() { this.disconnected = true; }
+  trigger(records) { if (!this.disconnected) this.callback(records); }
+}
+const root = new FakeElement("root");
+const existing = new FakeElement("existing", ["widget"]);
+root.append(existing);
+const document = {nodeType: 9, readyState: "complete", documentElement: root, querySelectorAll: selector => root.querySelectorAll(selector)};
+const context = {window: {}, document, Element: FakeElement, MutationObserver: FakeObserver, fetch: async () => ({}), Headers, console};
+vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), context);
+const calls = [];
+const lifecycle = context.window.luma.mount(".widget", node => {
+  calls.push("mount:" + node.name);
+  return () => calls.push("unmount:" + node.name);
+});
+if (lifecycle.size !== 1 || calls.join(",") !== "mount:existing") throw new Error("initial mount failed");
+const dynamic = new FakeElement("dynamic", ["widget"]);
+root.append(dynamic);
+FakeObserver.latest.trigger([{addedNodes:[dynamic], removedNodes:[]}]);
+if (lifecycle.size !== 2 || calls.at(-1) !== "mount:dynamic") throw new Error("dynamic mount failed");
+root.remove(dynamic);
+FakeObserver.latest.trigger([{addedNodes:[], removedNodes:[dynamic]}]);
+if (lifecycle.size !== 1 || calls.at(-1) !== "unmount:dynamic") throw new Error("dynamic cleanup failed");
+const transient = new FakeElement("transient", ["widget"]);
+root.append(transient); root.remove(transient);
+FakeObserver.latest.trigger([{addedNodes:[transient], removedNodes:[transient]}]);
+if (lifecycle.size !== 1 || calls.includes("mount:transient")) throw new Error("transient detached node should not mount");
+const nested = new FakeElement("nested", ["widget"]);
+const parent = new FakeElement("parent");
+parent.append(nested);
+root.append(parent);
+FakeObserver.latest.trigger([{addedNodes:[parent], removedNodes:[]}]);
+if (lifecycle.size !== 2 || calls.at(-1) !== "mount:nested") throw new Error("nested mount failed");
+lifecycle.destroy();
+if (lifecycle.active || lifecycle.size !== 0 || !FakeObserver.latest.disconnected) throw new Error("destroy failed");
+if (calls.slice(-2).join(",") !== "unmount:nested,unmount:existing") throw new Error("destroy cleanup order failed");
+""",encoding="utf-8")
+        result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_browser_component_lifecycle_manual_refresh_and_validation(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        harness=self.root/"test-lifecycle-manual.cjs"
+        harness.write_text(r"""
+const fs = require("fs"), vm = require("vm");
+class Node { constructor(match=false) { this.nodeType=1; this.match=match; this.children=[]; } matches(s) { return s===".x" && this.match; } querySelectorAll(s) { const a=[]; const walk=n=>n.children.forEach(c=>{if(c.matches(s))a.push(c);walk(c)});walk(this);return a; } }
+const root=new Node(); const document={nodeType:9,readyState:"complete",querySelectorAll:s=>root.querySelectorAll(s)};
+const context={window:{},document,Element:Node,fetch:async()=>({}),Headers}; vm.runInNewContext(fs.readFileSync(process.argv[2],"utf8"),context);
+const luma=context.window.luma; let mounted=0,cleaned=0;
+const handle=luma.mount(".x",()=>{mounted++;return ()=>cleaned++;},{root,observe:false});
+const child=new Node(true);root.children.push(child);
+if(handle.refresh()!==1 || mounted!==1)throw Error("manual refresh failed");
+handle.refresh(); if(mounted!==1)throw Error("duplicate mount");
+handle.destroy();if(cleaned!==1)throw Error("manual cleanup failed");
+let threw=false;try{luma.mount(".x",()=>42,{root,observe:false})}catch(e){threw=true}
+if(!threw)throw Error("invalid cleanup return was accepted");
+""",encoding="utf-8")
+        result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_registered_component_receives_props_and_children(self):
         self.write_app('function panel(props, children)\n return element("section", {class: "panel"}, [element("h2", {}, [props.title]), children])\nend\ncomponent("Panel", panel)\nfunction home(request)\n return page("Components", use_component("Panel", {title: "Reusable"}, [element("p", {}, ["Child content"])]))\nend\nroute("/", home)')
         response=LumaWebApp(self.root).dispatch("GET","/",{},b"")

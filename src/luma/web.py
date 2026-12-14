@@ -479,6 +479,91 @@ const luma = {
       const listener = () => { document.removeEventListener("DOMContentLoaded", listener); callback(); };
       document.addEventListener("DOMContentLoaded", listener);
     } else callback();
+  },
+  mount: (selector, setup, options = {}) => {
+    if (typeof selector !== "string" || !selector.trim() || typeof setup !== "function") {
+      throw new TypeError("luma.mount expects a CSS selector and a setup function.");
+    }
+    const root = options.root || document;
+    const observe = options.observe !== false && typeof MutationObserver === "function";
+    const mounted = new Map();
+    let active = true;
+    const isElement = node => !!node && node.nodeType === 1 && typeof node.matches === "function";
+    const collect = scope => {
+      const found = [];
+      if (isElement(scope) && scope.matches(selector)) found.push(scope);
+      if (scope && typeof scope.querySelectorAll === "function") {
+        for (const node of scope.querySelectorAll(selector)) found.push(node);
+      }
+      return found;
+    };
+    const reportError = (error, node, phase) => {
+      if (typeof options.onError === "function") options.onError(error, node, phase);
+      else if (typeof console !== "undefined" && typeof console.error === "function") console.error("LUMA component " + phase + " failed:", error);
+    };
+    const mountNode = (node, fromObserver = false) => {
+      if (!active || mounted.has(node)) return;
+      try {
+        const cleanup = setup(node);
+        if (cleanup != null && typeof cleanup !== "function") {
+          throw new TypeError("A mounted component setup function must return a cleanup function or nothing.");
+        }
+        mounted.set(node, cleanup || null);
+      } catch (error) {
+        if (!fromObserver) throw error;
+        reportError(error, node, "mount");
+      }
+    };
+    const mountTree = (scope, fromObserver = false) => collect(scope).forEach(node => mountNode(node, fromObserver));
+    const unmountNode = node => {
+      if (!mounted.has(node)) return;
+      const cleanup = mounted.get(node);
+      mounted.delete(node);
+      if (cleanup) {
+        try { cleanup(); }
+        catch (error) { reportError(error, node, "cleanup"); }
+      }
+    };
+    const unmountTree = scope => {
+      const nodes = [];
+      if (isElement(scope) && mounted.has(scope)) nodes.push(scope);
+      if (scope && typeof scope.querySelectorAll === "function") {
+        for (const node of scope.querySelectorAll(selector)) if (mounted.has(node)) nodes.push(node);
+      }
+      nodes.reverse().forEach(unmountNode);
+    };
+    const withinRoot = node => root === document
+      ? !!(document.documentElement && document.documentElement.contains(node))
+      : root === node || !!(root.contains && root.contains(node));
+    mountTree(root);
+    let observer = null;
+    if (observe) {
+      observer = new MutationObserver(records => {
+        if (!active) return;
+        for (const record of records) {
+          for (const node of record.removedNodes || []) {
+            if (node && !withinRoot(node)) {
+              unmountTree(node);
+            }
+          }
+        }
+        for (const record of records) {
+          for (const node of record.addedNodes || []) if (withinRoot(node)) mountTree(node, true);
+        }
+      });
+      observer.observe(root, {childList: true, subtree: true});
+    }
+    return {
+      refresh: () => { if (active) mountTree(root); return mounted.size; },
+      destroy: () => {
+        if (!active) return;
+        active = false;
+        if (observer) observer.disconnect();
+        Array.from(mounted.keys()).reverse().forEach(unmountNode);
+      },
+      get size() { return mounted.size; },
+      get active() { return active; }
+    };
   }
 };
 window.luma = luma;
