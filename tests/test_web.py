@@ -104,7 +104,7 @@ class WebTests(unittest.TestCase):
 
 
     def test_named_design_tokens_render_on_selected_theme(self):
-        self.write_app('theme("ocean", {colors: {primary: "#1463ff", surface: "#ffffff"}, spacing: {small: "0.5rem", large: "2rem"}, radii: {card: "1rem"}, fonts: {body: "system-ui"}}\nfunction home(request)\n return page("Theme", element("main", {}, ["Hello"]), {theme: "ocean"})\nend\nroute("/", home)')
+        self.write_app('theme("ocean", {colors: {primary: "#1463ff", surface: "#ffffff"}, spacing: {small: "0.5rem", large: "2rem"}, radii: {card: "1rem"}, fonts: {body: "system-ui"}})\nfunction home(request)\n return page("Theme", element("main", {}, ["Hello"]), {theme: "ocean"})\nend\nroute("/", home)')
         response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
         self.assertEqual(response.status,200)
         self.assertIn('data-luma-theme="ocean"',response.body)
@@ -120,7 +120,7 @@ class WebTests(unittest.TestCase):
         with self.assertRaises(ValueError): _page_options({"theme":"bad theme"})
 
     def test_duplicate_theme_registration_is_rejected(self):
-        self.write_app('theme("default", {colors: {primary: "blue"}}\ntheme("default", {colors: {primary: "red"}})\nfunction home(request)\n return page("Home", element("p", {}, ["ok"]))\nend\nroute("/", home)')
+        self.write_app('theme("default", {colors: {primary: "blue"}})\ntheme("default", {colors: {primary: "red"}})\nfunction home(request)\n return page("Home", element("p", {}, ["ok"]))\nend\nroute("/", home)')
         with self.assertRaises(Exception): LumaWebApp(self.root)
 
     def test_element_supports_safe_object_inline_styles(self):
