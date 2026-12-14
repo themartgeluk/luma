@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from .runtime import NativeFunction
+from .runtime import LumaFunction, NativeFunction
 from .errors import LumaError
 
 MAX_BODY = 1_048_576
@@ -235,6 +235,8 @@ class LumaWebApp:
         def register_component(name,handler):
             if not isinstance(name,str) or not re.fullmatch(r"[A-Z][A-Za-z0-9_]{0,63}",name):
                 raise ValueError("component names must start with an uppercase letter")
+            if not isinstance(handler,LumaFunction):
+                raise ValueError("component handler must be a LUMA function")
             if name in self.components: raise ValueError("duplicate LUMA component: "+name)
             self.components[name]=handler
             return name
