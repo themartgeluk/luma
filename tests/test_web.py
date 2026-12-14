@@ -304,10 +304,10 @@ first.ownerDocument=second.ownerDocument=document; document.targets=[first,secon
 const context={window:{},document,fetch:async()=>({}),Headers,console}; vm.runInNewContext(fs.readFileSync(process.argv[2],"utf8"),context);
 const luma=context.window.luma, name=luma.state("A"), count=luma.state(1);
 let renders=0;
-const handle=luma.render(".out",[name,count],(n,c,target)=>{renders++;return n+":"+c+":"+target.name;});
+const handle=luma.render(".out",[name,count,name],(n,c,again,target)=>{if(n!==again)throw Error("duplicate dependency value mismatch");renders++;return n+":"+c+":"+target.name;});
 if(first.textContent!=="A:1:first"||second.textContent!=="A:1:second"||renders!==2)throw Error("initial or multi-target render failed");
 name.set("<unsafe>");
-if(first.textContent!=="<unsafe>:1:first"||second.textContent!=="<unsafe>:1:second")throw Error("state render update failed");
+if(first.textContent!=="<unsafe>:1:first"||second.textContent!=="<unsafe>:1:second"||renders!==4)throw Error("state render update or dependency deduplication failed");
 count.update(v=>v+1);
 if(first.textContent!=="<unsafe>:2:first"||second.textContent!=="<unsafe>:2:second")throw Error("multi-state update failed");
 if(handle.targetCount!==2||!handle.active)throw Error("render handle metadata failed");
