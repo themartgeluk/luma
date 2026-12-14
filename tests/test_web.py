@@ -195,6 +195,10 @@ if (lifecycle.size !== 2 || calls.at(-1) !== "mount:dynamic") throw new Error("d
 root.remove(dynamic);
 FakeObserver.latest.trigger([{addedNodes:[], removedNodes:[dynamic]}]);
 if (lifecycle.size !== 1 || calls.at(-1) !== "unmount:dynamic") throw new Error("dynamic cleanup failed");
+const transient = new FakeElement("transient", ["widget"]);
+root.append(transient); root.remove(transient);
+FakeObserver.latest.trigger([{addedNodes:[transient], removedNodes:[transient]}]);
+if (lifecycle.size !== 1 || calls.includes("mount:transient")) throw new Error("transient detached node should not mount");
 const nested = new FakeElement("nested", ["widget"]);
 const parent = new FakeElement("parent");
 parent.append(nested);
