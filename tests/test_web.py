@@ -19,13 +19,19 @@ class WebTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;",markup); self.assertIn("&quot;&lt;x&gt;",markup)
         with self.assertRaises(ValueError): element("img",{"onerror":"alert(1)"},[])
     def test_page_metadata_and_asset_injection(self):
-        self.write_app('function home(request)\n return page("Mijn site", element("main", {}, ["Welkom"]), {lang: "nl-NL", description: "Een LUMA website", theme_color: "#123456", stylesheets: ["/site.css"], scripts: ["/app.js"]})\nend\nroute("/", home)')
+        self.write_app('function home(request)\n return page("Mijn site", element("main", {}, ["Welkom"]), {lang: "nl-NL", description: "Een LUMA website", theme_color: "#123456", robots: "index,follow", og_title: "Mijn site", og_description: "Open Graph tekst", og_image: "/social.png", canonical: "https://example.com/", favicon: "/favicon.svg", stylesheets: ["/site.css"], scripts: ["/app.js"]})\nend\nroute("/", home)')
         response = LumaWebApp(self.root).dispatch("GET", "/", {}, b"")
         self.assertIn('<html lang="nl-NL">', response.body)
         self.assertIn('<meta name="description" content="Een LUMA website">', response.body)
         self.assertIn('<meta name="theme-color" content="#123456">', response.body)
         self.assertIn('<link rel="stylesheet" href="/site.css">', response.body)
         self.assertIn('<script src="/app.js" defer></script>', response.body)
+        self.assertIn('<meta name="robots" content="index,follow">', response.body)
+        self.assertIn('<meta property="og:title" content="Mijn site">', response.body)
+        self.assertIn('<meta property="og:description" content="Open Graph tekst">', response.body)
+        self.assertIn('<meta property="og:image" content="/social.png">', response.body)
+        self.assertIn('<link rel="canonical" href="https://example.com/">', response.body)
+        self.assertIn('<link rel="icon" href="/favicon.svg">', response.body)
 
     def test_page_rejects_unsafe_asset_urls(self):
         with self.assertRaises(ValueError):
@@ -37,6 +43,8 @@ class WebTests(unittest.TestCase):
             render(element("a", {"href": "javascript:alert(1)"}, ["click"]))
         with self.assertRaises(ValueError):
             render(element("img", {"src": "//attacker.example/image.png"}, []))
+        with self.assertRaises(ValueError):
+            element("iframe", {"srcdoc": "<script>alert(1)</script>"}, [])
 
     def test_renderer_handles_boolean_and_aria_attributes(self):
         markup = render(element("button", {"disabled": True, "aria-expanded": True, "data-ready": True}, ["Open"]))
