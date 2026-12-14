@@ -1,5 +1,5 @@
 function home(request)
-    return page("LUMA Guestbook", element("main", {class: "shell", style: {maxWidth: "38rem", margin: "4rem auto", padding: "2rem"}}, [element("h1", {}, ["Guestbook"]), element("form", {method: "post", action: "/submit"}, [csrf(), element("label", {for: "name"}, ["Your name"]), element("input", {id: "name", name: "name", required: true, maxlength: "60"}), element("button", {type: "submit"}, ["Send greeting"])]), element("p", {}, ["Try the JSON endpoint at /api/hello."])]), {lang: "en", description: "A small guestbook built with LUMA Web.", theme_color: "#101827", body_class: "guestbook"})
+    return page("LUMA Guestbook", element("main", {class: "shell", style: {maxWidth: "38rem", margin: "4rem auto", padding: "2rem"}}, [element("h1", {}, ["Guestbook"]), element("form", {method: "post", action: "/submit"}, [csrf(), element("label", {for: "name"}, ["Your name"]), element("input", {id: "name", name: "name", required: true, maxlength: "60"}), element("button", {type: "submit"}, ["Send greeting"])]), element("p", {}, ["Try the JSON endpoint at /api/hello."])]), {lang: "en", description: "A small guestbook built with LUMA Web.", theme_color: "#101827", body_class: "guestbook", theme: "midnight"})
 end
 
 function submit(request)
@@ -21,3 +21,12 @@ style("body", {fontFamily: "system-ui", background: "#101827", color: "#f8fafc"}
 style(".shell", {maxWidth: "38rem", margin: "4rem auto", padding: "2rem"})
 style("input", {display: "block", width: "100%", padding: "0.8rem", margin: "0.5rem 0 1rem"})
 style("button", {padding: "0.8rem 1rem", background: "#f97316", border: "0", borderRadius: "6px"})
+
+theme("midnight", {
+    colors: {background: "#101827", surface: "#1d293b", text: "#f8fafc", accent: "#f97316"},
+    spacing: {page: "2rem", control: "0.8rem"},
+    radii: {control: "0.5rem"},
+    fonts: {body: "system-ui, sans-serif"}
+})
+style("body", {background: "var(--luma-color-background)", color: "var(--luma-color-text)", fontFamily: "var(--luma-font-body)"})
+style(".shell", {background: "var(--luma-color-surface)", padding: "var(--luma-space-page)", borderRadius: "var(--luma-radius-control)"})
