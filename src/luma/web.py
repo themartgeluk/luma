@@ -550,9 +550,6 @@ class LumaWebApp:
         query={k:v[-1] for k,v in query_all.items()}
         form={k:v[-1] for k,v in form_all.items()}
         token=cookies.get("luma_csrf")
-        if method in {"POST","PUT","PATCH","DELETE"}:
-            supplied=headers_normalized.get("x-csrf-token") or form.get("csrf_token")
-            if not token or not supplied or not secrets.compare_digest(token,supplied): return Response("CSRF validation failed",403)
         if method in {"GET","HEAD"} and not token: token=secrets.token_urlsafe(24)
         self._csrf.token=token or ""
         matched=None; params={}
@@ -572,6 +569,9 @@ class LumaWebApp:
             if allowed:
                 return Response("Method Not Allowed",405,{"Allow":", ".join(allowed)})
             return Response("Not found",404)
+        if method in {"POST","PUT","PATCH","DELETE"}:
+            supplied=headers_normalized.get("x-csrf-token") or form.get("csrf_token")
+            if not token or not supplied or not secrets.compare_digest(token,supplied): return Response("CSRF validation failed",403)
         request={
             "method":method, "path":path, "route":matched.path, "route_method":matched.method, "is_api":matched.api,
             "params":params, "query":query, "query_all":query_all,
