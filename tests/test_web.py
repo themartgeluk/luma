@@ -111,7 +111,7 @@ class WebTests(unittest.TestCase):
             self.assertIn(api, CLIENT_JS)
         self.assertIn("replaceChildren", CLIENT_JS)
         self.assertIn("createTextNode", CLIENT_JS)
-        self.assertIn("luma reactive render failed", CLIENT_JS)
+        self.assertIn("LUMA reactive render failed", CLIENT_JS)
 
     def test_browser_runtime_exposes_reactive_and_dom_helpers(self):
         for api in ("json:", "on:", "state:", "bindText:", "bindValue:", "ready:"):
