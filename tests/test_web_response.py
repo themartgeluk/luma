@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from luma.web import LumaWebApp, Response
+from luma.web import LumaWebApp, Response, _response_header_items
 
 
 class WebResponseValidationTests(unittest.TestCase):
@@ -119,6 +119,65 @@ class WebResponseValidationTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "managed by"):
                 Response(headers={name: "override"})
 
+
+    def test_allows_multiple_set_cookie_values_and_preserves_order(self):
+        response = Response(headers={"Set-Cookie": ["session=abc; Path=/", "theme=dark; Path=/"]})
+        self.assertEqual(list(_response_header_items(response.headers)), [
+            ("Set-Cookie", "session=abc; Path=/"),
+            ("Set-Cookie", "theme=dark; Path=/"),
+        ])
+
+    def test_allows_tuple_for_multiple_set_cookie_values(self):
+        response = Response(headers={"set-cookie": ("a=1", "b=2")})
+        self.assertEqual(list(_response_header_items(response.headers)), [
+            ("set-cookie", "a=1"), ("set-cookie", "b=2")
+        ])
+
+    def test_rejects_repeated_values_for_non_cookie_headers(self):
+        with self.assertRaisesRegex(ValueError, "response header values must be strings"):
+            Response(headers={"Cache-Control": ["no-store", "private"]})
+
+    def test_rejects_empty_or_excessive_set_cookie_lists(self):
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            Response(headers={"Set-Cookie": []})
+        with self.assertRaisesRegex(ValueError, "more than 20"):
+            Response(headers={"Set-Cookie": ["a=1"] * 21})
+
+    def test_validates_each_set_cookie_value(self):
+        with self.assertRaisesRegex(ValueError, "invalid control characters"):
+            Response(headers={"Set-Cookie": ["a=1", "b=bad\\rvalue"]})
+
+    def test_bounds_combined_set_cookie_size(self):
+        with self.assertRaisesRegex(ValueError, "combined Set-Cookie"):
+            Response(headers={"Set-Cookie": ["a=" + ("x" * 4000) for _ in range(5)]})
+
+    def test_luma_route_can_return_multiple_cookie_helper_values(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "src").mkdir()
+            (root / "public").mkdir()
+            (root / "luma.toml").write_text(
+                '[project]\\nname = "multi-cookie"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "main.luma").write_text('''
+function home(request)
+    return respond("ok", 200, {
+        "Set-Cookie": [
+            cookie("session", "abc", {secure: true, http_only: true}),
+            cookie("theme", "dark", {path: "/"})
+        ]
+    })
+end
+route("/", home)
+''', encoding="utf-8")
+            response = LumaWebApp(root).dispatch("GET", "/", {}, b"")
+            self.assertEqual(response.status, 200)
+            self.assertEqual(len(response.headers["Set-Cookie"]), 2)
+            self.assertEqual(
+                [value for _, value in _response_header_items(response.headers)],
+                ["session=abc; Path=/; Secure; HttpOnly", "theme=dark; Path=/"],
+            )
 
 if __name__ == "__main__":
     unittest.main()
