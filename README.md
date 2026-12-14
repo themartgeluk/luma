@@ -225,6 +225,18 @@ luma clean
 
 Install a C compiler (GCC on Linux, Apple Clang on macOS, or a compatible Windows toolchain). The native backend supports numeric/boolean/string/nil scalar values, scalar bindings, arithmetic, comparisons, logical operators, output, branches and loops. Collections, user functions, modules, standard-library calls and LUMA Web remain interpreter-only and produce compiler diagnostics. Native builds target the current host; cross-compilation is not implemented. See [compiler documentation](docs/compiler/architecture.md).
 
+## Native runtime foundation (experimental)
+
+The `native/runtime` directory contains a separately buildable C11 runtime library with tagged values, strings, lists, objects, explicit GC roots, a mark-and-sweep collector and native function-call support. Build it without Python:
+
+```bash
+cmake -S native/runtime -B build/native-runtime
+cmake --build build/native-runtime
+ctest --test-dir build/native-runtime --output-on-failure
+```
+
+This library is not yet connected to the LUMA compiler or source execution pipeline. The existing `luma build` command still uses the Python frontend and its native backend still supports only the documented scalar subset. The full interpreter, CLI, standard library, Studio, AI, UI, game and web/server features still require Python. LUMA is not yet self-hosting. See [the Phase 13 native-core status](docs/compiler/native-core-phase13.md), [memory model](docs/compiler/memory-management.md) and [self-hosting roadmap](docs/compiler/native-core-phase13.md#self-hosting-stages).
+
 ## Project status
 
 LUMA is an experimental language. The interpreter supports the documented language runtime; LUMA Web, LPM, developer tooling, the scalar native compiler and the first Tk desktop UI backend are separate features with their own documented compatibility boundaries. Read the relevant guides for platform and feature support rather than assuming every backend supports every language feature.
