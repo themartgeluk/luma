@@ -27,7 +27,7 @@ class WebResponseValidationTests(unittest.TestCase):
                 Response(status=status)
 
     def test_rejects_bodies_for_no_content_statuses(self):
-        for status in (204, 304):
+        for status in (204, 205, 304):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "cannot contain a body"):
                 Response(status=status, body="not empty")
 
@@ -64,10 +64,20 @@ class WebResponseValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be strings"):
             Response(headers={"X-Count": 3})
 
+    def test_rejects_response_metadata_over_configured_limits(self):
+        with self.assertRaisesRegex(ValueError, "100 headers"):
+            Response(headers={f"X-{index}": "v" for index in range(101)})
+        with self.assertRaisesRegex(ValueError, "header name"):
+            Response(headers={"X" * 257: "v"})
+        with self.assertRaisesRegex(ValueError, "control characters"):
+            Response(headers={"X-Large": "v" * 8193})
+        with self.assertRaisesRegex(ValueError, "content type"):
+            Response(content_type="x" * 513)
+
     def test_rejects_server_managed_headers_case_insensitively(self):
         names = (
             "Content-Type", "content-length", "Transfer-Encoding", "Connection",
-            "Date", "Server", "Content-Security-Policy", "X-Frame-Options",
+            "Date", "Server", "Content-Security-Policy", "X-Frame-Options", "Keep-Alive", "TE", "Trailer", "Upgrade",
         )
         for name in names:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "managed by"):
