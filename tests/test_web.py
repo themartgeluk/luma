@@ -236,6 +236,29 @@ if(!threw)throw Error("invalid cleanup return was accepted");
         result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
 
+
+    def test_browser_component_lifecycle_reports_errors_and_continues_cleanup(self):
+        import shutil, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js is not installed")
+        script=self.root/"luma-client.js"
+        script.write_text(CLIENT_JS,encoding="utf-8")
+        harness=self.root/"test-lifecycle-errors.cjs"
+        harness.write_text(r"""
+const fs=require("fs"),vm=require("vm");
+class Node { constructor(name){this.nodeType=1;this.name=name;this.children=[];} matches(s){return s===".x";} querySelectorAll(s){const a=[];const walk=n=>n.children.forEach(c=>{if(c.matches(s))a.push(c);walk(c)});walk(this);return a;} contains(n){return n===this||this.children.some(c=>c.contains(n));} }
+const root=new Node("root"), first=new Node("first"), second=new Node("second");root.children=[first,second];
+const document={nodeType:9,readyState:"complete",documentElement:root,querySelectorAll:s=>root.querySelectorAll(s)};
+const context={window:{},document,Element:Node,fetch:async()=>({}),Headers,console};vm.runInNewContext(fs.readFileSync(process.argv[2],"utf8"),context);
+const errors=[],cleaned=[];
+const handle=context.window.luma.mount(".x",node=>()=>{cleaned.push(node.name);if(node.name==="second")throw Error("cleanup issue");},{onError:(error,node,phase)=>errors.push([error.message,node.name,phase])});
+handle.destroy();
+if(cleaned.join(",")!=="second,first")throw Error("one failed cleanup blocked later cleanup");
+if(errors.length!==1||errors[0].join(",")!=="cleanup issue,second,cleanup")throw Error("cleanup error was not reported");
+""",encoding="utf-8")
+        result=subprocess.run([node,str(harness),str(script)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_registered_component_receives_props_and_children(self):
         self.write_app('function panel(props, children)\n return element("section", {class: "panel"}, [element("h2", {}, [props.title]), children])\nend\ncomponent("Panel", panel)\nfunction home(request)\n return page("Components", use_component("Panel", {title: "Reusable"}, [element("p", {}, ["Child content"])]))\nend\nroute("/", home)')
         response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
