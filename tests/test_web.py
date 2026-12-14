@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, tempfile, threading, urllib.request, urllib.parse, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options
+from luma.web import LumaWebApp, element, render, Database, build_project, init_project, _page_options, _inline_style
 from luma.cli import compile_source
 from luma.interpreter import Interpreter
 
@@ -101,7 +101,13 @@ class WebTests(unittest.TestCase):
             server.shutdown(); server.server_close(); thread.join(timeout=2)
 
 
-    def test_page_document_metadata_and_local_assets(self):
+
+    def test_element_supports_safe_object_inline_styles(self):
+        markup=render(element("div", {"style":{"backgroundColor":"#102030","padding":"1rem","--accent":"orange"}}, ["Styled"]))
+        self.assertIn('style="background-color: #102030; padding: 1rem; --accent: orange"',markup)
+        with self.assertRaises(ValueError): _inline_style({"color":"red; position:fixed"})
+        with self.assertRaises(ValueError): _inline_style({"background":"url(javascript:alert(1))"})
+\n    def test_page_document_metadata_and_local_assets(self):
         self.write_app('function home(request)\n return page("Site", element("h1", {}, ["Hello"]), {lang: "nl", description: "A \\"great\\" site", theme_color: "#102030", body_class: "site-shell", favicon: "/favicon.svg", stylesheets: ["/site.css"], scripts: ["/app.js"]})\nend\nroute("/", home)')
         response=LumaWebApp(self.root).dispatch("GET","/",{},b"")
         self.assertEqual(response.status,200)
