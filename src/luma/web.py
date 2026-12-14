@@ -33,7 +33,7 @@ class Response:
         if not isinstance(self.body, (str, bytes)):
             raise ValueError("response body must be text or bytes")
         if self.status in {204, 205, 304} and self.body not in ("", b""):
-            raise ValueError("responses with status 204 or 304 cannot contain a body")
+            raise ValueError("responses with status 204, 205, or 304 cannot contain a body")
         if not isinstance(self.content_type, str) or not self.content_type.strip():
             raise ValueError("response content type must be a non-empty string")
         if len(self.content_type) > 512 or any(ord(char) < 32 or ord(char) == 127 or ord(char) > 255 for char in self.content_type):
@@ -44,7 +44,8 @@ class Response:
             raise ValueError("response cannot contain more than 100 headers")
         managed = {
             "content-type", "content-length", "transfer-encoding", "connection",
-            "date", "server", "keep-alive", "proxy-authenticate", "proxy-authorization",\n            "te", "trailer", "upgrade", "x-content-type-options", "x-frame-options",
+            "date", "server", "keep-alive", "proxy-authenticate", "proxy-authorization",
+            "te", "trailer", "upgrade", "x-content-type-options", "x-frame-options",
             "referrer-policy", "content-security-policy", "permissions-policy",
         }
         for name, value in self.headers.items():
