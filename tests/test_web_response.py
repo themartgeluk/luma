@@ -156,10 +156,11 @@ class WebResponseValidationTests(unittest.TestCase):
             root = Path(folder)
             (root / "src").mkdir()
             (root / "public").mkdir()
-            (root / "luma.toml").write_text(
-                '[project]\\nname = "multi-cookie"\\nversion = "1.0.0"\\nentry-point = "src/main.luma"\\n',
-                encoding="utf-8",
-            )
+            (root / "luma.toml").write_text("""[project]
+name = "multi-cookie"
+version = "1.0.0"
+entry-point = "src/main.luma"
+""", encoding="utf-8")
             (root / "src" / "main.luma").write_text('''
 function home(request)
     return respond("ok", 200, {
