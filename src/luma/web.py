@@ -35,7 +35,7 @@ class Route:
     api: bool = False
 
 def _local_asset(value, label):
-    if not isinstance(value, str) or not value.startswith("/") or value.startswith("//") or "\\\\" in value:
+    if not isinstance(value, str) or not value.startswith("/") or value.startswith("//") or "\\" in value:
         raise ValueError(f"{label} must be a local absolute path beginning with /")
     if any(ord(ch) < 32 for ch in value) or value.lower().startswith(("/javascript:", "/data:")):
         raise ValueError(f"invalid {label}")
