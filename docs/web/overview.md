@@ -33,3 +33,8 @@ The initial release is server-rendered. It supports reusable components as LUMA 
 ## Document metadata and assets
 
 The `page(title, body, options)` function accepts an optional third object for the document language, description, browser theme color, body class, favicon, stylesheets, and deferred scripts. Asset paths must be local paths served from `public/`. See [Page document options](page-document-options.md) for the complete option reference and examples.
+
+
+## Design tokens and themes
+
+Use `theme(name, tokens)` to define named color, spacing, radius, font, shadow, and size tokens as CSS custom properties. Select a theme on an individual page with the `theme` option in `page(title, body, options)`. See [Design tokens and themes](design-tokens-and-themes.md) for the token groups, generated variable names, validation rules, and examples.
