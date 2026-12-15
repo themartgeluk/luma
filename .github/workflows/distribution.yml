@@ -55,7 +55,7 @@ jobs:
           - os: windows-2022
             archive: zip
             expected_arch: AMD64
-          - os: macos-15
+          - os: macos-26
             archive: tar.gz
             expected_arch: arm64
     runs-on: ${{ matrix.os }}
