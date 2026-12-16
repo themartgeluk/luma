@@ -1,0 +1,100 @@
+workflows:
+  luma-studio-macos:
+    name: LUMA Studio macOS (Apple Silicon)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: phase-30-luma-desktop-app
+          include: true
+          source: true
+    scripts:
+      - name: Verify Apple Silicon runner
+        script: |
+          set -euo pipefail
+          test "$(uname -m)" = "arm64"
+          python3 --version
+          xcodebuild -version
+      - name: Install build dependencies
+        script: |
+          set -euo pipefail
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pyinstaller pillow
+          python3 -m pip install -e .
+          python3 -m pip install -e ".[studio]"
+      - name: Build portable LUMA runtime
+        script: |
+          set -euo pipefail
+          mkdir -p dist/package
+          python3 scripts/package_portable.py --output-dir dist/package
+      - name: Build and test the macOS CLI installer
+        script: |
+          set -euo pipefail
+          VERSION="$(python3 -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          cp packaging/macos/uninstall.sh dist/package/luma/uninstall-macos.sh
+          chmod +x packaging/macos/scripts/preinstall packaging/macos/scripts/postinstall dist/package/luma/uninstall-macos.sh
+          PKG="dist/luma-$VERSION-macOS-ARM64.pkg"
+          pkgbuild --root dist/package/luma --install-location /usr/local/lib/luma --scripts packaging/macos/scripts --identifier com.luma.lang --version "$VERSION" --ownership recommended "$PKG"
+          test -s "$PKG"
+          pkgutil --check-signature "$PKG" || true
+          sudo installer -pkg "$PKG" -target /
+          test -L /usr/local/bin/luma
+          test -L /usr/local/bin/lpm
+          /usr/local/bin/luma version
+          /usr/local/bin/luma setup --check
+          sudo /usr/local/lib/luma/uninstall-macos.sh
+          test ! -e /usr/local/lib/luma
+          test ! -e /usr/local/bin/luma
+          test ! -e /usr/local/bin/lpm
+          shasum -a 256 "$PKG" | awk -v name="$(basename "$PKG")" '{print $1 "  " name}' > "$PKG.sha256"
+      - name: Build standalone LUMA Studio app, DMG and PKG
+        script: |
+          set -euo pipefail
+          VERSION="$(python3 -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
+          mkdir -p dist/studio-icon.iconset
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          source = Image.new("RGBA", (1024, 1024), (13, 24, 48, 255))
+          draw = ImageDraw.Draw(source)
+          # A clean, scalable LUMA mark; avoids relying on Windows ICO decoding.
+          draw.rounded_rectangle((112, 112, 912, 912), radius=176, fill=(20, 42, 76, 255))
+          draw.rounded_rectangle((300, 240, 430, 700), radius=38, fill=(255, 190, 64, 255))
+          draw.rounded_rectangle((300, 570, 740, 700), radius=38, fill=(255, 190, 64, 255))
+          for size in (16, 32, 128, 256, 512):
+              for scale, suffix in ((1, ""), (2, "@2x")):
+                  pixels = size * scale
+                  image = source.resize((pixels, pixels), Image.Resampling.LANCZOS)
+                  image.save(Path("dist/studio-icon.iconset") / f"icon_{size}x{size}{suffix}.png")
+          PY
+          iconutil -c icns dist/studio-icon.iconset -o dist/luma-studio.icns
+          python3 scripts/package_macos_app.py --runtime-dir dist/package/luma --output-dir dist/studio-build --icon dist/luma-studio.icns
+          APP="dist/studio-build/LUMA Studio.app"
+          test -d "$APP/Contents/Resources/luma-runtime"
+          test -x "$APP/Contents/Resources/luma-runtime/luma"
+          test -x "$APP/Contents/Resources/luma-runtime/lpm"
+          QT_QPA_PLATFORM=offscreen "$APP/Contents/MacOS/LUMA Studio" --smoke-test
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/luma-studio-$VERSION-macOS-ARM64.zip"
+          mkdir -p dist/studio-dmg-root
+          ditto "$APP" "dist/studio-dmg-root/LUMA Studio.app"
+          hdiutil create -volname "LUMA Studio" -srcfolder dist/studio-dmg-root -ov -format UDZO "dist/luma-studio-$VERSION-macOS-ARM64.dmg"
+          mkdir -p dist/studio-pkg-root/Applications
+          ditto "$APP" "dist/studio-pkg-root/Applications/LUMA Studio.app"
+          pkgbuild --root dist/studio-pkg-root --install-location / --identifier dev.luma.studio --version "$VERSION" --ownership recommended "dist/luma-studio-$VERSION-macOS-ARM64.pkg"
+          sudo installer -pkg "dist/luma-studio-$VERSION-macOS-ARM64.pkg" -target /
+          test -d "/Applications/LUMA Studio.app"
+          QT_QPA_PLATFORM=offscreen "/Applications/LUMA Studio.app/Contents/MacOS/LUMA Studio" --smoke-test
+          sudo rm -rf "/Applications/LUMA Studio.app"
+          for file in dist/luma-studio-$VERSION-macOS-ARM64.zip dist/luma-studio-$VERSION-macOS-ARM64.dmg dist/luma-studio-$VERSION-macOS-ARM64.pkg; do
+            shasum -a 256 "$file" | awk -v name="$(basename "$file")" '{print $1 "  " name}' > "$file.sha256"
+          done
+    artifacts:
+      - dist/luma-*-macOS-ARM64.pkg
+      - dist/luma-*-macOS-ARM64.pkg.sha256
+      - dist/luma-studio-*-macOS-ARM64.zip
+      - dist/luma-studio-*-macOS-ARM64.zip.sha256
+      - dist/luma-studio-*-macOS-ARM64.dmg
+      - dist/luma-studio-*-macOS-ARM64.dmg.sha256
