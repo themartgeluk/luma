@@ -56,9 +56,14 @@ workflows:
           VERSION="$(python3 -c 'import json; print(json.load(open("dist/package/luma/luma-install.json", encoding="utf-8"))["version"])')"
           mkdir -p dist/studio-icon.iconset
           python3 - <<'PY'
-          from PIL import Image
+          from PIL import Image, ImageDraw
           from pathlib import Path
-          source = Image.open("assets/icons/luma-app.ico").convert("RGBA")
+          source = Image.new("RGBA", (1024, 1024), (13, 24, 48, 255))
+          draw = ImageDraw.Draw(source)
+          # A clean, scalable LUMA mark; avoids relying on Windows ICO decoding.
+          draw.rounded_rectangle((112, 112, 912, 912), radius=176, fill=(20, 42, 76, 255))
+          draw.rounded_rectangle((300, 240, 430, 700), radius=38, fill=(255, 190, 64, 255))
+          draw.rounded_rectangle((300, 570, 740, 700), radius=38, fill=(255, 190, 64, 255))
           for size in (16, 32, 128, 256, 512):
               for scale, suffix in ((1, ""), (2, "@2x")):
                   pixels = size * scale
