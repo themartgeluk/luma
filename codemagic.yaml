@@ -29,7 +29,7 @@ workflows:
         script: |
           set -euo pipefail
           mkdir -p dist/package
-          python3 scripts/package_portable.py --output-dir dist/package/luma
+          python3 scripts/package_portable.py --output-dir dist/package
       - name: Build and test the macOS CLI installer
         script: |
           set -euo pipefail
